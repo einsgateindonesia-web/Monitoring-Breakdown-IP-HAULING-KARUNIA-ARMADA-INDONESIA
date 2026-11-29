@@ -1472,6 +1472,13 @@ export function PdfReportModal({
                                   <div className="font-mono font-medium text-slate-900">
                                     {mrText}
                                   </div>
+                                  {(rec.prNumber?.trim() || rec.poNumber?.trim()) && (
+                                    <div className="font-mono text-[8.5px] text-slate-600">
+                                      {rec.prNumber?.trim() ? `PR: ${rec.prNumber.trim()}` : ''}
+                                      {rec.prNumber?.trim() && rec.poNumber?.trim() ? ' · ' : ''}
+                                      {rec.poNumber?.trim() ? `PO: ${rec.poNumber.trim()}` : ''}
+                                    </div>
+                                  )}
                                   {rec.partName?.trim() && (
                                     <div className="text-[9px] font-semibold text-slate-700">
                                       {rec.partName.trim()}
@@ -1611,6 +1618,13 @@ export function PdfReportModal({
                                   <div className="font-mono text-[9px] text-slate-500 mt-0.5">
                                     MR: {mrText}
                                   </div>
+                                  {(item.prNumber?.trim() || item.poNumber?.trim()) && (
+                                    <div className="font-mono text-[8.5px] text-slate-500">
+                                      {item.prNumber?.trim() ? `PR: ${item.prNumber.trim()}` : ''}
+                                      {item.prNumber?.trim() && item.poNumber?.trim() ? ' · ' : ''}
+                                      {item.poNumber?.trim() ? `PO: ${item.poNumber.trim()}` : ''}
+                                    </div>
+                                  )}
                                   {item.partName?.trim() && (
                                     <div className="text-[9px] font-medium text-slate-700">
                                       Part: {item.partName.trim()}

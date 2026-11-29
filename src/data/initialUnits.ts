@@ -267,7 +267,8 @@ export interface PartStatusMeta {
 
 export const PART_STATUS_CATALOG: PartStatusMeta[] = [
   { code: 'WAITING_PR_PO', label: 'Menunggu PR / PO' },
-  { code: 'ORDERED', label: 'Order / Proses Beli' },
+  { code: 'PR_CREATED', label: 'Sudah PR / Proses PO' },
+  { code: 'ORDERED', label: 'PO Terbit / Proses Beli' },
   { code: 'IN_TRANSIT', label: 'Dalam Pengiriman' },
   { code: 'READY_WAREHOUSE', label: 'Ready di Gudang' },
   { code: 'INSTALLED', label: 'Sudah Terpasang' },
@@ -276,7 +277,8 @@ export const PART_STATUS_CATALOG: PartStatusMeta[] = [
 export const PART_STATUS_LABELS: Record<PartStatus, string> = {
   '': 'Belum Diatur',
   WAITING_PR_PO: 'Menunggu PR / PO',
-  ORDERED: 'Order / Proses Beli',
+  PR_CREATED: 'Sudah PR / Proses PO',
+  ORDERED: 'PO Terbit / Proses Beli',
   IN_TRANSIT: 'Dalam Pengiriman',
   READY_WAREHOUSE: 'Ready di Gudang',
   INSTALLED: 'Sudah Terpasang',
@@ -286,6 +288,7 @@ export function normalizePartStatus(raw?: string | null): PartStatus {
   const val = String(raw ?? '').trim().toUpperCase();
   if (
     val === 'WAITING_PR_PO' ||
+    val === 'PR_CREATED' ||
     val === 'ORDERED' ||
     val === 'IN_TRANSIT' ||
     val === 'READY_WAREHOUSE' ||
@@ -309,6 +312,11 @@ export const PART_STATUS_STYLES: Record<
     text: 'text-red-700',
     bg: 'bg-red-50',
     border: 'border-red-200',
+  },
+  PR_CREATED: {
+    text: 'text-orange-800',
+    bg: 'bg-orange-50',
+    border: 'border-orange-200',
   },
   ORDERED: {
     text: 'text-amber-800',

@@ -18,8 +18,11 @@ import {
   BD_STATUS_CATALOG,
   BD_STATUS_LABELS,
   BD_STATUS_STYLES,
+  PART_STATUS_CATALOG,
+  PART_STATUS_LABELS,
+  PART_STATUS_STYLES,
 } from '../data/initialUnits';
-import { BdStatus, BreakdownRecord, FleetGroup, FleetUnit } from '../types/fleet';
+import { BdStatus, BreakdownRecord, FleetGroup, FleetUnit, PartStatus } from '../types/fleet';
 import {
   calculateDurationMinutes,
   computeBdTimeSplit,
@@ -39,7 +42,10 @@ interface InputBdPanelDraft {
   jamBd: string;
   lokasi: string;
   mrNumbers: string[];
+  prNumber: string;
+  poNumber: string;
   partName: string;
+  partStatus: PartStatus;
   keterangan: string;
   status: BdStatus;
   picMekanik: string;
@@ -59,7 +65,10 @@ function loadPanelDraft(): InputBdPanelDraft | null {
       mrNumbers: Array.isArray(parsed.mrNumbers)
         ? parsed.mrNumbers.filter((x): x is string => typeof x === 'string')
         : [],
+      prNumber: String(parsed.prNumber ?? ''),
+      poNumber: String(parsed.poNumber ?? ''),
       partName: String(parsed.partName ?? ''),
+      partStatus: (parsed.partStatus as PartStatus) || '',
       keterangan: String(parsed.keterangan ?? ''),
       status: (parsed.status as BdStatus) || 'B0',
       picMekanik: String(parsed.picMekanik ?? ''),
@@ -69,7 +78,10 @@ function loadPanelDraft(): InputBdPanelDraft | null {
       draft.unitInput.trim() ||
         draft.lokasi.trim() ||
         draft.mrNumbers.length > 0 ||
+        draft.prNumber.trim() ||
+        draft.poNumber.trim() ||
         draft.partName.trim() ||
+        draft.partStatus ||
         draft.keterangan.trim() ||
         draft.picMekanik.trim() ||
         draft.etr.trim() ||
@@ -105,7 +117,10 @@ interface InputBdPanelProps {
     jamBd: string;
     lokasi: string;
     mrNumbers: string[];
+    prNumber?: string;
+    poNumber?: string;
     partName?: string;
+    partStatus?: PartStatus;
     keterangan: string;
     status: BdStatus;
     picMekanik?: string;
@@ -119,6 +134,8 @@ interface InputBdPanelProps {
         | 'jamBd'
         | 'lokasi'
         | 'mrNumbers'
+        | 'prNumber'
+        | 'poNumber'
         | 'partName'
         | 'keterangan'
         | 'status'
@@ -156,7 +173,13 @@ export function InputBdPanel({
   const [jamBd, setJamBd] = useState(() => initialDraft?.jamBd || getCurrentTimeHHMM());
   const [lokasi, setLokasi] = useState(() => initialDraft?.lokasi ?? '');
   const [mrNumbers, setMrNumbers] = useState<string[]>(() => initialDraft?.mrNumbers ?? []);
+  const [prNumber, setPrNumber] = useState(() => initialDraft?.prNumber ?? '');
+  const [poNumber, setPoNumber] = useState(() => initialDraft?.poNumber ?? '');
   const [partName, setPartName] = useState(() => initialDraft?.partName ?? '');
+  const [partStatus, setPartStatus] = useState<PartStatus>(() => initialDraft?.partStatus ?? '');
+  const [showProcurementRow, setShowProcurementRow] = useState(() =>
+    Boolean(initialDraft?.prNumber?.trim() || initialDraft?.poNumber?.trim() || initialDraft?.partStatus)
+  );
   const [keterangan, setKeterangan] = useState(() => initialDraft?.keterangan ?? '');
   const [status, setStatus] = useState<BdStatus>(() => initialDraft?.status ?? 'B0');
   const [picMekanik, setPicMekanik] = useState(() => initialDraft?.picMekanik ?? '');
@@ -171,7 +194,10 @@ export function InputBdPanel({
       unitInput.trim() ||
         lokasi.trim() ||
         mrNumbers.length > 0 ||
+        prNumber.trim() ||
+        poNumber.trim() ||
         partName.trim() ||
+        partStatus ||
         keterangan.trim() ||
         picMekanik.trim() ||
         etr.trim() ||
@@ -183,7 +209,10 @@ export function InputBdPanel({
         jamBd,
         lokasi,
         mrNumbers,
+        prNumber,
+        poNumber,
         partName,
+        partStatus,
         keterangan,
         status,
         picMekanik,
@@ -192,7 +221,20 @@ export function InputBdPanel({
     } else {
       clearPanelDraft();
     }
-  }, [unitInput, jamBd, lokasi, mrNumbers, partName, keterangan, status, picMekanik, etr]);
+  }, [
+    unitInput,
+    jamBd,
+    lokasi,
+    mrNumbers,
+    prNumber,
+    poNumber,
+    partName,
+    partStatus,
+    keterangan,
+    status,
+    picMekanik,
+    etr,
+  ]);
 
   const [bdSearch, setBdSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | BdStatus>('ALL');
@@ -290,12 +332,16 @@ export function InputBdPanel({
 
       if (!q) return true;
       const statusLabel = (BD_STATUS_LABELS[rec.status] ?? '').toLowerCase();
+      const partStatusLabel = (PART_STATUS_LABELS[rec.partStatus ?? ''] ?? '').toLowerCase();
       const mrJoined = (rec.mrNumbers ?? []).join(' ').toLowerCase();
       return (
         rec.unitCode.toLowerCase().includes(q) ||
         (rec.lokasi ?? '').toLowerCase().includes(q) ||
         mrJoined.includes(q) ||
+        (rec.prNumber ?? '').toLowerCase().includes(q) ||
+        (rec.poNumber ?? '').toLowerCase().includes(q) ||
         (rec.partName ?? '').toLowerCase().includes(q) ||
+        partStatusLabel.includes(q) ||
         rec.keterangan.toLowerCase().includes(q) ||
         (rec.picMekanik ?? '').toLowerCase().includes(q) ||
         (rec.partNote ?? '').toLowerCase().includes(q) ||
@@ -347,7 +393,10 @@ export function InputBdPanel({
       jamBd: jamBd || getCurrentTimeHHMM(),
       lokasi,
       mrNumbers,
+      prNumber,
+      poNumber,
       partName,
+      partStatus,
       keterangan,
       status,
       picMekanik,
@@ -363,7 +412,11 @@ export function InputBdPanel({
     setUnitInput('');
     setLokasi('');
     setMrNumbers([]);
+    setPrNumber('');
+    setPoNumber('');
     setPartName('');
+    setPartStatus('');
+    setShowProcurementRow(false);
     setKeterangan('');
     setPicMekanik('');
     setEtr('');
@@ -385,7 +438,11 @@ export function InputBdPanel({
     setUnitInput('');
     setLokasi('');
     setMrNumbers([]);
+    setPrNumber('');
+    setPoNumber('');
     setPartName('');
+    setPartStatus('');
+    setShowProcurementRow(false);
     setKeterangan('');
     setPicMekanik('');
     setEtr('');
@@ -728,6 +785,100 @@ export function InputBdPanel({
           </div>
         </div>
 
+        {/* Optional Compact PR / PO / Status Part Strip */}
+        {showProcurementRow ||
+        status === 'B1' ||
+        mrNumbers.length > 0 ||
+        prNumber.trim() !== '' ||
+        poNumber.trim() !== '' ||
+        partStatus !== '' ? (
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-[1fr_1fr_1.2fr_auto] gap-2 items-end pt-1 border-t border-slate-200/70">
+            <div>
+              <label
+                htmlFor="quick-pr-number"
+                className="block text-[11px] font-semibold text-slate-600 mb-1"
+              >
+                NOMOR PR
+              </label>
+              <input
+                id="quick-pr-number"
+                type="text"
+                value={prNumber}
+                onChange={(e) => setPrNumber(e.target.value.toUpperCase())}
+                placeholder="PR-..."
+                aria-label="Nomor PR Unit BD"
+                className="w-full px-2.5 py-1.5 text-xs font-mono uppercase bg-white border border-slate-300 rounded-md text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="quick-po-number"
+                className="block text-[11px] font-semibold text-slate-600 mb-1"
+              >
+                NOMOR PO
+              </label>
+              <input
+                id="quick-po-number"
+                type="text"
+                value={poNumber}
+                onChange={(e) => setPoNumber(e.target.value.toUpperCase())}
+                placeholder="PO-..."
+                aria-label="Nomor PO Unit BD"
+                className="w-full px-2.5 py-1.5 text-xs font-mono uppercase bg-white border border-slate-300 rounded-md text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="quick-part-status"
+                className="block text-[11px] font-semibold text-slate-600 mb-1"
+              >
+                STATUS PART (MR-PR-PO)
+              </label>
+              <select
+                id="quick-part-status"
+                value={partStatus}
+                onChange={(e) => setPartStatus(e.target.value as PartStatus)}
+                aria-label="Status part MR PR PO"
+                className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              >
+                <option value="">-- Status Part --</option>
+                {PART_STATUS_CATALOG.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {status !== 'B1' &&
+              mrNumbers.length === 0 &&
+              !prNumber.trim() &&
+              !poNumber.trim() &&
+              !partStatus && (
+                <button
+                  type="button"
+                  onClick={() => setShowProcurementRow(false)}
+                  className="px-2 py-1.5 text-[11px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  Sembunyikan
+                </button>
+              )}
+          </div>
+        ) : (
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              onClick={() => setShowProcurementRow(true)}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline cursor-pointer"
+            >
+              <Plus className="w-3 h-3" aria-hidden="true" />
+              <span>Cantumkan No. PR / PO / Status Part</span>
+            </button>
+          </div>
+        )}
+
         {formError && (
           <p className="text-xs text-red-600 font-medium">{formError}</p>
         )}
@@ -1011,6 +1162,66 @@ export function InputBdPanel({
                     />
                   </div>
 
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        NOMOR PR
+                      </label>
+                      <input
+                        type="text"
+                        value={rec.prNumber ?? ''}
+                        aria-label={`Nomor PR ${rec.unitCode}`}
+                        placeholder="PR-..."
+                        onChange={(e) =>
+                          onUpdateBd(rec.id, { prNumber: e.target.value.toUpperCase() })
+                        }
+                        className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        NOMOR PO
+                      </label>
+                      <input
+                        type="text"
+                        value={rec.poNumber ?? ''}
+                        aria-label={`Nomor PO ${rec.unitCode}`}
+                        placeholder="PO-..."
+                        onChange={(e) =>
+                          onUpdateBd(rec.id, { poNumber: e.target.value.toUpperCase() })
+                        }
+                        className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                      STATUS PART (MR - PR - PO)
+                    </label>
+                    <select
+                      value={rec.partStatus ?? ''}
+                      aria-label={`Status part ${rec.unitCode}`}
+                      onChange={(e) =>
+                        onUpdateBd(rec.id, { partStatus: e.target.value as PartStatus })
+                      }
+                      className={`w-full px-2.5 py-2 text-sm font-medium rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-600 ${
+                        PART_STATUS_STYLES[rec.partStatus ?? ''].bg
+                      } ${PART_STATUS_STYLES[rec.partStatus ?? ''].text} ${
+                        PART_STATUS_STYLES[rec.partStatus ?? ''].border
+                      }`}
+                    >
+                      <option value="" className="bg-white text-slate-700">
+                        -- Pilih Status Part --
+                      </option>
+                      {PART_STATUS_CATALOG.map((item) => (
+                        <option key={item.code} value={item.code} className="bg-white text-slate-900">
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   <div>
                     <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
                       NAMA PART UTAMA
@@ -1062,7 +1273,7 @@ export function InputBdPanel({
               <th className="py-2 px-1.5 w-[96px]">UNIT BD</th>
               <th className="py-2 px-1.5 w-[86px]">JAM &amp; DURASI</th>
               <th className="py-2 px-1.5 w-[112px] xl:w-[126px]">POSISI / LOKASI</th>
-              <th className="py-2 px-1.5 w-[140px] xl:w-[158px]">MR &amp; NAMA PART</th>
+              <th className="py-2 px-1.5 w-[176px] xl:w-[205px]">MR - PR - PO &amp; PART</th>
               <th className="py-2 px-1.5 w-[116px] xl:w-[130px]">PIC &amp; ETR</th>
               <th className="py-2 px-1.5 min-w-[200px]">KETERANGAN</th>
               <th className="py-2 px-1.5 w-[146px] xl:w-[172px]">STATUS</th>
@@ -1177,6 +1388,53 @@ export function InputBdPanel({
                         value={rec.mrNumbers ?? []}
                         onChange={(nextMr) => onUpdateBd(rec.id, { mrNumbers: nextMr })}
                       />
+                      <div className="grid grid-cols-2 gap-1">
+                        <input
+                          type="text"
+                          value={rec.prNumber ?? ''}
+                          aria-label={`Nomor PR ${rec.unitCode}`}
+                          placeholder="PR..."
+                          onChange={(e) =>
+                            onUpdateBd(rec.id, { prNumber: e.target.value.toUpperCase() })
+                          }
+                          className="w-full px-1.5 py-0.5 text-[11px] font-mono uppercase bg-slate-50/70 hover:bg-white focus:bg-white border border-slate-200/80 hover:border-slate-300 focus:border-blue-600 rounded focus:outline-none text-slate-800 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                        />
+                        <input
+                          type="text"
+                          value={rec.poNumber ?? ''}
+                          aria-label={`Nomor PO ${rec.unitCode}`}
+                          placeholder="PO..."
+                          onChange={(e) =>
+                            onUpdateBd(rec.id, { poNumber: e.target.value.toUpperCase() })
+                          }
+                          className="w-full px-1.5 py-0.5 text-[11px] font-mono uppercase bg-slate-50/70 hover:bg-white focus:bg-white border border-slate-200/80 hover:border-slate-300 focus:border-blue-600 rounded focus:outline-none text-slate-800 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                        />
+                      </div>
+                      <select
+                        value={rec.partStatus ?? ''}
+                        aria-label={`Status part ${rec.unitCode}`}
+                        onChange={(e) =>
+                          onUpdateBd(rec.id, { partStatus: e.target.value as PartStatus })
+                        }
+                        className={`w-full px-1.5 py-0.5 text-[11px] font-medium rounded border focus:outline-none focus:ring-1 focus:ring-blue-600 cursor-pointer ${
+                          PART_STATUS_STYLES[rec.partStatus ?? ''].bg
+                        } ${PART_STATUS_STYLES[rec.partStatus ?? ''].text} ${
+                          PART_STATUS_STYLES[rec.partStatus ?? ''].border
+                        }`}
+                      >
+                        <option value="" className="bg-white text-slate-600">
+                          -- Status Part --
+                        </option>
+                        {PART_STATUS_CATALOG.map((item) => (
+                          <option
+                            key={item.code}
+                            value={item.code}
+                            className="bg-white text-slate-900"
+                          >
+                            {item.label}
+                          </option>
+                        ))}
+                      </select>
                       <input
                         type="text"
                         value={rec.partName ?? ''}

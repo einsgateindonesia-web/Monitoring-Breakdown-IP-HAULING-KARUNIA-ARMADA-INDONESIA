@@ -4,6 +4,8 @@ import {
   BD_LOCATION_SUGGESTIONS,
   BD_STATUS_CATALOG,
   BD_STATUS_LABELS,
+  PART_STATUS_CATALOG,
+  PART_STATUS_LABELS,
   formatBdStatus,
 } from '../data/initialUnits';
 import {
@@ -11,7 +13,7 @@ import {
   getDetailSubComponentNames,
   getSubComponentNames,
 } from '../data/componentHierarchy';
-import { BdStatus, FleetUnit, RfuHistoryRecord } from '../types/fleet';
+import { BdStatus, FleetUnit, PartStatus, RfuHistoryRecord } from '../types/fleet';
 import {
   computeRfuTimeSplit,
   formatDurationId,
@@ -64,7 +66,10 @@ interface EditDraft {
   jamRfu: string;
   lokasi: string;
   mrNumbers: string[];
+  prNumber: string;
+  poNumber: string;
   partName: string;
+  partStatus: PartStatus;
   waitingPartMinutes: number;
   keterangan: string;
   komponen: string;
@@ -397,6 +402,8 @@ export function RfuHistoryView({
         h.unitCode.toLowerCase().includes(q) ||
         (h.lokasi ?? '').toLowerCase().includes(q) ||
         (h.mrNumbers ?? []).join(' ').toLowerCase().includes(q) ||
+        (h.prNumber ?? '').toLowerCase().includes(q) ||
+        (h.poNumber ?? '').toLowerCase().includes(q) ||
         (h.partName ?? '').toLowerCase().includes(q) ||
         (h.picMekanik ?? '').toLowerCase().includes(q) ||
         h.keterangan.toLowerCase().includes(q) ||
@@ -420,7 +427,10 @@ export function RfuHistoryView({
       jamRfu: item.jamRfu,
       lokasi: item.lokasi ?? '',
       mrNumbers: item.mrNumbers ?? [],
+      prNumber: item.prNumber ?? '',
+      poNumber: item.poNumber ?? '',
       partName: item.partName ?? '',
+      partStatus: item.partStatus ?? '',
       waitingPartMinutes: item.waitingPartMinutes ?? 0,
       keterangan: item.keterangan ?? '',
       komponen: item.komponen ?? '',
@@ -443,7 +453,10 @@ export function RfuHistoryView({
       jamRfu: editDraft.jamRfu,
       lokasi: editDraft.lokasi,
       mrNumbers: editDraft.mrNumbers,
+      prNumber: editDraft.prNumber.trim().toUpperCase(),
+      poNumber: editDraft.poNumber.trim().toUpperCase(),
       partName: editDraft.partName,
+      partStatus: editDraft.partStatus,
       waitingPartMinutes: Math.max(0, Math.round(editDraft.waitingPartMinutes || 0)),
       keterangan: editDraft.keterangan,
       komponen: editDraft.komponen,
@@ -952,6 +965,31 @@ export function RfuHistoryView({
                           {formatMrNumbers(item.mrNumbers, '—')}
                         </span>
                       </p>
+                      {(item.prNumber?.trim() || item.poNumber?.trim()) && (
+                        <p className="text-slate-600 font-mono tabular-nums">
+                          {item.prNumber?.trim() && (
+                            <>
+                              <span className="font-sans text-slate-400">PR:</span>{' '}
+                              <span className="text-slate-800 font-medium">{item.prNumber}</span>
+                            </>
+                          )}
+                          {item.prNumber?.trim() && item.poNumber?.trim() ? ' · ' : ''}
+                          {item.poNumber?.trim() && (
+                            <>
+                              <span className="font-sans text-slate-400">PO:</span>{' '}
+                              <span className="text-slate-800 font-medium">{item.poNumber}</span>
+                            </>
+                          )}
+                        </p>
+                      )}
+                      {item.partStatus && (
+                        <p className="text-slate-600">
+                          <span className="text-slate-400">Status Part:</span>{' '}
+                          <span className="text-slate-800 font-medium">
+                            {PART_STATUS_LABELS[item.partStatus]}
+                          </span>
+                        </p>
+                      )}
                       {item.partName?.trim() && (
                         <p className="text-slate-600">
                           <span className="text-slate-400">Part:</span>{' '}
@@ -1081,6 +1119,18 @@ export function RfuHistoryView({
                       </td>
                       <td className="py-2.5 px-2 font-mono tabular-nums text-slate-800">
                         <div>{formatMrNumbers(item.mrNumbers, '—')}</div>
+                        {(item.prNumber?.trim() || item.poNumber?.trim()) && (
+                          <div className="text-[10px] text-slate-600 mt-0.5">
+                            {item.prNumber?.trim() ? `PR: ${item.prNumber}` : ''}
+                            {item.prNumber?.trim() && item.poNumber?.trim() ? ' · ' : ''}
+                            {item.poNumber?.trim() ? `PO: ${item.poNumber}` : ''}
+                          </div>
+                        )}
+                        {item.partStatus && (
+                          <div className="font-sans text-[10px] text-blue-700 mt-0.5">
+                            {PART_STATUS_LABELS[item.partStatus]}
+                          </div>
+                        )}
                         {item.partName?.trim() && (
                           <div className="font-sans text-[10px] text-slate-500 mt-0.5">
                             {item.partName}
@@ -1331,6 +1381,68 @@ export function RfuHistoryView({
                     placeholder="Nama mekanik..."
                     className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label
+                    htmlFor="edit-rfu-pr"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    NOMOR PR
+                  </label>
+                  <input
+                    id="edit-rfu-pr"
+                    type="text"
+                    value={editDraft.prNumber}
+                    onChange={(e) =>
+                      setEditDraft({ ...editDraft, prNumber: e.target.value.toUpperCase() })
+                    }
+                    placeholder="PR-..."
+                    className="w-full px-3 py-1.5 text-xs font-mono uppercase bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="edit-rfu-po"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    NOMOR PO
+                  </label>
+                  <input
+                    id="edit-rfu-po"
+                    type="text"
+                    value={editDraft.poNumber}
+                    onChange={(e) =>
+                      setEditDraft({ ...editDraft, poNumber: e.target.value.toUpperCase() })
+                    }
+                    placeholder="PO-..."
+                    className="w-full px-3 py-1.5 text-xs font-mono uppercase bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="edit-rfu-partstatus"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    STATUS PART
+                  </label>
+                  <select
+                    id="edit-rfu-partstatus"
+                    value={editDraft.partStatus}
+                    onChange={(e) =>
+                      setEditDraft({ ...editDraft, partStatus: e.target.value as PartStatus })
+                    }
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  >
+                    <option value="">-- Belum Diatur --</option>
+                    {PART_STATUS_CATALOG.map((item) => (
+                      <option key={item.code} value={item.code}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

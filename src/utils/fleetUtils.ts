@@ -92,6 +92,7 @@ export function isActivelyWaitingPart(status: BdStatus, partStatus?: PartStatus)
   if (status === 'B1') return true;
   return (
     partStatus === 'WAITING_PR_PO' ||
+    partStatus === 'PR_CREATED' ||
     partStatus === 'ORDERED' ||
     partStatus === 'IN_TRANSIT'
   );
@@ -287,7 +288,12 @@ export function buildWhatsappReport(
     return mins !== null && mins >= 360;
   }).length;
   const waitingPartCount = bdRecords.filter(
-    (r) => r.status === 'B1' || normalizeMrList(r.mrNumbers).length > 0
+    (r) =>
+      r.status === 'B1' ||
+      normalizeMrList(r.mrNumbers).length > 0 ||
+      Boolean(r.prNumber?.trim()) ||
+      Boolean(r.poNumber?.trim()) ||
+      Boolean(r.partStatus)
   ).length;
 
   // Group and sort BD units following BD_STATUS_CATALOG order (Distribusi Status Unit BD yang ada)
@@ -346,7 +352,10 @@ export function buildWhatsappReport(
 
         lines.push(`${idx + 1}. *${rec.unitCode}*`);
         lines.push(`   • ${timeAndPic.join(' | ')}`);
-        lines.push(`   • Posisi: ${lok} | MR: ${mrText}`);
+        const procParts = [`MR: ${mrText}`];
+        if (rec.prNumber?.trim()) procParts.push(`PR: ${rec.prNumber.trim()}`);
+        if (rec.poNumber?.trim()) procParts.push(`PO: ${rec.poNumber.trim()}`);
+        lines.push(`   • Posisi: ${lok} | ${procParts.join(' | ')}`);
         lines.push(`   • Ket: ${ket}`);
       });
     });
@@ -402,22 +411,26 @@ export function buildSparepartWhatsappReport(bdRecords: BreakdownRecord[]): stri
     (rec) =>
       rec.status === 'B1' ||
       normalizeMrList(rec.mrNumbers).length > 0 ||
+      Boolean(rec.prNumber?.trim()) ||
+      Boolean(rec.poNumber?.trim()) ||
       Boolean(rec.partStatus) ||
       Boolean(rec.partNote?.trim())
   );
 
   const lines: string[] = [
-    `*TRACKING SPAREPART & NOMOR MR*`,
+    `*TRACKING SPAREPART & MR - PR - PO*`,
     `Tanggal: ${dateStr} | Pukul: ${timeStr}`,
     `Total Unit Terkait Part/MR: ${partUnits.length} Unit`,
     ``,
   ];
 
   if (partUnits.length === 0) {
-    lines.push('Tidak ada unit BD dengan waiting part atau nomor MR aktif.');
+    lines.push('Tidak ada unit BD dengan waiting part atau nomor MR/PR/PO aktif.');
   } else {
     partUnits.forEach((rec, idx) => {
       const mrText = formatMrNumbers(rec.mrNumbers, 'BELUM ADA MR');
+      const prText = rec.prNumber?.trim() || '-';
+      const poText = rec.poNumber?.trim() || '-';
       const partName = rec.partName?.trim() ? `Part: ${rec.partName.trim()} | ` : '';
       const partLabel = PART_STATUS_LABELS[rec.partStatus ?? ''] || 'Belum Diatur';
       const split = computeBdTimeSplit(rec, nowMs);
@@ -428,7 +441,7 @@ export function buildSparepartWhatsappReport(bdRecords: BreakdownRecord[]): stri
           : '';
       const note = rec.partNote?.trim() ? ` | Catatan: ${rec.partNote.trim()}` : '';
       lines.push(
-        `${idx + 1}. ${rec.unitCode} (${rec.status}, Aging ${durText}${waitInfo}) | MR: ${mrText} | ${partName}Status Part: ${partLabel}${note} | Problem: ${rec.keterangan || '-'}`
+        `${idx + 1}. ${rec.unitCode} (${rec.status}, Aging ${durText}${waitInfo}) | MR: ${mrText} | PR: ${prText} | PO: ${poText} | ${partName}Status: ${partLabel}${note} | Problem: ${rec.keterangan || '-'}`
       );
     });
   }
@@ -460,6 +473,8 @@ export function exportBoardCsv(runningUnits: FleetUnit[], bdRecords: BreakdownRe
     'TUNGGU PART',
     'POSISI / LOKASI BD',
     'NOMOR MR',
+    'NOMOR PR',
+    'NOMOR PO',
     'NAMA PART UTAMA',
     'PIC MEKANIK',
     'ETR',
@@ -493,6 +508,8 @@ export function exportBoardCsv(runningUnits: FleetUnit[], bdRecords: BreakdownRe
         waitStr,
         bd ? bd.lokasi ?? '' : '',
         bd ? formatMrNumbers(bd.mrNumbers, '') : '',
+        bd ? bd.prNumber ?? '' : '',
+        bd ? bd.poNumber ?? '' : '',
         bd ? bd.partName ?? '' : '',
         bd ? bd.picMekanik ?? '' : '',
         bd ? bd.etr ?? '' : '',
@@ -530,6 +547,8 @@ export function exportRfuHistoryCsv(history: RfuHistoryRecord[]): void {
     'TUNGGU PART',
     'POSISI / LOKASI BD',
     'NOMOR MR',
+    'NOMOR PR',
+    'NOMOR PO',
     'NAMA PART UTAMA',
     'PIC MEKANIK',
     'ETR',
@@ -558,6 +577,8 @@ export function exportRfuHistoryCsv(history: RfuHistoryRecord[]): void {
         formatDurationId(split.waitingPartMinutes),
         h.lokasi ?? '',
         formatMrNumbers(h.mrNumbers, ''),
+        h.prNumber ?? '',
+        h.poNumber ?? '',
         h.partName ?? '',
         h.picMekanik ?? '',
         h.etr ?? '',

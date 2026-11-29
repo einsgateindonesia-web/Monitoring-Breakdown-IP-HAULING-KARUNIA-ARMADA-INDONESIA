@@ -109,6 +109,7 @@ import {
   BreakdownRecord,
   FleetUnit,
   HourlySlotOverride,
+  PartStatus,
   RfuHistoryRecord,
   WorkspaceSheetConfig,
 } from './types/fleet';
@@ -851,6 +852,8 @@ export default function App() {
         (rec) =>
           rec.status === 'B1' ||
           normalizeMrList(rec.mrNumbers).length > 0 ||
+          Boolean(rec.prNumber?.trim()) ||
+          Boolean(rec.poNumber?.trim()) ||
           Boolean(rec.partStatus) ||
           Boolean(rec.partNote?.trim())
       ).length,
@@ -862,7 +865,10 @@ export default function App() {
     jamBd: string;
     lokasi: string;
     mrNumbers: string[];
+    prNumber?: string;
+    poNumber?: string;
     partName?: string;
+    partStatus?: PartStatus;
     keterangan: string;
     status: BdStatus;
     picMekanik?: string;
@@ -894,7 +900,8 @@ export default function App() {
     }
 
     const nowIso = new Date().toISOString();
-    const startsWaiting = isActivelyWaitingPart(payload.status, '');
+    const nextPartStatus = normalizePartStatus(payload.partStatus);
+    const startsWaiting = isActivelyWaitingPart(payload.status, nextPartStatus);
 
     const newRecord: BreakdownRecord = {
       id: `bd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -904,12 +911,14 @@ export default function App() {
       tanggalBd: getCurrentDateYYYYMMDD(),
       lokasi: payload.lokasi.trim(),
       mrNumbers: normalizeMrList(payload.mrNumbers),
+      prNumber: (payload.prNumber ?? '').trim().toUpperCase(),
+      poNumber: (payload.poNumber ?? '').trim().toUpperCase(),
       partName: (payload.partName ?? '').trim(),
       keterangan: payload.keterangan.trim(),
       status: payload.status,
       picMekanik: (payload.picMekanik ?? '').trim(),
       etr: (payload.etr ?? '').trim(),
-      partStatus: '',
+      partStatus: nextPartStatus,
       partNote: '',
       waitingPartStartedAt: startsWaiting ? nowIso : '',
       waitingPartAccumulatedMinutes: 0,
@@ -935,6 +944,8 @@ export default function App() {
         | 'jamBd'
         | 'lokasi'
         | 'mrNumbers'
+        | 'prNumber'
+        | 'poNumber'
         | 'partName'
         | 'keterangan'
         | 'status'
@@ -981,6 +992,14 @@ export default function App() {
         patch.mrNumbers !== undefined
           ? normalizeMrList(patch.mrNumbers)
           : existing.mrNumbers,
+      prNumber:
+        patch.prNumber !== undefined
+          ? patch.prNumber.toUpperCase()
+          : existing.prNumber ?? '',
+      poNumber:
+        patch.poNumber !== undefined
+          ? patch.poNumber.toUpperCase()
+          : existing.poNumber ?? '',
       partStatus: nextPartStatus,
       waitingPartStartedAt: nextStartedAt,
       waitingPartAccumulatedMinutes: nextAccumulated,
@@ -1008,6 +1027,18 @@ export default function App() {
         actionType: 'UPDATE_PART',
         unitCode: existing.unitCode,
         summary: `Update nomor MR: ${formatMrNumbers(updated.mrNumbers, 'Kosong')}`,
+      });
+    } else if (patch.prNumber !== undefined && patch.prNumber !== (existing.prNumber ?? '')) {
+      logAuditDebounced(`bd-pr-${id}`, {
+        actionType: 'UPDATE_PART',
+        unitCode: existing.unitCode,
+        summary: `Update nomor PR: ${patch.prNumber.trim().toUpperCase() || 'kosong'}`,
+      });
+    } else if (patch.poNumber !== undefined && patch.poNumber !== (existing.poNumber ?? '')) {
+      logAuditDebounced(`bd-po-${id}`, {
+        actionType: 'UPDATE_PART',
+        unitCode: existing.unitCode,
+        summary: `Update nomor PO: ${patch.poNumber.trim().toUpperCase() || 'kosong'}`,
       });
     } else if (patch.partName !== undefined && patch.partName !== (existing.partName ?? '')) {
       logAuditDebounced(`bd-partname-${id}`, {
@@ -1068,6 +1099,8 @@ export default function App() {
       tanggalRfu: getCurrentDateYYYYMMDD(),
       lokasi: target.lokasi ?? '',
       mrNumbers: normalizeMrList(target.mrNumbers),
+      prNumber: (target.prNumber ?? '').trim().toUpperCase(),
+      poNumber: (target.poNumber ?? '').trim().toUpperCase(),
       partName: (target.partName ?? '').trim(),
       keterangan: target.keterangan,
       komponen: '',
@@ -1077,6 +1110,7 @@ export default function App() {
       lastStatus: target.status,
       picMekanik: target.picMekanik ?? '',
       etr: target.etr ?? '',
+      partStatus: normalizePartStatus(target.partStatus),
       waitingPartMinutes: split.waitingPartMinutes,
     };
 
@@ -1647,6 +1681,8 @@ export default function App() {
           tanggalBd: row.tanggalBd || nowDate,
           lokasi: row.lokasi,
           mrNumbers: normalizeMrList(row.mrNumbers),
+          prNumber: '',
+          poNumber: '',
           partName: '',
           keterangan: row.keterangan,
           status: row.status,
@@ -1680,6 +1716,9 @@ export default function App() {
             tanggalRfu: nowDate,
             lokasi: rec.lokasi ?? '',
             mrNumbers: normalizeMrList(rec.mrNumbers),
+            prNumber: (rec.prNumber ?? '').trim().toUpperCase(),
+            poNumber: (rec.poNumber ?? '').trim().toUpperCase(),
+            partName: (rec.partName ?? '').trim(),
             keterangan: rec.keterangan,
             komponen: '',
             subKomponen: '',
@@ -1687,6 +1726,7 @@ export default function App() {
             activityPerbaikan: '',
             lastStatus: rec.status,
             picMekanik: rec.picMekanik ?? '',
+            partStatus: normalizePartStatus(rec.partStatus),
           }));
         }
       }

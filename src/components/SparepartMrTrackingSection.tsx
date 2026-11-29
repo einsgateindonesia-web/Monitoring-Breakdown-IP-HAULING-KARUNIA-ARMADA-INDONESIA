@@ -25,6 +25,8 @@ interface SparepartMrTrackingSectionProps {
         | 'jamBd'
         | 'lokasi'
         | 'mrNumbers'
+        | 'prNumber'
+        | 'poNumber'
         | 'partName'
         | 'keterangan'
         | 'status'
@@ -59,6 +61,8 @@ export function SparepartMrTrackingSection({
         (rec) =>
           rec.status === 'B1' ||
           normalizeMrList(rec.mrNumbers).length > 0 ||
+          Boolean(rec.prNumber?.trim()) ||
+          Boolean(rec.poNumber?.trim()) ||
           Boolean(rec.partStatus) ||
           Boolean(rec.partNote?.trim())
       ),
@@ -96,6 +100,8 @@ export function SparepartMrTrackingSection({
       return (
         rec.unitCode.toLowerCase().includes(q) ||
         mrs.join(' ').toLowerCase().includes(q) ||
+        (rec.prNumber ?? '').toLowerCase().includes(q) ||
+        (rec.poNumber ?? '').toLowerCase().includes(q) ||
         (rec.partName ?? '').toLowerCase().includes(q) ||
         rec.keterangan.toLowerCase().includes(q) ||
         (rec.partNote ?? '').toLowerCase().includes(q) ||
@@ -126,11 +132,11 @@ export function SparepartMrTrackingSection({
           <div className="flex items-center gap-2">
             <PackageCheck className="w-4 h-4 text-red-700 shrink-0" aria-hidden="true" />
             <h2 className="text-sm font-semibold text-slate-900">
-              Tracking Sparepart &amp; Nomor MR Aktif
+              Tracking Sparepart &amp; MR - PR - PO Aktif
             </h2>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Pantau unit B1 (Waiting Part), Nomor MR, Nama Part Utama, serta durasi tunggu part vs kerja mekanik.
+            Pantau unit B1 (Waiting Part), Nomor MR, Nomor PR, Nomor PO, Status Proses Part, serta durasi tunggu part vs kerja mekanik.
           </p>
         </div>
 
@@ -148,7 +154,7 @@ export function SparepartMrTrackingSection({
           ) : (
             <>
               <Copy className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
-              <span>Salin WA Part &amp; MR</span>
+              <span>Salin WA MR/PR/PO</span>
             </>
           )}
         </button>
@@ -197,8 +203,8 @@ export function SparepartMrTrackingSection({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari unit, nomor MR, catatan part..."
-            aria-label="Filter tracking part dan MR"
+            placeholder="Cari unit, MR, PR, PO, catatan part..."
+            aria-label="Filter tracking part dan MR PR PO"
             className="w-full pl-8 pr-3 py-2 md:py-1 text-sm md:text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
           />
         </div>
@@ -315,25 +321,43 @@ export function SparepartMrTrackingSection({
                       />
                     </div>
 
-                    <div>
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                        NAMA PART UTAMA
-                      </label>
-                      <input
-                        type="text"
-                        value={rec.partName ?? ''}
-                        aria-label={`Nama part utama ${rec.unitCode}`}
-                        placeholder="Nama sparepart yang dipesan..."
-                        onChange={(e) => onUpdateBd(rec.id, { partName: e.target.value })}
-                        className="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:text-slate-400"
-                      />
-                    </div>
-                  </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                          NOMOR PR
+                        </label>
+                        <input
+                          type="text"
+                          value={rec.prNumber ?? ''}
+                          aria-label={`Nomor PR ${rec.unitCode}`}
+                          placeholder="PR-..."
+                          onChange={(e) =>
+                            onUpdateBd(rec.id, { prNumber: e.target.value.toUpperCase() })
+                          }
+                          className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                        />
+                      </div>
 
-                  <div className="grid grid-cols-1 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                          NOMOR PO
+                        </label>
+                        <input
+                          type="text"
+                          value={rec.poNumber ?? ''}
+                          aria-label={`Nomor PO ${rec.unitCode}`}
+                          placeholder="PO-..."
+                          onChange={(e) =>
+                            onUpdateBd(rec.id, { poNumber: e.target.value.toUpperCase() })
+                          }
+                          className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                        />
+                      </div>
+                    </div>
+
                     <div>
                       <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                        STATUS PROSES SPAREPART
+                        STATUS PROSES (MR - PR - PO)
                       </label>
                       <select
                         value={pStatus}
@@ -356,13 +380,27 @@ export function SparepartMrTrackingSection({
 
                     <div>
                       <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        NAMA PART UTAMA
+                      </label>
+                      <input
+                        type="text"
+                        value={rec.partName ?? ''}
+                        aria-label={`Nama part utama ${rec.unitCode}`}
+                        placeholder="Nama sparepart yang dipesan..."
+                        onChange={(e) => onUpdateBd(rec.id, { partName: e.target.value })}
+                        className="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:text-slate-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
                         CATATAN PART / ETA PENGIRIMAN
                       </label>
                       <input
                         type="text"
                         value={rec.partNote ?? ''}
                         aria-label={`Catatan part ${rec.unitCode}`}
-                        placeholder="Contoh: PO #4412, ETA tiba sore ini..."
+                        placeholder="Contoh: ETA tiba sore ini, vendor..."
                         onChange={(e) => onUpdateBd(rec.id, { partNote: e.target.value })}
                         className="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:text-slate-400"
                       />
@@ -375,16 +413,17 @@ export function SparepartMrTrackingSection({
 
           {/* Desktop Table (md+) */}
           <div className="hidden md:block overflow-x-auto ops-scroll">
-            <table className="w-full text-left border-collapse min-w-[960px]">
+            <table className="w-full text-left border-collapse min-w-[1120px]">
               <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
                 <tr>
-                  <th className="py-2 pl-4 pr-2 w-10 font-mono">NO</th>
-                  <th className="py-2 px-2 w-28">UNIT BD</th>
-                  <th className="py-2 px-2 w-36">AGING &amp; TUNGGU PART</th>
-                  <th className="py-2 px-2 w-44">NOMOR MR</th>
-                  <th className="py-2 px-2 w-44">NAMA PART UTAMA</th>
-                  <th className="py-2 px-2 w-44">STATUS SPAREPART</th>
-                  <th className="py-2 px-2 w-48">CATATAN PART / ETA</th>
+                  <th className="py-2 pl-4 pr-2 w-9 font-mono">NO</th>
+                  <th className="py-2 px-2 w-24">UNIT BD</th>
+                  <th className="py-2 px-2 w-32">AGING &amp; PART</th>
+                  <th className="py-2 px-2 w-40">NOMOR MR</th>
+                  <th className="py-2 px-2 w-32">NOMOR PR</th>
+                  <th className="py-2 px-2 w-32">NOMOR PO</th>
+                  <th className="py-2 px-2 w-44">STATUS</th>
+                  <th className="py-2 px-2 w-48">NAMA PART &amp; CATATAN</th>
                   <th className="py-2 pl-2 pr-4">PROBLEM &amp; PIC</th>
                 </tr>
               </thead>
@@ -449,11 +488,25 @@ export function SparepartMrTrackingSection({
                       <td className="py-2 px-2">
                         <input
                           type="text"
-                          value={rec.partName ?? ''}
-                          aria-label={`Nama part utama ${rec.unitCode}`}
-                          placeholder="Nama part..."
-                          onChange={(e) => onUpdateBd(rec.id, { partName: e.target.value })}
-                          className="w-full px-2 py-1 text-xs bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-900 placeholder:text-slate-400"
+                          value={rec.prNumber ?? ''}
+                          aria-label={`Nomor PR ${rec.unitCode}`}
+                          placeholder="No. PR..."
+                          onChange={(e) =>
+                            onUpdateBd(rec.id, { prNumber: e.target.value.toUpperCase() })
+                          }
+                          className="w-full px-2 py-1 text-xs font-mono uppercase bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                        />
+                      </td>
+                      <td className="py-2 px-2">
+                        <input
+                          type="text"
+                          value={rec.poNumber ?? ''}
+                          aria-label={`Nomor PO ${rec.unitCode}`}
+                          placeholder="No. PO..."
+                          onChange={(e) =>
+                            onUpdateBd(rec.id, { poNumber: e.target.value.toUpperCase() })
+                          }
+                          className="w-full px-2 py-1 text-xs font-mono uppercase bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
                         />
                       </td>
                       <td className="py-2 px-2">
@@ -466,7 +519,7 @@ export function SparepartMrTrackingSection({
                           className={`w-full px-2 py-1 text-xs font-medium rounded border focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer ${pStyle.bg} ${pStyle.text} ${pStyle.border}`}
                         >
                           <option value="" className="bg-white text-slate-700">
-                            -- Pilih Status Part --
+                            -- Pilih Status --
                           </option>
                           {PART_STATUS_CATALOG.map((item) => (
                             <option
@@ -479,18 +532,26 @@ export function SparepartMrTrackingSection({
                           ))}
                         </select>
                       </td>
-                      <td className="py-2 px-2">
+                      <td className="py-2 px-2 space-y-1">
+                        <input
+                          type="text"
+                          value={rec.partName ?? ''}
+                          aria-label={`Nama part utama ${rec.unitCode}`}
+                          placeholder="Nama part..."
+                          onChange={(e) => onUpdateBd(rec.id, { partName: e.target.value })}
+                          className="w-full px-2 py-1 text-xs bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-900 placeholder:text-slate-400"
+                        />
                         <input
                           type="text"
                           value={rec.partNote ?? ''}
                           aria-label={`Catatan part ${rec.unitCode}`}
-                          placeholder="Catatan PO / ETA..."
+                          placeholder="Catatan / ETA..."
                           onChange={(e) => onUpdateBd(rec.id, { partNote: e.target.value })}
-                          className="w-full px-2 py-1 text-xs bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-800 placeholder:text-slate-400"
+                          className="w-full px-2 py-0.5 text-[11px] bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-700 placeholder:text-slate-400"
                         />
                       </td>
                       <td className="py-2 pl-2 pr-4 text-slate-600">
-                        <p className="truncate max-w-[260px]" title={rec.keterangan}>
+                        <p className="truncate max-w-[240px]" title={rec.keterangan}>
                           {rec.keterangan || '—'}
                         </p>
                         {(rec.picMekanik?.trim() || rec.etr?.trim()) && (

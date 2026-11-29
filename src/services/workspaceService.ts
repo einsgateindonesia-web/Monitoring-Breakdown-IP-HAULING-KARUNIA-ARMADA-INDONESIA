@@ -118,6 +118,8 @@ export function cleanBreakdownRecord(rec: BreakdownRecord): BreakdownRecord {
     tanggalBd: String(rec.tanggalBd ?? '').slice(0, 16),
     lokasi: String(rec.lokasi ?? '').slice(0, 160),
     mrNumbers: normalizeMrList(rec.mrNumbers).slice(0, 30),
+    prNumber: String(rec.prNumber ?? '').trim().toUpperCase().slice(0, 120),
+    poNumber: String(rec.poNumber ?? '').trim().toUpperCase().slice(0, 120),
     partName: String(rec.partName ?? '').slice(0, 160),
     keterangan: String(rec.keterangan ?? '').slice(0, 500),
     status: rec.status,
@@ -147,6 +149,8 @@ export function cleanRfuRecord(rec: RfuHistoryRecord): RfuHistoryRecord {
     tanggalRfu: String(rec.tanggalRfu ?? '').slice(0, 16),
     lokasi: String(rec.lokasi ?? '').slice(0, 160),
     mrNumbers: normalizeMrList(rec.mrNumbers).slice(0, 30),
+    prNumber: String(rec.prNumber ?? '').trim().toUpperCase().slice(0, 120),
+    poNumber: String(rec.poNumber ?? '').trim().toUpperCase().slice(0, 120),
     partName: String(rec.partName ?? '').slice(0, 160),
     keterangan: String(rec.keterangan ?? '').slice(0, 500),
     komponen: String(rec.komponen ?? '').slice(0, 120),
@@ -156,6 +160,7 @@ export function cleanRfuRecord(rec: RfuHistoryRecord): RfuHistoryRecord {
     lastStatus: rec.lastStatus,
     picMekanik: String(rec.picMekanik ?? '').slice(0, 80),
     etr: String(rec.etr ?? '').slice(0, 10),
+    partStatus: normalizePartStatus(rec.partStatus),
     waitingPartMinutes: waitMins,
   };
 }

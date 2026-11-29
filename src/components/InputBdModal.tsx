@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { RotateCcw, X } from 'lucide-react';
-import { BD_LOCATION_SUGGESTIONS, BD_STATUS_CATALOG } from '../data/initialUnits';
-import { BdStatus, FleetUnit } from '../types/fleet';
+import {
+  BD_LOCATION_SUGGESTIONS,
+  BD_STATUS_CATALOG,
+  PART_STATUS_CATALOG,
+} from '../data/initialUnits';
+import { BdStatus, FleetUnit, PartStatus } from '../types/fleet';
 import { getCurrentTimeHHMM } from '../utils/fleetUtils';
 import { StackedMrEditor } from './MrListInput';
 import { Time24Input } from './Time24Input';
@@ -13,7 +17,10 @@ interface InputBdDraft {
   jamBd: string;
   lokasi: string;
   mrNumbers: string[];
+  prNumber: string;
+  poNumber: string;
   partName: string;
+  partStatus: PartStatus;
   keterangan: string;
   status: BdStatus;
   picMekanik: string;
@@ -33,7 +40,10 @@ function loadModalDraft(): InputBdDraft | null {
       mrNumbers: Array.isArray(parsed.mrNumbers)
         ? parsed.mrNumbers.filter((x): x is string => typeof x === 'string')
         : [],
+      prNumber: String(parsed.prNumber ?? ''),
+      poNumber: String(parsed.poNumber ?? ''),
       partName: String(parsed.partName ?? ''),
+      partStatus: (parsed.partStatus as PartStatus) || '',
       keterangan: String(parsed.keterangan ?? ''),
       status: (parsed.status as BdStatus) || 'B0',
       picMekanik: String(parsed.picMekanik ?? ''),
@@ -70,7 +80,10 @@ interface InputBdModalProps {
     jamBd: string;
     lokasi: string;
     mrNumbers: string[];
+    prNumber?: string;
+    poNumber?: string;
     partName?: string;
+    partStatus?: PartStatus;
     keterangan: string;
     status: BdStatus;
     picMekanik?: string;
@@ -89,7 +102,10 @@ export function InputBdModal({
   const [jamBd, setJamBd] = useState(getCurrentTimeHHMM());
   const [lokasi, setLokasi] = useState('');
   const [mrNumbers, setMrNumbers] = useState<string[]>([]);
+  const [prNumber, setPrNumber] = useState('');
+  const [poNumber, setPoNumber] = useState('');
   const [partName, setPartName] = useState('');
+  const [partStatus, setPartStatus] = useState<PartStatus>('');
   const [keterangan, setKeterangan] = useState('');
   const [status, setStatus] = useState<BdStatus>('B0');
   const [picMekanik, setPicMekanik] = useState('');
@@ -105,6 +121,9 @@ export function InputBdModal({
       saved &&
         (saved.lokasi.trim() ||
           saved.partName.trim() ||
+          saved.prNumber.trim() ||
+          saved.poNumber.trim() ||
+          saved.partStatus ||
           saved.keterangan.trim() ||
           saved.mrNumbers.length > 0 ||
           saved.picMekanik.trim() ||
@@ -118,7 +137,10 @@ export function InputBdModal({
       setJamBd(saved.jamBd || getCurrentTimeHHMM());
       setLokasi(saved.lokasi);
       setMrNumbers(saved.mrNumbers);
+      setPrNumber(saved.prNumber);
+      setPoNumber(saved.poNumber);
       setPartName(saved.partName);
+      setPartStatus(saved.partStatus);
       setKeterangan(saved.keterangan);
       setStatus(saved.status);
       setPicMekanik(saved.picMekanik);
@@ -133,7 +155,10 @@ export function InputBdModal({
     setJamBd(getCurrentTimeHHMM());
     setLokasi('');
     setMrNumbers([]);
+    setPrNumber('');
+    setPoNumber('');
     setPartName('');
+    setPartStatus('');
     setKeterangan('');
     setStatus('B0');
     setPicMekanik('');
@@ -152,6 +177,9 @@ export function InputBdModal({
     const hasMeaningfulContent = Boolean(
       lokasi.trim() ||
         partName.trim() ||
+        prNumber.trim() ||
+        poNumber.trim() ||
+        partStatus ||
         keterangan.trim() ||
         mrNumbers.length > 0 ||
         picMekanik.trim() ||
@@ -164,13 +192,16 @@ export function InputBdModal({
       jamBd,
       lokasi,
       mrNumbers,
+      prNumber,
+      poNumber,
       partName,
+      partStatus,
       keterangan,
       status,
       picMekanik,
       etr,
     });
-  }, [isOpen, unitCode, jamBd, lokasi, mrNumbers, partName, keterangan, status, picMekanik, etr]);
+  }, [isOpen, unitCode, jamBd, lokasi, mrNumbers, prNumber, poNumber, partName, partStatus, keterangan, status, picMekanik, etr]);
 
   if (!isOpen) return null;
 
@@ -180,7 +211,10 @@ export function InputBdModal({
     setJamBd(getCurrentTimeHHMM());
     setLokasi('');
     setMrNumbers([]);
+    setPrNumber('');
+    setPoNumber('');
     setPartName('');
+    setPartStatus('');
     setKeterangan('');
     setStatus('B0');
     setPicMekanik('');
@@ -196,7 +230,10 @@ export function InputBdModal({
     setJamBd(otherUnitDraft.jamBd || getCurrentTimeHHMM());
     setLokasi(otherUnitDraft.lokasi);
     setMrNumbers(otherUnitDraft.mrNumbers);
+    setPrNumber(otherUnitDraft.prNumber);
+    setPoNumber(otherUnitDraft.poNumber);
     setPartName(otherUnitDraft.partName);
+    setPartStatus(otherUnitDraft.partStatus);
     setKeterangan(otherUnitDraft.keterangan);
     setStatus(otherUnitDraft.status);
     setPicMekanik(otherUnitDraft.picMekanik);
@@ -212,7 +249,10 @@ export function InputBdModal({
       jamBd: jamBd || getCurrentTimeHHMM(),
       lokasi,
       mrNumbers,
+      prNumber,
+      poNumber,
       partName,
+      partStatus,
       keterangan,
       status,
       picMekanik,
@@ -425,6 +465,64 @@ export function InputBdModal({
               onChange={setMrNumbers}
               idPrefix="modal-mr"
             />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label
+                htmlFor="modal-pr-number"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                NOMOR PR
+              </label>
+              <input
+                id="modal-pr-number"
+                type="text"
+                value={prNumber}
+                onChange={(e) => setPrNumber(e.target.value.toUpperCase())}
+                placeholder="PR-..."
+                className="w-full px-3 py-2 text-xs font-mono uppercase bg-white border border-slate-300 rounded-md text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="modal-po-number"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                NOMOR PO
+              </label>
+              <input
+                id="modal-po-number"
+                type="text"
+                value={poNumber}
+                onChange={(e) => setPoNumber(e.target.value.toUpperCase())}
+                placeholder="PO-..."
+                className="w-full px-3 py-2 text-xs font-mono uppercase bg-white border border-slate-300 rounded-md text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="modal-part-status"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                STATUS PART
+              </label>
+              <select
+                id="modal-part-status"
+                value={partStatus}
+                onChange={(e) => setPartStatus(e.target.value as PartStatus)}
+                className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              >
+                <option value="">-- Belum Diatur --</option>
+                {PART_STATUS_CATALOG.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div>

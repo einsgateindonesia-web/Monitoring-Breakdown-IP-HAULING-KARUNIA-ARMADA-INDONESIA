@@ -315,6 +315,8 @@ export async function syncAllDataToSingleSpreadsheet(
       'Status BD',
       'Lokasi / Posisi',
       'Nomor MR',
+      'Nomor PR',
+      'Nomor PO',
       'Nama Part Utama',
       'Status Part',
       'Catatan Part',
@@ -342,6 +344,8 @@ export async function syncAllDataToSingleSpreadsheet(
       BD_STATUS_LABELS[rec.status] ?? rec.status,
       rec.lokasi ?? '',
       formatMrNumbers(rec.mrNumbers, ''),
+      rec.prNumber ?? '',
+      rec.poNumber ?? '',
       rec.partName ?? '',
       rec.partStatus ? PART_STATUS_LABELS[rec.partStatus] ?? rec.partStatus : '',
       rec.partNote ?? '',
@@ -371,6 +375,8 @@ export async function syncAllDataToSingleSpreadsheet(
       'Status Terakhir',
       'Lokasi / Posisi',
       'Nomor MR',
+      'Nomor PR',
+      'Nomor PO',
       'Nama Part Utama',
       'Komponen',
       'Sub Komponen',
@@ -401,6 +407,8 @@ export async function syncAllDataToSingleSpreadsheet(
       formatBdStatus(item.lastStatus),
       item.lokasi ?? '',
       formatMrNumbers(normalizeMrList(item.mrNumbers), ''),
+      item.prNumber ?? '',
+      item.poNumber ?? '',
       item.partName ?? '',
       item.komponen ?? '',
       item.subKomponen ?? '',
@@ -843,6 +851,16 @@ export async function inspectSpreadsheetChanges(params: {
       );
       const lokasi = cellStr(row, h.get('lokasi / posisi') ?? 12);
       const mrNumbers = parseMrInput(cellStr(row, h.get('nomor mr') ?? 13));
+      const prNumber = (
+        h.has('nomor pr') ? cellStr(row, h.get('nomor pr')) : existing?.prNumber ?? ''
+      )
+        .trim()
+        .toUpperCase();
+      const poNumber = (
+        h.has('nomor po') ? cellStr(row, h.get('nomor po')) : existing?.poNumber ?? ''
+      )
+        .trim()
+        .toUpperCase();
       const partName = cellStr(row, h.get('nama part utama') ?? 14);
       const partStatus = parseSheetPartStatus(cellStr(row, h.get('status part') ?? 15));
       const partNote = cellStr(row, h.get('catatan part') ?? 16);
@@ -866,6 +884,8 @@ export async function inspectSpreadsheetChanges(params: {
               tanggalRfu: todayStr,
               lokasi,
               mrNumbers,
+              prNumber,
+              poNumber,
               partName,
               keterangan,
               komponen: '',
@@ -875,6 +895,7 @@ export async function inspectSpreadsheetChanges(params: {
               lastStatus: status,
               picMekanik,
               etr,
+              partStatus,
               waitingPartMinutes: split.waitingPartMinutes,
             },
           });
@@ -896,6 +917,12 @@ export async function inspectSpreadsheetChanges(params: {
         if (lokasi !== (existing.lokasi ?? '')) changedFields.push('Lokasi');
         if (mrNumbers.join(',') !== normalizeMrList(existing.mrNumbers).join(',')) {
           changedFields.push('Nomor MR');
+        }
+        if (prNumber !== (existing.prNumber ?? '').trim().toUpperCase()) {
+          changedFields.push('Nomor PR');
+        }
+        if (poNumber !== (existing.poNumber ?? '').trim().toUpperCase()) {
+          changedFields.push('Nomor PO');
         }
         if (partName !== (existing.partName ?? '')) changedFields.push('Nama Part');
         if (partStatus !== normalizePartStatus(existing.partStatus)) {
@@ -932,6 +959,8 @@ export async function inspectSpreadsheetChanges(params: {
               status,
               lokasi,
               mrNumbers,
+              prNumber,
+              poNumber,
               partName,
               partStatus,
               partNote,
@@ -968,6 +997,8 @@ export async function inspectSpreadsheetChanges(params: {
           jamBd,
           lokasi,
           mrNumbers,
+          prNumber,
+          poNumber,
           partName,
           keterangan,
           status,
@@ -1024,6 +1055,16 @@ export async function inspectSpreadsheetChanges(params: {
       const lastStatus = parseSheetBdStatus(cellStr(row, h.get('status terakhir') ?? 12));
       const lokasi = cellStr(row, h.get('lokasi / posisi') ?? 13);
       const mrNumbers = parseMrInput(cellStr(row, h.get('nomor mr') ?? 14));
+      const prNumber = (
+        h.has('nomor pr') ? cellStr(row, h.get('nomor pr')) : existing?.prNumber ?? ''
+      )
+        .trim()
+        .toUpperCase();
+      const poNumber = (
+        h.has('nomor po') ? cellStr(row, h.get('nomor po')) : existing?.poNumber ?? ''
+      )
+        .trim()
+        .toUpperCase();
       const partName = cellStr(row, h.get('nama part utama') ?? 15);
       const komponen = cellStr(row, h.get('komponen') ?? 16);
       const subKomponen = cellStr(row, h.get('sub komponen') ?? 17);
@@ -1043,6 +1084,12 @@ export async function inspectSpreadsheetChanges(params: {
         if (lokasi !== (existing.lokasi ?? '')) changedFields.push('Lokasi');
         if (mrNumbers.join(',') !== normalizeMrList(existing.mrNumbers).join(',')) {
           changedFields.push('Nomor MR');
+        }
+        if (prNumber !== (existing.prNumber ?? '').trim().toUpperCase()) {
+          changedFields.push('Nomor PR');
+        }
+        if (poNumber !== (existing.poNumber ?? '').trim().toUpperCase()) {
+          changedFields.push('Nomor PO');
         }
         if (partName !== (existing.partName ?? '')) changedFields.push('Nama Part');
         if (komponen !== (existing.komponen ?? '')) changedFields.push('Komponen');
@@ -1064,6 +1111,8 @@ export async function inspectSpreadsheetChanges(params: {
               fleetGroup,
               lokasi,
               mrNumbers,
+              prNumber,
+              poNumber,
               partName,
               komponen,
               subKomponen,
@@ -1094,6 +1143,8 @@ export async function inspectSpreadsheetChanges(params: {
           tanggalRfu,
           lokasi,
           mrNumbers,
+          prNumber,
+          poNumber,
           partName,
           keterangan,
           komponen,

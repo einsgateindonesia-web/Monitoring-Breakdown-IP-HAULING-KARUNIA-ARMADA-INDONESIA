@@ -17,6 +17,7 @@ export type BdStatus =
 export type PartStatus =
   | ''
   | 'WAITING_PR_PO'
+  | 'PR_CREATED'
   | 'ORDERED'
   | 'IN_TRANSIT'
   | 'READY_WAREHOUSE'
@@ -37,6 +38,8 @@ export interface BreakdownRecord {
   tanggalBd: string; // YYYY-MM-DD
   lokasi: string;
   mrNumbers: string[];
+  prNumber?: string;
+  poNumber?: string;
   partName?: string;
   keterangan: string;
   status: BdStatus;
@@ -59,6 +62,8 @@ export interface RfuHistoryRecord {
   tanggalRfu: string;
   lokasi: string;
   mrNumbers: string[];
+  prNumber?: string;
+  poNumber?: string;
   partName?: string;
   keterangan: string; // Keterangan Problem
   komponen: string;
@@ -68,6 +73,7 @@ export interface RfuHistoryRecord {
   lastStatus: BdStatus;
   picMekanik?: string;
   etr?: string;
+  partStatus?: PartStatus;
   waitingPartMinutes?: number;
 }
 
