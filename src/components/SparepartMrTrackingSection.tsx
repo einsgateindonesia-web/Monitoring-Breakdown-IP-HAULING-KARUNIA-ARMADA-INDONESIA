@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   Check,
   ClipboardPaste,
   Copy,
+  FileText,
   PackageCheck,
   Plus,
   Search,
@@ -48,6 +50,8 @@ interface SparepartMrTrackingSectionProps {
       >
     >
   ) => void;
+  onOpenWaitingPartPdf?: () => void;
+  onBackToBoard?: () => void;
 }
 
 type LineFilter = 'ALL' | 'B1_NO_MR' | 'WAIT_PO_PR' | 'READY_STOCK';
@@ -65,6 +69,8 @@ function makeStarterRow(rec: BreakdownRecord): PartProcurementLine {
 export function SparepartMrTrackingSection({
   bdRecords,
   onUpdateBd,
+  onOpenWaitingPartPdf,
+  onBackToBoard,
 }: SparepartMrTrackingSectionProps) {
   const [search, setSearch] = useState('');
   const [lineFilter, setLineFilter] = useState<LineFilter>('ALL');
@@ -239,24 +245,48 @@ export function SparepartMrTrackingSection({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void handleCopyPartWa()}
-          disabled={trackedRecords.length === 0}
-          className="min-h-[38px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
-        >
-          {copiedPartWa ? (
-            <>
-              <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-              <span className="text-emerald-700">Ringkasan Part Tersalin</span>
-            </>
-          ) : (
-            <>
-              <Copy className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
-              <span>Salin WA Part / MR</span>
-            </>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenWaitingPartPdf && (
+            <button
+              type="button"
+              onClick={onOpenWaitingPartPdf}
+              className="min-h-[38px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Export PDF Waiting Part</span>
+            </button>
           )}
-        </button>
+
+          <button
+            type="button"
+            onClick={() => void handleCopyPartWa()}
+            disabled={trackedRecords.length === 0}
+            className="min-h-[38px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {copiedPartWa ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                <span className="text-emerald-700">Ringkasan Part Tersalin</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+                <span>Salin WA Part / MR</span>
+              </>
+            )}
+          </button>
+
+          {onBackToBoard && (
+            <button
+              type="button"
+              onClick={onBackToBoard}
+              className="min-h-[38px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+              <span>Board</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 4-Metric Mini KPI Strip */}

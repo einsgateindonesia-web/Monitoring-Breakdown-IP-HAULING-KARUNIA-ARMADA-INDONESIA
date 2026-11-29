@@ -40,15 +40,25 @@ interface PdfReportModalProps {
   targetPaPct: number;
   defaultShiftDate?: string;
   preparedByName?: string;
+  defaultMode?: PdfReportMode;
 }
 
-export type PdfReportMode = 'HOURLY' | 'DAILY' | 'WEEKLY' | 'MONTHLY';
+export type PdfReportMode = 'HOURLY' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'WAITING_PART';
+type WaitPartFilter = 'ALL' | 'B1_ONLY' | 'WAIT_PO_PR' | 'READY_STOCK';
 
 const MODE_LABELS: Record<PdfReportMode, string> = {
   HOURLY: 'Per Jam',
   DAILY: 'Per Hari',
   WEEKLY: 'Per 7 Hari',
   MONTHLY: 'Per Bulan',
+  WAITING_PART: 'Waiting Part',
+};
+
+const WAIT_PART_FILTER_LABELS: Record<WaitPartFilter, string> = {
+  ALL: 'Semua Terkait Part / MR',
+  B1_ONLY: 'Khusus Status B1 (Waiting Part)',
+  WAIT_PO_PR: 'Ada Status Wait PO / PR',
+  READY_STOCK: 'Ada Part Ready / Stock',
 };
 
 const DOCUMENT_TITLES: Record<PdfReportMode, string> = {
@@ -56,6 +66,7 @@ const DOCUMENT_TITLES: Record<PdfReportMode, string> = {
   DAILY: 'LAPORAN HARIAN STATUS UNIT BREAKDOWN & RIWAYAT RFU',
   WEEKLY: 'LAPORAN MINGGUAN (7 HARI) KINERJA ARMADA, BD & RFU',
   MONTHLY: 'LAPORAN BULANAN KINERJA ARMADA, BREAKDOWN & RIWAYAT RFU',
+  WAITING_PART: 'LAPORAN KHUSUS UNIT WAITING PART (ITEM · MR · PR / PO · STATUS)',
 };
 
 function addDaysYYYYMMDD(dateStr: string, deltaDays: number): string {
@@ -113,11 +124,13 @@ export function PdfReportModal({
   targetPaPct,
   defaultShiftDate,
   preparedByName = '',
+  defaultMode = 'DAILY',
 }: PdfReportModalProps) {
   const todayStr = getCurrentDateYYYYMMDD();
   const currentOperationalShift = defaultShiftDate || getCurrentOperationalShiftDate();
 
-  const [reportMode, setReportMode] = useState<PdfReportMode>('DAILY');
+  const [reportMode, setReportMode] = useState<PdfReportMode>(defaultMode);
+  const [waitPartFilter, setWaitPartFilter] = useState<WaitPartFilter>('ALL');
   const [selectedShiftDate, setSelectedShiftDate] = useState(currentOperationalShift);
   const [selectedDayDate, setSelectedDayDate] = useState(todayStr);
   const [weeklyEndDate, setWeeklyEndDate] = useState(todayStr);
@@ -131,6 +144,12 @@ export function PdfReportModal({
   const [groupFilter, setGroupFilter] = useState<'ALL' | FleetGroup>('ALL');
   const [authorName, setAuthorName] = useState(preparedByName);
   const [shiftNote, setShiftNote] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      setReportMode(defaultMode);
+    }
+  }, [isOpen, defaultMode]);
 
   useEffect(() => {
     if (isOpen && preparedByName && !authorName) {
@@ -184,8 +203,16 @@ export function PdfReportModal({
   const livePaPct =
     scopedTotalFleet > 0 ? (filteredRunning.length / scopedTotalFleet) * 100 : 0;
 
-  // Date range resolved for DAILY / WEEKLY / MONTHLY
+  // Date range resolved for HOURLY / DAILY / WEEKLY / MONTHLY / WAITING_PART
   const periodRange = useMemo(() => {
+    if (reportMode === 'WAITING_PART') {
+      return {
+        startDate: todayStr,
+        endDate: todayStr,
+        displayLabel: `Posisi Aktif per ${formatReadableDateId(todayStr)}`,
+        includesToday: true,
+      };
+    }
     if (reportMode === 'HOURLY') {
       return {
         startDate: selectedShiftDate,
@@ -310,9 +337,89 @@ export function PdfReportModal({
     return groupBdAll.filter((b) => !b.tanggalBd || b.tanggalBd <= periodRange.endDate);
   }, [reportMode, hourlyReportData.shiftBd, groupBdAll, periodRange.endDate]);
 
+  // 2b) Waiting Part dedicated collection & KPI summary
+  const waitingPartAll = useMemo(() => {
+    const tracked = groupBdAll.filter(
+      (rec) =>
+        rec.status === 'B1' ||
+        getNonEmptyPartLines(rec).length > 0 ||
+        Boolean(rec.partNote?.trim())
+    );
+    return [...tracked].sort((a, b) => {
+      if (a.status === 'B1' && b.status !== 'B1') return -1;
+      if (b.status === 'B1' && a.status !== 'B1') return 1;
+      const splitA = computeBdTimeSplit(a, nowMs);
+      const splitB = computeBdTimeSplit(b, nowMs);
+      if (splitB.waitingPartMinutes !== splitA.waitingPartMinutes) {
+        return splitB.waitingPartMinutes - splitA.waitingPartMinutes;
+      }
+      return splitB.totalMinutes - splitA.totalMinutes;
+    });
+  }, [groupBdAll, nowMs]);
+
+  const waitingPartFiltered = useMemo(() => {
+    return waitingPartAll.filter((rec) => {
+      const lines = getNonEmptyPartLines(rec);
+      const hasMr = lines.some((l) => l.mr.trim() !== '');
+      if (waitPartFilter === 'B1_ONLY') return rec.status === 'B1';
+      if (waitPartFilter === 'WAIT_PO_PR') {
+        return (
+          lines.some((l) => {
+            const s = l.status.toLowerCase();
+            return s.includes('wait') || s.includes('menunggu') || s.includes('tunggu');
+          }) || (rec.status === 'B1' && !hasMr)
+        );
+      }
+      if (waitPartFilter === 'READY_STOCK') {
+        return lines.some((l) => {
+          const s = l.status.toLowerCase();
+          return s.includes('ready') || s.includes('stock') || s.includes('terpasang');
+        });
+      }
+      return true;
+    });
+  }, [waitingPartAll, waitPartFilter]);
+
+  const waitingPartSummary = useMemo(() => {
+    const totalUnits = waitingPartFiltered.length;
+    const b1Count = waitingPartFiltered.filter((r) => r.status === 'B1').length;
+    const totalMrLines = waitingPartFiltered.reduce(
+      (sum, r) => sum + getNonEmptyPartLines(r).filter((l) => l.mr.trim() !== '').length,
+      0
+    );
+    const totalPartRows = waitingPartFiltered.reduce(
+      (sum, r) => sum + getNonEmptyPartLines(r).length,
+      0
+    );
+    const b1MissingMrCount = waitingPartFiltered.filter(
+      (r) =>
+        r.status === 'B1' &&
+        getNonEmptyPartLines(r).every((l) => l.mr.trim() === '')
+    ).length;
+    const readyUnitCount = waitingPartFiltered.filter((r) =>
+      getNonEmptyPartLines(r).some((l) => {
+        const s = l.status.toLowerCase();
+        return s.includes('ready') || s.includes('stock') || s.includes('terpasang');
+      })
+    ).length;
+    const totalWaitMinutes = waitingPartFiltered.reduce(
+      (sum, r) => sum + computeBdTimeSplit(r, nowMs).waitingPartMinutes,
+      0
+    );
+    return {
+      totalUnits,
+      b1Count,
+      totalMrLines,
+      totalPartRows,
+      b1MissingMrCount,
+      readyUnitCount,
+      totalWaitMinutes,
+    };
+  }, [waitingPartFiltered, nowMs]);
+
   // 3) Daily Recap Rows (used in DAILY, WEEKLY, MONTHLY)
   const dailyRecapRows = useMemo((): DailyRecapRow[] => {
-    if (reportMode === 'HOURLY') return [];
+    if (reportMode === 'HOURLY' || reportMode === 'WAITING_PART') return [];
 
     const overridesByDate = new Map<string, HourlySlotOverride[]>();
     if (groupFilter === 'ALL') {
@@ -611,17 +718,22 @@ export function PdfReportModal({
 
   if (!isOpen) return null;
 
+  const isWaitingPartMode = reportMode === 'WAITING_PART';
   const hasDetailSection =
     reportMode === 'HOURLY' || reportMode === 'WEEKLY' || reportMode === 'MONTHLY';
-  const nothingSelected =
-    !includeSummary && !(hasDetailSection && includePeriodDetail) && !includeBdList && !includeRfuList;
+  const nothingSelected = isWaitingPartMode
+    ? !includeSummary && !includeBdList
+    : !includeSummary &&
+      !(hasDetailSection && includePeriodDetail) &&
+      !includeBdList &&
+      !includeRfuList;
 
   // Dynamic section numbering
   let secIdx = 0;
   const secNumSummary = includeSummary ? ++secIdx : 0;
-  const secNumDetail = hasDetailSection && includePeriodDetail ? ++secIdx : 0;
+  const secNumDetail = !isWaitingPartMode && hasDetailSection && includePeriodDetail ? ++secIdx : 0;
   const secNumBd = includeBdList ? ++secIdx : 0;
-  const secNumRfu = includeRfuList ? ++secIdx : 0;
+  const secNumRfu = !isWaitingPartMode && includeRfuList ? ++secIdx : 0;
 
   const handleTriggerPrint = () => {
     window.print();
@@ -647,10 +759,11 @@ export function PdfReportModal({
                   id="pdf-report-modal-title"
                   className="text-sm sm:text-base font-bold text-slate-900"
                 >
-                  Unduh Laporan PDF (Per Jam, Per Hari, Per 7 Hari, Per Bulan)
+                  Unduh Laporan PDF (Berkala &amp; Khusus Waiting Part)
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Pilih jenis laporan berkala &amp; tanggal/bulan, lalu klik{' '}
+                  Pilih jenis laporan berkala atau{' '}
+                  <strong className="text-red-700">Waiting Part</strong>, lalu klik{' '}
                   <strong className="text-slate-700">Cetak / Simpan PDF</strong> untuk dibagikan via WhatsApp atau Email.
                 </p>
               </div>
@@ -666,21 +779,23 @@ export function PdfReportModal({
             </button>
           </div>
 
-          {/* Row 1: 4 Report Modes + Period Date/Month Picker + Group Filter */}
+          {/* Row 1: 5 Report Modes + Period/Filter Picker + Group Filter */}
           <div className="pt-2 border-t border-slate-200/80 grid grid-cols-1 lg:grid-cols-12 gap-2.5 text-xs">
             <div className="lg:col-span-5 space-y-1">
               <span className="block text-[11px] font-semibold text-slate-600">
-                JENIS PERIODE LAPORAN PDF
+                JENIS LAPORAN PDF
               </span>
               <div className="inline-flex flex-wrap items-center p-0.5 bg-slate-200/80 rounded-md w-full sm:w-auto">
-                {(['HOURLY', 'DAILY', 'WEEKLY', 'MONTHLY'] as const).map((mode) => (
+                {(['HOURLY', 'DAILY', 'WEEKLY', 'MONTHLY', 'WAITING_PART'] as const).map((mode) => (
                   <button
                     key={mode}
                     type="button"
                     onClick={() => setReportMode(mode)}
                     className={`flex-1 sm:flex-initial min-h-[34px] sm:min-h-0 px-2.5 py-1.5 text-[11px] font-medium rounded cursor-pointer whitespace-nowrap transition-colors ${
                       reportMode === mode
-                        ? 'bg-white text-blue-800 shadow-xs font-semibold'
+                        ? mode === 'WAITING_PART'
+                          ? 'bg-white text-red-700 shadow-xs font-semibold'
+                          : 'bg-white text-blue-800 shadow-xs font-semibold'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -692,7 +807,9 @@ export function PdfReportModal({
 
             <div className="lg:col-span-4 space-y-1">
               <span className="block text-[11px] font-semibold text-slate-600">
-                {reportMode === 'HOURLY'
+                {reportMode === 'WAITING_PART'
+                  ? 'FILTER STATUS WAITING PART & GRUP'
+                  : reportMode === 'HOURLY'
                   ? 'TANGGAL SHIFT (06:00 – 06:00)'
                   : reportMode === 'DAILY'
                   ? 'PILIH TANGGAL LAPORAN'
@@ -701,6 +818,21 @@ export function PdfReportModal({
                   : 'PILIH BULAN LAPORAN'}
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
+                {reportMode === 'WAITING_PART' && (
+                  <select
+                    aria-label="Filter unit waiting part untuk PDF"
+                    value={waitPartFilter}
+                    onChange={(e) => setWaitPartFilter(e.target.value as WaitPartFilter)}
+                    className="px-2 py-1.5 text-[11px] font-medium bg-white border border-slate-300 rounded text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-600"
+                  >
+                    {(Object.keys(WAIT_PART_FILTER_LABELS) as WaitPartFilter[]).map((key) => (
+                      <option key={key} value={key}>
+                        {WAIT_PART_FILTER_LABELS[key]}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
                 {reportMode === 'HOURLY' && (
                   <div className="inline-flex items-center gap-1.5 bg-white border border-slate-300 rounded px-2 py-1">
                     <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
@@ -805,10 +937,12 @@ export function PdfReportModal({
                 onChange={(e) => setIncludeSummary(e.target.checked)}
                 className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
               />
-              <span className="font-medium text-slate-800">Ringkasan &amp; KPI</span>
+              <span className="font-medium text-slate-800">
+                {isWaitingPartMode ? 'Ringkasan & KPI Waiting Part' : 'Ringkasan & KPI'}
+              </span>
             </label>
 
-            {hasDetailSection && (
+            {!isWaitingPartMode && hasDetailSection && (
               <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -832,21 +966,25 @@ export function PdfReportModal({
                 className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
               />
               <span className="font-medium text-slate-800">
-                Unit BD Aktif ({scopedBd.length})
+                {isWaitingPartMode
+                  ? `Tabel Item · MR · PR/PO · Status (${waitingPartFiltered.length} Unit)`
+                  : `Unit BD Aktif (${scopedBd.length})`}
               </span>
             </label>
 
-            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={includeRfuList}
-                onChange={(e) => setIncludeRfuList(e.target.checked)}
-                className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
-              />
-              <span className="font-medium text-slate-800">
-                Riwayat RFU ({scopedRfu.length})
-              </span>
-            </label>
+            {!isWaitingPartMode && (
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={includeRfuList}
+                  onChange={(e) => setIncludeRfuList(e.target.checked)}
+                  className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                />
+                <span className="font-medium text-slate-800">
+                  Riwayat RFU ({scopedRfu.length})
+                </span>
+              </label>
+            )}
           </div>
         </div>
 
@@ -876,12 +1014,20 @@ export function PdfReportModal({
                     {DOCUMENT_TITLES[reportMode]}
                   </h1>
                   <p className="text-[11px] text-slate-600 mt-0.5">
-                    Periode:{' '}
+                    {isWaitingPartMode ? 'Status Data:' : 'Periode:'}{' '}
                     <strong className="text-slate-900">{periodRange.displayLabel}</strong>
                     {' · '}Cakupan:{' '}
                     <strong className="text-slate-900">
                       {groupFilter === 'ALL' ? 'Seluruh Armada (PMSC & PMVV)' : `Grup ${groupFilter}`}
                     </strong>
+                    {isWaitingPartMode && waitPartFilter !== 'ALL' && (
+                      <>
+                        {' · '}Filter:{' '}
+                        <strong className="text-red-700">
+                          {WAIT_PART_FILTER_LABELS[waitPartFilter]}
+                        </strong>
+                      </>
+                    )}
                   </p>
                 </div>
 
@@ -894,8 +1040,19 @@ export function PdfReportModal({
                     <span className="font-sans text-slate-500">Pukul: </span>
                     <span className="font-semibold text-slate-900">{nowTimeStr}</span>
                     <span className="font-sans text-slate-400"> · </span>
-                    <span className="font-sans text-slate-500">Target PA: </span>
-                    <span className="font-semibold text-slate-900">{targetPaPct.toFixed(1)}%</span>
+                    {isWaitingPartMode ? (
+                      <>
+                        <span className="font-sans text-slate-500">Unit B1: </span>
+                        <span className="font-semibold text-red-700">
+                          {waitingPartSummary.b1Count} Unit
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-sans text-slate-500">Target PA: </span>
+                        <span className="font-semibold text-slate-900">{targetPaPct.toFixed(1)}%</span>
+                      </>
+                    )}
                   </div>
                   {authorName.trim() && (
                     <div className="font-sans">
@@ -916,11 +1073,75 @@ export function PdfReportModal({
               {/* Section: Summary & KPI */}
               {includeSummary && (
                 <section className="space-y-3 print-avoid-break">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-l-3 border-blue-700 pl-2">
-                    {secNumSummary}. Ringkasan Kinerja &amp; Ketersediaan Armada ({MODE_LABELS[reportMode]})
+                  <h2
+                    className={`text-xs font-bold uppercase tracking-wider text-slate-800 border-l-3 pl-2 ${
+                      isWaitingPartMode ? 'border-red-700' : 'border-blue-700'
+                    }`}
+                  >
+                    {isWaitingPartMode
+                      ? `${secNumSummary}. Ringkasan Unit Waiting Part & Pengadaan Sparepart`
+                      : `${secNumSummary}. Ringkasan Kinerja & Ketersediaan Armada (${MODE_LABELS[reportMode]})`}
                   </h2>
 
-                  {reportMode === 'HOURLY' ? (
+                  {isWaitingPartMode ? (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div className="p-2.5 border border-slate-200 rounded bg-slate-50/70">
+                        <span className="block text-[10px] font-semibold uppercase text-slate-500">
+                          Unit Terkait Part / MR
+                        </span>
+                        <span className="block text-base font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                          {waitingPartSummary.totalUnits} Unit
+                        </span>
+                        <span className="block text-[10px] text-slate-500 mt-0.5 tabular-nums">
+                          Status B1 aktif: {waitingPartSummary.b1Count} unit
+                        </span>
+                      </div>
+
+                      <div className="p-2.5 border border-slate-200 rounded bg-slate-50/70">
+                        <span className="block text-[10px] font-semibold uppercase text-slate-500">
+                          Total Baris MR Aktif
+                        </span>
+                        <span className="block text-base font-bold font-mono tabular-nums text-blue-800 mt-0.5">
+                          {waitingPartSummary.totalMrLines} MR
+                        </span>
+                        <span className="block text-[10px] text-slate-500 mt-0.5 tabular-nums">
+                          Total item baris: {waitingPartSummary.totalPartRows}
+                        </span>
+                      </div>
+
+                      <div className="p-2.5 border border-slate-200 rounded bg-slate-50/70">
+                        <span className="block text-[10px] font-semibold uppercase text-slate-500">
+                          B1 Belum Ada MR
+                        </span>
+                        <span
+                          className={`block text-base font-bold font-mono tabular-nums mt-0.5 ${
+                            waitingPartSummary.b1MissingMrCount > 0
+                              ? 'text-red-700'
+                              : 'text-emerald-700'
+                          }`}
+                        >
+                          {waitingPartSummary.b1MissingMrCount} Unit
+                        </span>
+                        <span className="block text-[10px] text-slate-500 mt-0.5">
+                          {waitingPartSummary.b1MissingMrCount > 0
+                            ? 'Perlu segera terbit nomor MR'
+                            : 'Semua unit B1 sudah ada MR'}
+                        </span>
+                      </div>
+
+                      <div className="p-2.5 border border-slate-200 rounded bg-slate-50/70">
+                        <span className="block text-[10px] font-semibold uppercase text-slate-500">
+                          Akumulasi Tunggu Part
+                        </span>
+                        <span className="block text-base font-bold font-mono tabular-nums text-amber-700 mt-0.5">
+                          {formatDurationId(waitingPartSummary.totalWaitMinutes)}
+                        </span>
+                        <span className="block text-[10px] text-slate-500 mt-0.5 tabular-nums">
+                          Unit ada part ready: {waitingPartSummary.readyUnitCount}
+                        </span>
+                      </div>
+                    </div>
+                  ) : reportMode === 'HOURLY' ? (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                       <div className="p-2.5 border border-slate-200 rounded bg-slate-50/70">
                         <span className="block text-[10px] font-semibold uppercase text-slate-500">
@@ -1081,7 +1302,7 @@ export function PdfReportModal({
                   )}
 
                   {/* Group Snapshot & Active BD Code Distribution (shown when current status relevant) */}
-                  {(periodRange.includesToday || reportMode === 'HOURLY') && (
+                  {!isWaitingPartMode && (periodRange.includesToday || reportMode === 'HOURLY') && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="border border-slate-200 rounded overflow-hidden">
                         <table className="w-full text-left border-collapse text-[11px]">
@@ -1156,7 +1377,7 @@ export function PdfReportModal({
               )}
 
               {/* Section: Mode-Specific Period Table (HOURLY 25-row OR WEEKLY/MONTHLY Daily Recap & Top Problems) */}
-              {hasDetailSection && includePeriodDetail && reportMode === 'HOURLY' && (
+              {!isWaitingPartMode && hasDetailSection && includePeriodDetail && reportMode === 'HOURLY' && (
                 <section className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-l-3 border-indigo-700 pl-2">
@@ -1393,8 +1614,192 @@ export function PdfReportModal({
                   </section>
                 )}
 
+              {/* Section: Dedicated Waiting Part Tables (Item | MR | PR / PO | Status per Unit) */}
+              {isWaitingPartMode && includeBdList && (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-l-3 border-red-600 pl-2">
+                      {secNumBd}. Daftar Detail Unit Waiting Part ({waitingPartFiltered.length} Unit)
+                    </h2>
+                    <span className="text-[10px] font-mono text-slate-500 tabular-nums">
+                      Urutan kolom: Item · MR · PR / PO · Status · per {nowTimeStr}
+                    </span>
+                  </div>
+
+                  {waitingPartFiltered.length === 0 ? (
+                    <div className="border border-slate-200 rounded p-4 text-center text-xs text-slate-500">
+                      Tidak ada unit Waiting Part / tracking sparepart yang sesuai dengan filter saat ini.
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {waitingPartFiltered.map((rec, idx) => {
+                        const split = computeBdTimeSplit(rec, nowMs);
+                        const partRows = getNonEmptyPartLines(rec);
+                        const hasMr = partRows.some((l) => l.mr.trim() !== '');
+
+                        return (
+                          <div
+                            key={rec.id}
+                            className="border border-slate-300 rounded overflow-hidden print-avoid-break"
+                          >
+                            {/* Unit Identity Banner */}
+                            <div className="bg-slate-100 border-b border-slate-300 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                                <span className="font-mono font-bold text-slate-900 text-[11px]">
+                                  {idx + 1}. {rec.unitCode}
+                                </span>
+                                <span
+                                  className={`font-mono font-bold ${
+                                    rec.status === 'B1' ? 'text-red-700' : 'text-slate-700'
+                                  }`}
+                                >
+                                  [{rec.status} · {BD_STATUS_LABELS[rec.status]}]
+                                </span>
+                                {rec.lokasi?.trim() && (
+                                  <span className="text-slate-600">
+                                    Lokasi: <strong className="text-slate-800">{rec.lokasi.trim()}</strong>
+                                  </span>
+                                )}
+                                {rec.picMekanik?.trim() && (
+                                  <span className="text-slate-600">
+                                    PIC: <strong className="text-slate-800">{rec.picMekanik.trim()}</strong>
+                                  </span>
+                                )}
+                                {rec.status === 'B1' && !hasMr && (
+                                  <span className="font-bold text-red-700">
+                                    · BELUM ADA MR
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-x-2 font-mono tabular-nums text-[9.5px] text-slate-700 shrink-0">
+                                <span>
+                                  Mulai: {formatReadableDateId(rec.tanggalBd).slice(0, 5)} {rec.jamBd}
+                                </span>
+                                <span className="text-slate-400">·</span>
+                                <span>
+                                  Aging: <strong>{formatDurationId(split.totalMinutes)}</strong>
+                                </span>
+                                {split.waitingPartMinutes > 0 && (
+                                  <>
+                                    <span className="text-slate-400">·</span>
+                                    <span className="text-amber-800 font-bold">
+                                      Tunggu Part: {formatDurationId(split.waitingPartMinutes)}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+
+                            {(rec.keterangan?.trim() || rec.partNote?.trim()) && (
+                              <div className="px-2.5 py-1 bg-slate-50/70 border-b border-slate-200 text-[9.5px] text-slate-700 flex flex-wrap gap-x-4 gap-y-0.5">
+                                {rec.keterangan?.trim() && (
+                                  <span>
+                                    <strong className="text-slate-800">Problem:</strong>{' '}
+                                    {rec.keterangan.trim()}
+                                  </span>
+                                )}
+                                {rec.partNote?.trim() && (
+                                  <span>
+                                    <strong className="text-slate-800">Catatan Part:</strong>{' '}
+                                    {rec.partNote.trim()}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Exact Spreadsheet Columns: Item | MR | PR / PO | Status */}
+                            <table className="w-full text-left border-collapse text-[10px] leading-snug">
+                              <thead className="bg-slate-50 border-b border-slate-200 font-semibold text-slate-700">
+                                <tr>
+                                  <th className="py-1 px-2.5 w-[24%] border-r border-slate-200">
+                                    Item
+                                  </th>
+                                  <th className="py-1 px-2.5 w-[20%] border-r border-slate-200">
+                                    MR
+                                  </th>
+                                  <th className="py-1 px-2.5 w-[31%] border-r border-slate-200">
+                                    PR / PO
+                                  </th>
+                                  <th className="py-1 px-2.5 w-[25%]">
+                                    Status
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-200">
+                                {partRows.length === 0 ? (
+                                  <tr className="align-top">
+                                    <td className="py-1.5 px-2.5 border-r border-slate-200 text-slate-800">
+                                      {rec.partName?.trim() || '—'}
+                                    </td>
+                                    <td
+                                      className={`py-1.5 px-2.5 border-r border-slate-200 font-mono ${
+                                        rec.status === 'B1'
+                                          ? 'text-red-700 font-semibold'
+                                          : 'text-slate-400'
+                                      }`}
+                                    >
+                                      {rec.status === 'B1' ? 'Belum ada MR' : '—'}
+                                    </td>
+                                    <td className="py-1.5 px-2.5 border-r border-slate-200 font-mono text-slate-400">
+                                      —
+                                    </td>
+                                    <td className="py-1.5 px-2.5 text-amber-800 font-medium">
+                                      {rec.partStatus
+                                        ? PART_STATUS_LABELS[rec.partStatus]
+                                        : 'Menunggu input MR / PR / PO'}
+                                    </td>
+                                  </tr>
+                                ) : (
+                                  partRows.map((pl, plIdx) => {
+                                    const stLower = pl.status.toLowerCase();
+                                    const stColor =
+                                      stLower.includes('ready') ||
+                                      stLower.includes('stock') ||
+                                      stLower.includes('terpasang')
+                                        ? 'text-emerald-800 font-semibold'
+                                        : stLower.includes('wait po') ||
+                                          stLower.includes('indent') ||
+                                          stLower.includes('kosong')
+                                        ? 'text-red-700 font-semibold'
+                                        : stLower.includes('wait') ||
+                                          stLower.includes('pr') ||
+                                          stLower.includes('menunggu') ||
+                                          stLower.includes('tunggu')
+                                        ? 'text-amber-800 font-semibold'
+                                        : 'text-slate-800';
+
+                                    return (
+                                      <tr key={pl.id || plIdx} className="align-top">
+                                        <td className="py-1 px-2.5 border-r border-slate-200 text-slate-800 break-words">
+                                          {pl.item?.trim() ||
+                                            (plIdx === 0 ? rec.partName?.trim() || '—' : '')}
+                                        </td>
+                                        <td className="py-1 px-2.5 border-r border-slate-200 font-mono text-slate-900 break-words">
+                                          {pl.mr || '—'}
+                                        </td>
+                                        <td className="py-1 px-2.5 border-r border-slate-200 font-mono text-slate-900 break-words">
+                                          {pl.prPo || '—'}
+                                        </td>
+                                        <td className={`py-1 px-2.5 break-words ${stColor}`}>
+                                          {pl.status || '—'}
+                                        </td>
+                                      </tr>
+                                    );
+                                  })
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              )}
+
               {/* Section: Active Breakdown Units */}
-              {includeBdList && (
+              {!isWaitingPartMode && includeBdList && (
                 <section className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-l-3 border-red-600 pl-2">
@@ -1568,7 +1973,7 @@ export function PdfReportModal({
               )}
 
               {/* Section: RFU History */}
-              {includeRfuList && (
+              {!isWaitingPartMode && includeRfuList && (
                 <section className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-l-3 border-emerald-600 pl-2">

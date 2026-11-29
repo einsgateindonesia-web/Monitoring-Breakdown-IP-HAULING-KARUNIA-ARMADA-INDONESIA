@@ -1,10 +1,11 @@
-import { BarChart3, ClipboardList, FileClock, History, Plus } from 'lucide-react';
+import { BarChart3, ClipboardList, FileClock, History, PackageCheck, Plus } from 'lucide-react';
 import { ActiveTab } from '../types/fleet';
 
 interface MobileBottomNavProps {
   activeTab: ActiveTab;
   bdCount: number;
   rfuCount: number;
+  waitingPartCount: number;
   onChangeTab: (tab: ActiveTab) => void;
   onOpenInputModal: () => void;
 }
@@ -13,6 +14,7 @@ export function MobileBottomNav({
   activeTab,
   bdCount,
   rfuCount,
+  waitingPartCount,
   onChangeTab,
   onOpenInputModal,
 }: MobileBottomNavProps) {
@@ -21,7 +23,7 @@ export function MobileBottomNav({
       aria-label="Navigasi Mobile"
       className="no-print md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe"
     >
-      <div className="grid grid-cols-5 items-center h-14 px-0.5">
+      <div className="grid grid-cols-6 items-center h-14 px-0.5">
         <button
           type="button"
           onClick={() => onChangeTab('board')}
@@ -31,6 +33,19 @@ export function MobileBottomNav({
         >
           <ClipboardList className="w-4 h-4" aria-hidden="true" />
           <span className="text-[10px] leading-none whitespace-nowrap">Board</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onChangeTab('waiting_part')}
+          className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-md cursor-pointer transition-colors ${
+            activeTab === 'waiting_part' ? 'text-red-700 font-semibold' : 'text-slate-500'
+          }`}
+        >
+          <PackageCheck className="w-4 h-4" aria-hidden="true" />
+          <span className="text-[10px] leading-none whitespace-nowrap tabular-nums">
+            Part ({waitingPartCount})
+          </span>
         </button>
 
         <button

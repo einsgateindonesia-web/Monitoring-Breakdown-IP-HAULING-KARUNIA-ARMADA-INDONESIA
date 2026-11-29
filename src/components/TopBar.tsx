@@ -7,6 +7,7 @@ interface TopBarProps {
   onOpenInputModal: () => void;
   bdCount: number;
   rfuCount: number;
+  waitingPartCount: number;
 }
 
 export function TopBar({
@@ -15,22 +16,23 @@ export function TopBar({
   onOpenInputModal,
   bdCount,
   rfuCount,
+  waitingPartCount,
 }: TopBarProps) {
   return (
     <header className="sticky top-0 z-30 bg-white border-b border-slate-200 no-print">
-      <div className="max-w-[1680px] mx-auto px-3 sm:px-5 h-12 md:h-14 flex items-center justify-between gap-3 md:gap-8">
+      <div className="max-w-[1680px] mx-auto px-3 sm:px-5 h-12 md:h-14 flex items-center justify-between gap-3 md:gap-6">
         {/* Zone 1: Single text element wordmark */}
         <button
           type="button"
           onClick={() => onChangeTab('board')}
           title="Monitoring Breakdown IP HAULING KARUNIA ARMADA INDONESIA"
-          className="text-xs sm:text-sm lg:text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 truncate max-w-[205px] sm:max-w-[340px] lg:max-w-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
+          className="text-xs sm:text-sm lg:text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 truncate max-w-[205px] sm:max-w-[240px] lg:max-w-[280px] xl:max-w-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
         >
           Monitoring Breakdown IP HAULING KARUNIA ARMADA INDONESIA
         </button>
 
         {/* Zone 2: Clean single-line navigation links (Desktop/Tablet md+; mobile uses Bottom Tab Bar) */}
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium overflow-x-auto">
+        <nav className="hidden md:flex items-center gap-4 xl:gap-6 text-xs lg:text-sm font-medium overflow-x-auto">
           <button
             type="button"
             onClick={() => onChangeTab('board')}
@@ -44,8 +46,19 @@ export function TopBar({
           </button>
           <button
             type="button"
+            onClick={() => onChangeTab('waiting_part')}
+            className={`py-4 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums focus-visible:outline-none ${
+              activeTab === 'waiting_part'
+                ? 'border-red-700 text-red-700 font-semibold'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            Waiting Part ({waitingPartCount})
+          </button>
+          <button
+            type="button"
             onClick={() => onChangeTab('dashboard')}
-            className={`py-4 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none ${
+            className={`py-4 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums focus-visible:outline-none ${
               activeTab === 'dashboard'
                 ? 'border-blue-700 text-slate-900 font-semibold'
                 : 'border-transparent text-slate-500 hover:text-slate-900'
@@ -56,7 +69,7 @@ export function TopBar({
           <button
             type="button"
             onClick={() => onChangeTab('riwayat')}
-            className={`py-4 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none ${
+            className={`py-4 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums focus-visible:outline-none ${
               activeTab === 'riwayat'
                 ? 'border-blue-700 text-slate-900 font-semibold'
                 : 'border-transparent text-slate-500 hover:text-slate-900'

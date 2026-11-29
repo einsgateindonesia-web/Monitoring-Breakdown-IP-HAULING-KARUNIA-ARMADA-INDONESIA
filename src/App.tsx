@@ -20,7 +20,7 @@ import { InputBdModal } from './components/InputBdModal';
 import { InputBdPanel } from './components/InputBdPanel';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { OnlineAuthGate } from './components/OnlineAuthGate';
-import { PdfReportModal } from './components/PdfReportModal';
+import { PdfReportModal, PdfReportMode } from './components/PdfReportModal';
 import { PopulationManagerModal } from './components/PopulationManagerModal';
 import { RfuHistoryView } from './components/RfuHistoryView';
 import { SparepartMrTrackingSection } from './components/SparepartMrTrackingSection';
@@ -214,13 +214,14 @@ export default function App() {
 
   const [shiftDate, setShiftDate] = useState<string>(() => getCurrentOperationalShiftDate());
   const [activeTab, setActiveTab] = useState<ActiveTab>('board');
-  const [mobileBoardPanel, setMobileBoardPanel] = useState<'bd' | 'part' | 'running'>('bd');
+  const [mobileBoardPanel, setMobileBoardPanel] = useState<'bd' | 'running'>('bd');
   const [modalOpen, setModalOpen] = useState(false);
   const [modalUnitCode, setModalUnitCode] = useState<string | null>(null);
   const [populationModalOpen, setPopulationModalOpen] = useState(false);
   const [uploadBdModalOpen, setUploadBdModalOpen] = useState(false);
   const [uploadHistModalOpen, setUploadHistModalOpen] = useState(false);
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
+  const [pdfModalMode, setPdfModalMode] = useState<PdfReportMode>('DAILY');
   const [sheetModalOpen, setSheetModalOpen] = useState(false);
   const [sheetModalInitialTab, setSheetModalInitialTab] = useState<'PULL' | 'PUSH'>('PULL');
   const [sheetConfig, setSheetConfig] = useState<WorkspaceSheetConfig | null>(null);
@@ -2166,6 +2167,7 @@ export default function App() {
         onOpenInputModal={() => handleOpenModalForUnit(null)}
         bdCount={bdRecords.length}
         rfuCount={rfuHistory.length}
+        waitingPartCount={partTrackCount}
       />
 
       <main className="no-print flex-1 max-w-[1680px] w-full mx-auto px-3 sm:px-5 pt-3 pb-20 sm:py-4 md:pb-5 space-y-3 sm:space-y-4">
@@ -2341,7 +2343,7 @@ export default function App() {
 
             {/* Mobile Board Panel Switcher (< lg) */}
             <div
-              className="lg:hidden grid grid-cols-3 gap-1 p-1 bg-slate-200/80 rounded-lg"
+              className="lg:hidden grid grid-cols-2 gap-1 p-1 bg-slate-200/80 rounded-lg"
               role="tablist"
               aria-label="Pilih Panel Board"
             >
@@ -2357,19 +2359,6 @@ export default function App() {
                 }`}
               >
                 Unit BD ({bdRecords.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mobileBoardPanel === 'part'}
-                onClick={() => setMobileBoardPanel('part')}
-                className={`min-h-[42px] px-2 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
-                  mobileBoardPanel === 'part'
-                    ? 'bg-white text-amber-800 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Part &amp; MR ({partTrackCount})
               </button>
               <button
                 type="button"
@@ -2419,19 +2408,27 @@ export default function App() {
                   onCopyWaReport={() => void handleCopyWaReport()}
                   onExportCsv={() => exportBoardCsv(runningUnits, bdRecords)}
                   onOpenUploadBd={() => setUploadBdModalOpen(true)}
-                  onOpenPdfReport={() => setPdfModalOpen(true)}
+                  onOpenPdfReport={() => {
+                    setPdfModalMode('DAILY');
+                    setPdfModalOpen(true);
+                  }}
                   copiedWa={copiedWa}
                 />
               </div>
             </div>
-
-            <div className={mobileBoardPanel === 'part' ? 'block' : 'hidden lg:block'}>
-              <SparepartMrTrackingSection
-                bdRecords={bdRecords}
-                onUpdateBd={handleUpdateBd}
-              />
-            </div>
           </>
+        )}
+
+        {activeTab === 'waiting_part' && (
+          <SparepartMrTrackingSection
+            bdRecords={bdRecords}
+            onUpdateBd={handleUpdateBd}
+            onOpenWaitingPartPdf={() => {
+              setPdfModalMode('WAITING_PART');
+              setPdfModalOpen(true);
+            }}
+            onBackToBoard={() => setActiveTab('board')}
+          />
         )}
 
         {activeTab === 'dashboard' && (
@@ -2450,7 +2447,10 @@ export default function App() {
             onClearHourlyOverride={handleClearHourlyOverride}
             onCopyWaReport={handleCopyWaReport}
             onExportCsv={() => exportBoardCsv(runningUnits, bdRecords)}
-            onOpenPdfReport={() => setPdfModalOpen(true)}
+            onOpenPdfReport={() => {
+              setPdfModalMode('DAILY');
+              setPdfModalOpen(true);
+            }}
             copiedWa={copiedWa}
             onBackToBoard={() => setActiveTab('board')}
             onOpenHistoricalTab={() => setActiveTab('historical')}
@@ -2466,7 +2466,10 @@ export default function App() {
             onAddItem={handleAddRfuHistory}
             onDeleteItem={handleDeleteRfuHistoryItem}
             onExportCsv={() => exportRfuHistoryCsv(rfuHistory)}
-            onOpenPdfReport={() => setPdfModalOpen(true)}
+            onOpenPdfReport={() => {
+              setPdfModalMode('DAILY');
+              setPdfModalOpen(true);
+            }}
             onClearHistory={() => {
               if (!isOwnerOrAdmin) return;
               const allMonths = Array.from(
@@ -2493,7 +2496,10 @@ export default function App() {
             bdRecords={bdRecords}
             rfuHistory={rfuHistory}
             onOpenUploadHistorical={() => setUploadHistModalOpen(true)}
-            onOpenPdfReport={() => setPdfModalOpen(true)}
+            onOpenPdfReport={() => {
+              setPdfModalMode('DAILY');
+              setPdfModalOpen(true);
+            }}
             onBackToBoard={() => setActiveTab('board')}
           />
         )}
@@ -2626,6 +2632,7 @@ export default function App() {
         targetPaPct={boardMeta.targetPaPct}
         defaultShiftDate={shiftDate}
         preparedByName={membership.displayName}
+        defaultMode={pdfModalMode}
       />
 
       <SpreadsheetLinkModal
@@ -2668,6 +2675,7 @@ export default function App() {
         activeTab={activeTab}
         bdCount={bdRecords.length}
         rfuCount={rfuHistory.length}
+        waitingPartCount={partTrackCount}
         onChangeTab={setActiveTab}
         onOpenInputModal={() => handleOpenModalForUnit(null)}
       />
