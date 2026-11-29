@@ -237,11 +237,11 @@ export function SparepartMrTrackingSection({
           <div className="flex items-center gap-2">
             <PackageCheck className="w-4 h-4 text-red-700 shrink-0" aria-hidden="true" />
             <h2 className="text-sm font-semibold text-slate-900">
-              Tracking Sparepart · Item · MR · PR / PO · Status
+              Tracking Sparepart &amp; Waiting Part · MR · PR / PO · Status
             </h2>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Daftar multi-baris per unit BD sesuai urutan <strong>Item → MR → PR / PO → Status</strong> (bisa tambah baris atau tempel langsung dari Excel).
+            Daftar multi-baris per unit BD sesuai urutan <strong>MR → PR / PO → Status</strong> (bisa tambah baris atau tempel langsung dari Excel).
           </p>
         </div>
 
@@ -332,7 +332,7 @@ export function SparepartMrTrackingSection({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari unit, item, MR, PR/PO, status..."
+            placeholder="Cari unit, MR, PR/PO, status..."
             aria-label="Filter tracking part"
             className="w-full pl-8 pr-3 py-2 md:py-1 text-sm md:text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
           />
@@ -461,13 +461,13 @@ export function SparepartMrTrackingSection({
                 {isPasteOpen && (
                   <div className="px-3.5 sm:px-4 py-3 bg-blue-50/40 border-b border-blue-200 space-y-2">
                     <p className="text-[11px] text-slate-700">
-                      Tempel baris langsung dari Excel untuk <strong>{rec.unitCode}</strong> (urutan kolom: <strong>Item | MR | PR / PO | Status</strong>):
+                      Tempel baris langsung dari Excel untuk <strong>{rec.unitCode}</strong> (urutan kolom: <strong>MR | PR / PO | Status</strong>):
                     </p>
                     <textarea
                       rows={4}
                       value={pasteBuffer}
                       onChange={(e) => setPasteBuffer(e.target.value)}
-                      placeholder={`Engine Noise\tMR13260002012\tPR1326001077\tWAIT PO\n\tMR13260002012\tPR1326001078 > PO1326110116 (EDJS)\tPart Ready EDJS Site`}
+                      placeholder={`MR13260002012\tPR1326001077\tWAIT PO\nMR13260002012\tPR1326001078 > PO1326110116 (EDJS)\tPart Ready EDJS Site`}
                       className="w-full px-2.5 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
                     />
                     {pasteError && (
@@ -518,35 +518,19 @@ export function SparepartMrTrackingSection({
                             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
                         </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                              Item
-                            </label>
-                            <input
-                              type="text"
-                              value={row.item ?? ''}
-                              placeholder={rowIdx === 0 ? 'Engine Noise / Part...' : 'Opsional...'}
-                              onChange={(e) =>
-                                handleUpdateLineCell(rec, rowIdx, 'item', e.target.value)
-                              }
-                              className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded focus:bg-white focus:outline-none focus:border-blue-600"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                              MR
-                            </label>
-                            <input
-                              type="text"
-                              value={row.mr}
-                              placeholder="MR..."
-                              onChange={(e) =>
-                                handleUpdateLineCell(rec, rowIdx, 'mr', e.target.value)
-                              }
-                              className="w-full px-2.5 py-1.5 text-xs font-mono uppercase bg-slate-50 border border-slate-200 rounded focus:bg-white focus:outline-none focus:border-blue-600"
-                            />
-                          </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                            MR
+                          </label>
+                          <input
+                            type="text"
+                            value={row.mr}
+                            placeholder="MR..."
+                            onChange={(e) =>
+                              handleUpdateLineCell(rec, rowIdx, 'mr', e.target.value)
+                            }
+                            className="w-full px-2.5 py-1.5 text-xs font-mono uppercase bg-slate-50 border border-slate-200 rounded focus:bg-white focus:outline-none focus:border-blue-600"
+                          />
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <div>
@@ -584,21 +568,18 @@ export function SparepartMrTrackingSection({
                   })}
                 </div>
 
-                {/* Desktop Exact Spreadsheet Table: Item | MR | PR / PO | Status */}
+                {/* Desktop Spreadsheet Table: MR | PR / PO | Status */}
                 <div className="hidden md:block overflow-x-auto ops-scroll">
-                  <table className="w-full text-left border-collapse min-w-[780px]">
+                  <table className="w-full text-left border-collapse min-w-[640px]">
                     <thead>
                       <tr className="border-b border-slate-200 bg-white text-[11px] font-semibold text-slate-600">
-                        <th className="py-1.5 pl-4 pr-2 w-[22%] border-r border-slate-100">
-                          Item
-                        </th>
-                        <th className="py-1.5 px-2.5 w-[20%] border-r border-slate-100">
+                        <th className="py-1.5 pl-4 pr-2.5 w-[24%] border-r border-slate-100">
                           MR
                         </th>
-                        <th className="py-1.5 px-2.5 w-[32%] border-r border-slate-100">
+                        <th className="py-1.5 px-2.5 w-[42%] border-r border-slate-100">
                           PR / PO
                         </th>
-                        <th className="py-1.5 px-2.5 w-[23%]">Status</th>
+                        <th className="py-1.5 px-2.5 w-[31%]">Status</th>
                         <th className="py-1.5 pl-1 pr-3 w-8 text-right"></th>
                       </tr>
                     </thead>
@@ -608,18 +589,6 @@ export function SparepartMrTrackingSection({
                         return (
                           <tr key={row.id} className="hover:bg-slate-50/70 transition-colors">
                             <td className="py-1 pl-4 pr-2 border-r border-slate-100">
-                              <input
-                                type="text"
-                                value={row.item ?? ''}
-                                aria-label={`Item ${rec.unitCode} baris ${rowIdx + 1}`}
-                                placeholder={rowIdx === 0 ? 'Item / Engine Noise...' : ''}
-                                onChange={(e) =>
-                                  handleUpdateLineCell(rec, rowIdx, 'item', e.target.value)
-                                }
-                                className="w-full px-2 py-1 text-xs bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-900 placeholder:text-slate-400"
-                              />
-                            </td>
-                            <td className="py-1 px-2 border-r border-slate-100">
                               <input
                                 type="text"
                                 value={row.mr}

@@ -653,7 +653,7 @@ export function buildSparepartWhatsappReport(bdRecords: BreakdownRecord[]): stri
   );
 
   const lines: string[] = [
-    `*TRACKING SPAREPART & ITEM / MR / PR-PO / STATUS*`,
+    `*TRACKING SPAREPART & WAITING PART (MR / PR-PO / STATUS)*`,
     `Tanggal: ${dateStr} | Pukul: ${timeStr}`,
     `Total Unit Terkait Part/MR: ${partUnits.length} Unit`,
     ``,
@@ -670,24 +670,18 @@ export function buildSparepartWhatsappReport(bdRecords: BreakdownRecord[]): stri
           ? `, Tunggu Part ${formatDurationId(split.waitingPartMinutes)}`
           : '';
       const partRows = getNonEmptyPartLines(rec);
-      const headerItem =
-        partRows.find((r) => r.item?.trim())?.item?.trim() ||
-        rec.partName?.trim() ||
-        rec.keterangan?.trim() ||
-        '-';
 
       lines.push(
-        `${idx + 1}. *${rec.unitCode}* (${rec.status}, Aging ${durText}${waitInfo}) | Item: ${headerItem}`
+        `${idx + 1}. *${rec.unitCode}* (${rec.status}, Aging ${durText}${waitInfo})`
       );
       if (partRows.length === 0) {
         lines.push(`   • BELUM ADA MR / PR-PO`);
       } else {
         partRows.forEach((pl) => {
-          const itemPrefix = pl.item?.trim() ? `[${pl.item.trim()}] ` : '';
           const mrCol = pl.mr.trim() || '-';
           const prPoCol = pl.prPo.trim() || '-';
           const statusCol = pl.status.trim() || 'Belum Diatur';
-          lines.push(`   • ${itemPrefix}${mrCol} | ${prPoCol} | ${statusCol}`);
+          lines.push(`   • ${mrCol} | ${prPoCol} | ${statusCol}`);
         });
       }
       if (rec.partNote?.trim()) {

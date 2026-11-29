@@ -66,7 +66,7 @@ const DOCUMENT_TITLES: Record<PdfReportMode, string> = {
   DAILY: 'LAPORAN HARIAN STATUS UNIT BREAKDOWN & RIWAYAT RFU',
   WEEKLY: 'LAPORAN MINGGUAN (7 HARI) KINERJA ARMADA, BD & RFU',
   MONTHLY: 'LAPORAN BULANAN KINERJA ARMADA, BREAKDOWN & RIWAYAT RFU',
-  WAITING_PART: 'LAPORAN KHUSUS UNIT WAITING PART (ITEM · MR · PR / PO · STATUS)',
+  WAITING_PART: 'LAPORAN KHUSUS UNIT WAITING PART (MR · PR / PO · STATUS)',
 };
 
 function addDaysYYYYMMDD(dateStr: string, deltaDays: number): string {
@@ -967,7 +967,7 @@ export function PdfReportModal({
               />
               <span className="font-medium text-slate-800">
                 {isWaitingPartMode
-                  ? `Tabel Item · MR · PR/PO · Status (${waitingPartFiltered.length} Unit)`
+                  ? `Tabel MR · PR/PO · Status (${waitingPartFiltered.length} Unit)`
                   : `Unit BD Aktif (${scopedBd.length})`}
               </span>
             </label>
@@ -1622,7 +1622,7 @@ export function PdfReportModal({
                       {secNumBd}. Daftar Detail Unit Waiting Part ({waitingPartFiltered.length} Unit)
                     </h2>
                     <span className="text-[10px] font-mono text-slate-500 tabular-nums">
-                      Urutan kolom: Item · MR · PR / PO · Status · per {nowTimeStr}
+                      Urutan kolom: MR · PR / PO · Status · per {nowTimeStr}
                     </span>
                   </div>
 
@@ -1708,20 +1708,17 @@ export function PdfReportModal({
                               </div>
                             )}
 
-                            {/* Exact Spreadsheet Columns: Item | MR | PR / PO | Status */}
+                            {/* Spreadsheet Columns: MR | PR / PO | Status */}
                             <table className="w-full text-left border-collapse text-[10px] leading-snug">
                               <thead className="bg-slate-50 border-b border-slate-200 font-semibold text-slate-700">
                                 <tr>
-                                  <th className="py-1 px-2.5 w-[24%] border-r border-slate-200">
-                                    Item
-                                  </th>
-                                  <th className="py-1 px-2.5 w-[20%] border-r border-slate-200">
+                                  <th className="py-1 px-2.5 w-[26%] border-r border-slate-200">
                                     MR
                                   </th>
-                                  <th className="py-1 px-2.5 w-[31%] border-r border-slate-200">
+                                  <th className="py-1 px-2.5 w-[42%] border-r border-slate-200">
                                     PR / PO
                                   </th>
-                                  <th className="py-1 px-2.5 w-[25%]">
+                                  <th className="py-1 px-2.5 w-[32%]">
                                     Status
                                   </th>
                                 </tr>
@@ -1729,9 +1726,6 @@ export function PdfReportModal({
                               <tbody className="divide-y divide-slate-200">
                                 {partRows.length === 0 ? (
                                   <tr className="align-top">
-                                    <td className="py-1.5 px-2.5 border-r border-slate-200 text-slate-800">
-                                      {rec.partName?.trim() || '—'}
-                                    </td>
                                     <td
                                       className={`py-1.5 px-2.5 border-r border-slate-200 font-mono ${
                                         rec.status === 'B1'
@@ -1771,10 +1765,6 @@ export function PdfReportModal({
 
                                     return (
                                       <tr key={pl.id || plIdx} className="align-top">
-                                        <td className="py-1 px-2.5 border-r border-slate-200 text-slate-800 break-words">
-                                          {pl.item?.trim() ||
-                                            (plIdx === 0 ? rec.partName?.trim() || '—' : '')}
-                                        </td>
                                         <td className="py-1 px-2.5 border-r border-slate-200 font-mono text-slate-900 break-words">
                                           {pl.mr || '—'}
                                         </td>
