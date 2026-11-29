@@ -37,7 +37,11 @@ import {
   RfuHistoryRecord,
   WorkspaceSheetConfig,
 } from '../types/fleet';
-import { getCurrentDateYYYYMMDD, normalizeMrList } from '../utils/fleetUtils';
+import {
+  cleanPartLineItem,
+  getCurrentDateYYYYMMDD,
+  normalizeMrList,
+} from '../utils/fleetUtils';
 
 export interface WorkspaceMemberInfo {
   uid: string;
@@ -121,6 +125,9 @@ export function cleanBreakdownRecord(rec: BreakdownRecord): BreakdownRecord {
     prNumber: String(rec.prNumber ?? '').trim().toUpperCase().slice(0, 120),
     poNumber: String(rec.poNumber ?? '').trim().toUpperCase().slice(0, 120),
     partName: String(rec.partName ?? '').slice(0, 160),
+    partLines: Array.isArray(rec.partLines)
+      ? rec.partLines.slice(0, 40).map((pl, idx) => cleanPartLineItem(pl, idx))
+      : [],
     keterangan: String(rec.keterangan ?? '').slice(0, 500),
     status: rec.status,
     picMekanik: String(rec.picMekanik ?? '').slice(0, 80),
@@ -152,6 +159,9 @@ export function cleanRfuRecord(rec: RfuHistoryRecord): RfuHistoryRecord {
     prNumber: String(rec.prNumber ?? '').trim().toUpperCase().slice(0, 120),
     poNumber: String(rec.poNumber ?? '').trim().toUpperCase().slice(0, 120),
     partName: String(rec.partName ?? '').slice(0, 160),
+    partLines: Array.isArray(rec.partLines)
+      ? rec.partLines.slice(0, 40).map((pl, idx) => cleanPartLineItem(pl, idx))
+      : [],
     keterangan: String(rec.keterangan ?? '').slice(0, 500),
     komponen: String(rec.komponen ?? '').slice(0, 120),
     subKomponen: String(rec.subKomponen ?? '').slice(0, 120),

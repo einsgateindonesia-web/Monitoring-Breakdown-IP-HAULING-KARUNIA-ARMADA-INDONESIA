@@ -1,19 +1,29 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, PackageCheck, Search, Wrench } from 'lucide-react';
+import {
+  Check,
+  ClipboardPaste,
+  Copy,
+  PackageCheck,
+  Plus,
+  Search,
+  Trash2,
+  Wrench,
+} from 'lucide-react';
 import {
   BD_STATUS_LABELS,
-  PART_STATUS_CATALOG,
-  PART_STATUS_STYLES,
+  getPartLineStatusTone,
+  PART_LINE_STATUS_SUGGESTIONS,
 } from '../data/initialUnits';
-import { BreakdownRecord, PartStatus } from '../types/fleet';
+import { BreakdownRecord, PartProcurementLine } from '../types/fleet';
 import {
   buildSparepartWhatsappReport,
   computeBdTimeSplit,
   formatDurationId,
   getAgingSeverity,
-  normalizeMrList,
+  getEffectivePartLines,
+  getNonEmptyPartLines,
+  parseBulkExcelPartRows,
 } from '../utils/fleetUtils';
-import { InlineTableMrCell } from './MrListInput';
 
 interface SparepartMrTrackingSectionProps {
   bdRecords: BreakdownRecord[];
@@ -28,6 +38,7 @@ interface SparepartMrTrackingSectionProps {
         | 'prNumber'
         | 'poNumber'
         | 'partName'
+        | 'partLines'
         | 'keterangan'
         | 'status'
         | 'picMekanik'
@@ -39,15 +50,28 @@ interface SparepartMrTrackingSectionProps {
   ) => void;
 }
 
-type PartFilter = 'ALL' | 'B1_NO_MR' | PartStatus;
+type LineFilter = 'ALL' | 'B1_NO_MR' | 'WAIT_PO_PR' | 'READY_STOCK';
+
+function makeStarterRow(rec: BreakdownRecord): PartProcurementLine {
+  return {
+    id: `pl-${rec.id}-0`,
+    item: rec.partName?.trim() || '',
+    mr: '',
+    prPo: '',
+    status: '',
+  };
+}
 
 export function SparepartMrTrackingSection({
   bdRecords,
   onUpdateBd,
 }: SparepartMrTrackingSectionProps) {
   const [search, setSearch] = useState('');
-  const [partFilter, setPartFilter] = useState<PartFilter>('ALL');
+  const [lineFilter, setLineFilter] = useState<LineFilter>('ALL');
   const [copiedPartWa, setCopiedPartWa] = useState(false);
+  const [pasteOpenForId, setPasteOpenForId] = useState<string | null>(null);
+  const [pasteBuffer, setPasteBuffer] = useState('');
+  const [pasteError, setPasteError] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -60,10 +84,7 @@ export function SparepartMrTrackingSection({
       bdRecords.filter(
         (rec) =>
           rec.status === 'B1' ||
-          normalizeMrList(rec.mrNumbers).length > 0 ||
-          Boolean(rec.prNumber?.trim()) ||
-          Boolean(rec.poNumber?.trim()) ||
-          Boolean(rec.partStatus) ||
+          getNonEmptyPartLines(rec).length > 0 ||
           Boolean(rec.partNote?.trim())
       ),
     [bdRecords]
@@ -71,44 +92,116 @@ export function SparepartMrTrackingSection({
 
   const summary = useMemo(() => {
     const totalUnits = trackedRecords.length;
-    const totalMrCount = trackedRecords.reduce(
-      (sum, rec) => sum + normalizeMrList(rec.mrNumbers).length,
+    const totalLineCount = trackedRecords.reduce(
+      (sum, rec) => sum + getNonEmptyPartLines(rec).filter((l) => l.mr.trim()).length,
       0
     );
     const b1MissingMr = trackedRecords.filter(
-      (rec) => rec.status === 'B1' && normalizeMrList(rec.mrNumbers).length === 0
+      (rec) =>
+        rec.status === 'B1' &&
+        getNonEmptyPartLines(rec).every((l) => l.mr.trim() === '')
     ).length;
-    const readyWarehouse = trackedRecords.filter(
-      (rec) => rec.partStatus === 'READY_WAREHOUSE'
+    const readyCount = trackedRecords.filter((rec) =>
+      getNonEmptyPartLines(rec).some((l) => {
+        const s = l.status.toLowerCase();
+        return s.includes('ready') || s.includes('stock') || s.includes('terpasang');
+      })
     ).length;
 
-    return { totalUnits, totalMrCount, b1MissingMr, readyWarehouse };
+    return { totalUnits, totalLineCount, b1MissingMr, readyCount };
   }, [trackedRecords]);
 
   const filteredRecords = useMemo(() => {
     const q = search.trim().toLowerCase();
     return trackedRecords.filter((rec) => {
-      const mrs = normalizeMrList(rec.mrNumbers);
-      const pStatus = rec.partStatus ?? '';
-      if (partFilter === 'B1_NO_MR') {
-        if (!(rec.status === 'B1' && mrs.length === 0)) return false;
-      } else if (partFilter !== 'ALL') {
-        if (pStatus !== partFilter) return false;
+      const lines = getNonEmptyPartLines(rec);
+      const hasMr = lines.some((l) => l.mr.trim() !== '');
+
+      if (lineFilter === 'B1_NO_MR') {
+        if (!(rec.status === 'B1' && !hasMr)) return false;
+      } else if (lineFilter === 'WAIT_PO_PR') {
+        const hasWait = lines.some((l) => {
+          const s = l.status.toLowerCase();
+          return s.includes('wait') || s.includes('menunggu') || s.includes('tunggu');
+        });
+        if (!hasWait) return false;
+      } else if (lineFilter === 'READY_STOCK') {
+        const hasReady = lines.some((l) => {
+          const s = l.status.toLowerCase();
+          return s.includes('ready') || s.includes('stock') || s.includes('terpasang');
+        });
+        if (!hasReady) return false;
       }
 
       if (!q) return true;
+      const lineBlob = lines
+        .map((l) => `${l.item ?? ''} ${l.mr} ${l.prPo} ${l.status}`)
+        .join(' ')
+        .toLowerCase();
       return (
         rec.unitCode.toLowerCase().includes(q) ||
-        mrs.join(' ').toLowerCase().includes(q) ||
-        (rec.prNumber ?? '').toLowerCase().includes(q) ||
-        (rec.poNumber ?? '').toLowerCase().includes(q) ||
-        (rec.partName ?? '').toLowerCase().includes(q) ||
+        lineBlob.includes(q) ||
         rec.keterangan.toLowerCase().includes(q) ||
         (rec.partNote ?? '').toLowerCase().includes(q) ||
         (rec.picMekanik ?? '').toLowerCase().includes(q)
       );
     });
-  }, [trackedRecords, search, partFilter]);
+  }, [trackedRecords, search, lineFilter]);
+
+  const getRowsForRender = (rec: BreakdownRecord): PartProcurementLine[] => {
+    const existing = getEffectivePartLines(rec);
+    return existing.length > 0 ? existing : [makeStarterRow(rec)];
+  };
+
+  const handleUpdateLineCell = (
+    rec: BreakdownRecord,
+    rowIdx: number,
+    field: keyof Omit<PartProcurementLine, 'id'>,
+    value: string
+  ) => {
+    const current = getRowsForRender(rec).map((r) => ({ ...r }));
+    const target = current[rowIdx];
+    if (!target) return;
+    current[rowIdx] = {
+      ...target,
+      [field]: field === 'mr' ? value.toUpperCase() : value,
+    };
+    onUpdateBd(rec.id, { partLines: current });
+  };
+
+  const handleAddRow = (rec: BreakdownRecord) => {
+    const current = getRowsForRender(rec).map((r) => ({ ...r }));
+    current.push({
+      id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      item: '',
+      mr: '',
+      prPo: '',
+      status: '',
+    });
+    onUpdateBd(rec.id, { partLines: current });
+  };
+
+  const handleDeleteRow = (rec: BreakdownRecord, rowIdx: number) => {
+    const current = getRowsForRender(rec).filter((_, idx) => idx !== rowIdx);
+    onUpdateBd(rec.id, { partLines: current });
+  };
+
+  const handleApplyPaste = (rec: BreakdownRecord, mode: 'append' | 'replace') => {
+    const parsed = parseBulkExcelPartRows(pasteBuffer);
+    if (parsed.length === 0) {
+      setPasteError('Baris kosong / format tidak terbaca. Tempel baris Item | MR | PR / PO | Status dari Excel.');
+      return;
+    }
+    const existingNonEmpty = getNonEmptyPartLines(rec);
+    const nextLines =
+      mode === 'replace' || existingNonEmpty.length === 0
+        ? parsed
+        : [...existingNonEmpty, ...parsed];
+    onUpdateBd(rec.id, { partLines: nextLines });
+    setPasteOpenForId(null);
+    setPasteBuffer('');
+    setPasteError('');
+  };
 
   const handleCopyPartWa = async () => {
     const text = buildSparepartWhatsappReport(bdRecords);
@@ -123,20 +216,26 @@ export function SparepartMrTrackingSection({
 
   return (
     <section
-      aria-label="Tracking Sparepart & Nomor MR"
+      aria-label="Tracking Sparepart dan Item MR PR PO Status"
       className="bg-white border border-slate-200 rounded-lg overflow-hidden"
     >
+      <datalist id="tracking-part-line-status-suggestions">
+        {PART_LINE_STATUS_SUGGESTIONS.map((s) => (
+          <option key={s} value={s} />
+        ))}
+      </datalist>
+
       {/* Header */}
       <div className="px-3.5 sm:px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div>
           <div className="flex items-center gap-2">
             <PackageCheck className="w-4 h-4 text-red-700 shrink-0" aria-hidden="true" />
             <h2 className="text-sm font-semibold text-slate-900">
-              Tracking Sparepart &amp; MR - PR - PO Aktif
+              Tracking Sparepart · Item · MR · PR / PO · Status
             </h2>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Pantau unit B1 (Waiting Part), Nomor MR, Nomor PR, Nomor PO, Status Proses Part, serta durasi tunggu part vs kerja mekanik.
+            Daftar multi-baris per unit BD sesuai urutan <strong>Item → MR → PR / PO → Status</strong> (bisa tambah baris atau tempel langsung dari Excel).
           </p>
         </div>
 
@@ -154,7 +253,7 @@ export function SparepartMrTrackingSection({
           ) : (
             <>
               <Copy className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
-              <span>Salin WA MR/PR/PO</span>
+              <span>Salin WA Part / MR</span>
             </>
           )}
         </button>
@@ -169,9 +268,9 @@ export function SparepartMrTrackingSection({
           </p>
         </div>
         <div className="bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Total Nomor MR Aktif</p>
+          <p className="text-[11px] font-medium text-slate-500">Total Baris MR Aktif</p>
           <p className="text-lg font-bold font-mono tabular-nums text-blue-700 mt-0.5">
-            {summary.totalMrCount}
+            {summary.totalLineCount}
           </p>
         </div>
         <div className="bg-white px-3.5 py-2.5">
@@ -185,9 +284,9 @@ export function SparepartMrTrackingSection({
           </p>
         </div>
         <div className="bg-white px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500">Part Ready Gudang</p>
+          <p className="text-[11px] font-medium text-slate-500">Unit Ada Part Ready / Stock</p>
           <p className="text-lg font-bold font-mono tabular-nums text-emerald-700 mt-0.5">
-            {summary.readyWarehouse}
+            {summary.readyCount}
           </p>
         </div>
       </div>
@@ -203,30 +302,26 @@ export function SparepartMrTrackingSection({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari unit, MR, PR, PO, catatan part..."
-            aria-label="Filter tracking part dan MR PR PO"
+            placeholder="Cari unit, item, MR, PR/PO, status..."
+            aria-label="Filter tracking part"
             className="w-full pl-8 pr-3 py-2 md:py-1 text-sm md:text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
           />
         </div>
 
         <div className="flex items-center gap-2 text-xs">
           <label htmlFor="part-status-filter" className="text-slate-500 shrink-0">
-            Status Part:
+            Filter Baris:
           </label>
           <select
             id="part-status-filter"
-            value={partFilter}
-            onChange={(e) => setPartFilter(e.target.value as PartFilter)}
+            value={lineFilter}
+            onChange={(e) => setLineFilter(e.target.value as LineFilter)}
             className="flex-1 sm:flex-initial px-2.5 py-2 md:px-2 md:py-1 text-sm md:text-xs bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600"
           >
             <option value="ALL">Semua ({trackedRecords.length})</option>
             <option value="B1_NO_MR">B1 Belum Ada MR ({summary.b1MissingMr})</option>
-            <option value="">Belum Diatur</option>
-            {PART_STATUS_CATALOG.map((item) => (
-              <option key={item.code} value={item.code}>
-                {item.label}
-              </option>
-            ))}
+            <option value="WAIT_PO_PR">Status Wait PO / PR</option>
+            <option value="READY_STOCK">Status Ready / Stock</option>
           </select>
         </div>
       </div>
@@ -245,330 +340,313 @@ export function SparepartMrTrackingSection({
             </p>
             <p className="text-xs text-slate-500">
               {trackedRecords.length === 0
-                ? 'Unit dengan status B1 atau yang diisi Nomor MR di daftar BD akan otomatis muncul di tracking ini.'
-                : 'Ubah kata kunci pencarian atau pilih filter Status Part Semua.'}
+                ? 'Unit dengan status B1 atau yang diisi Nomor MR/PR/PO akan otomatis muncul di sini.'
+                : 'Ubah kata kunci pencarian atau pilih filter Semua.'}
             </p>
           </div>
         </div>
       ) : (
-        <>
-          {/* Mobile Cards (< md) */}
-          <div className="md:hidden divide-y divide-slate-200">
-            {filteredRecords.map((rec, idx) => {
-              const pStatus = rec.partStatus ?? '';
-              const pStyle = PART_STATUS_STYLES[pStatus];
-              const mrs = normalizeMrList(rec.mrNumbers);
-              const missingMrAlert = rec.status === 'B1' && mrs.length === 0;
-              const split = computeBdTimeSplit(rec, nowMs);
-              const severity = getAgingSeverity(split.totalMinutes);
+        <div className="divide-y divide-slate-200">
+          {filteredRecords.map((rec, unitIdx) => {
+            const rows = getRowsForRender(rec);
+            const hasAnyMr = rows.some((r) => r.mr.trim() !== '');
+            const missingMrAlert = rec.status === 'B1' && !hasAnyMr;
+            const split = computeBdTimeSplit(rec, nowMs);
+            const severity = getAgingSeverity(split.totalMinutes);
+            const isPasteOpen = pasteOpenForId === rec.id;
 
-              return (
-                <div key={rec.id} className="p-3.5 space-y-2.5 bg-white">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-mono tabular-nums text-slate-400">
-                          #{idx + 1}
-                        </span>
-                        <span className="text-sm font-mono font-bold text-slate-900">
-                          {rec.unitCode}
-                        </span>
-                        <span className="text-[11px] font-mono font-semibold text-red-700">
-                          {rec.status}
-                        </span>
-                        {missingMrAlert && (
-                          <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200 rounded">
-                            Butuh MR
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-                        {BD_STATUS_LABELS[rec.status]} · {rec.keterangan || 'Tanpa keterangan'}
-                      </p>
-                      {(split.waitingPartMinutes > 0 || split.isWaitingNow) && (
-                        <p className="text-[11px] font-mono tabular-nums mt-0.5 text-amber-800">
-                          Tunggu Part: <strong>{formatDurationId(split.waitingPartMinutes)}</strong>
-                          {split.isWaitingNow ? ' (berjalan)' : ''} · Kerja:{' '}
-                          <strong className="text-slate-800">
-                            {formatDurationId(split.activeRepairMinutes)}
-                          </strong>
-                        </p>
-                      )}
-                    </div>
-
+            return (
+              <div key={rec.id} className="bg-white">
+                {/* Unit Header Strip (matches "3. PMVV166" style) */}
+                <div className="px-3.5 sm:px-4 py-2.5 bg-slate-50/90 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+                    <span className="text-sm font-bold font-mono text-slate-900">
+                      {unitIdx + 1}. {rec.unitCode}
+                    </span>
+                    <span className="text-xs font-mono font-semibold text-red-700">
+                      {rec.status}
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      {BD_STATUS_LABELS[rec.status]}
+                    </span>
+                    {missingMrAlert && (
+                      <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200 rounded">
+                        Belum ada MR
+                      </span>
+                    )}
                     <span
-                      className={`px-1.5 py-0.5 text-[11px] font-mono tabular-nums rounded border shrink-0 ${
+                      className={`px-1.5 py-0.5 text-[11px] font-mono tabular-nums rounded border ${
                         severity === 'critical'
                           ? 'bg-red-50 text-red-700 border-red-200 font-semibold'
                           : severity === 'warning'
                           ? 'bg-amber-50 text-amber-800 border-amber-200 font-medium'
-                          : 'bg-slate-50 text-slate-600 border-slate-200'
+                          : 'bg-white text-slate-600 border-slate-200'
                       }`}
                     >
-                      {formatDurationId(split.totalMinutes)}
+                      Total {formatDurationId(split.totalMinutes)}
                     </span>
+                    {(split.waitingPartMinutes > 0 || split.isWaitingNow) && (
+                      <span className="text-[11px] font-mono tabular-nums text-amber-800">
+                        Part: <strong>{formatDurationId(split.waitingPartMinutes)}</strong> · Kerja:{' '}
+                        <strong className="text-slate-800">
+                          {formatDurationId(split.activeRepairMinutes)}
+                        </strong>
+                      </span>
+                    )}
                   </div>
 
-                  <div className="grid grid-cols-1 gap-2">
-                    <div>
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                        NOMOR MR
-                      </label>
-                      <InlineTableMrCell
-                        unitCode={rec.unitCode}
-                        value={mrs}
-                        onChange={(nextMr) => onUpdateBd(rec.id, { mrNumbers: nextMr })}
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                          NOMOR PR
-                        </label>
-                        <input
-                          type="text"
-                          value={rec.prNumber ?? ''}
-                          aria-label={`Nomor PR ${rec.unitCode}`}
-                          placeholder="PR-..."
-                          onChange={(e) =>
-                            onUpdateBd(rec.id, { prNumber: e.target.value.toUpperCase() })
-                          }
-                          className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                          NOMOR PO
-                        </label>
-                        <input
-                          type="text"
-                          value={rec.poNumber ?? ''}
-                          aria-label={`Nomor PO ${rec.unitCode}`}
-                          placeholder="PO-..."
-                          onChange={(e) =>
-                            onUpdateBd(rec.id, { poNumber: e.target.value.toUpperCase() })
-                          }
-                          className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                        STATUS PROSES (MR - PR - PO)
-                      </label>
-                      <select
-                        value={pStatus}
-                        aria-label={`Status part ${rec.unitCode}`}
-                        onChange={(e) =>
-                          onUpdateBd(rec.id, { partStatus: e.target.value as PartStatus })
-                        }
-                        className={`w-full px-2.5 py-2 text-sm font-medium rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-600 ${pStyle.bg} ${pStyle.text} ${pStyle.border}`}
-                      >
-                        <option value="" className="bg-white text-slate-700">
-                          -- Pilih Status Part --
-                        </option>
-                        {PART_STATUS_CATALOG.map((item) => (
-                          <option key={item.code} value={item.code} className="bg-white text-slate-900">
-                            {item.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                        NAMA PART UTAMA
-                      </label>
-                      <input
-                        type="text"
-                        value={rec.partName ?? ''}
-                        aria-label={`Nama part utama ${rec.unitCode}`}
-                        placeholder="Nama sparepart yang dipesan..."
-                        onChange={(e) => onUpdateBd(rec.id, { partName: e.target.value })}
-                        className="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:text-slate-400"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                        CATATAN PART / ETA PENGIRIMAN
-                      </label>
-                      <input
-                        type="text"
-                        value={rec.partNote ?? ''}
-                        aria-label={`Catatan part ${rec.unitCode}`}
-                        placeholder="Contoh: ETA tiba sore ini, vendor..."
-                        onChange={(e) => onUpdateBd(rec.id, { partNote: e.target.value })}
-                        className="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:text-slate-400"
-                      />
-                    </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <input
+                      type="text"
+                      value={rec.partNote ?? ''}
+                      aria-label={`Catatan part ${rec.unitCode}`}
+                      placeholder="Catatan / ETA unit..."
+                      onChange={(e) => onUpdateBd(rec.id, { partNote: e.target.value })}
+                      className="w-full sm:w-48 px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 text-slate-800 placeholder:text-slate-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleAddRow(rec)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Tambah Baris</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPasteOpenForId((prev) => (prev === rec.id ? null : rec.id));
+                        setPasteBuffer('');
+                        setPasteError('');
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer whitespace-nowrap"
+                    >
+                      <ClipboardPaste className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Tempel Excel</span>
+                    </button>
                   </div>
                 </div>
-              );
-            })}
-          </div>
 
-          {/* Desktop Table (md+) */}
-          <div className="hidden md:block overflow-x-auto ops-scroll">
-            <table className="w-full text-left border-collapse min-w-[1120px]">
-              <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
-                <tr>
-                  <th className="py-2 pl-4 pr-2 w-9 font-mono">NO</th>
-                  <th className="py-2 px-2 w-24">UNIT BD</th>
-                  <th className="py-2 px-2 w-32">AGING &amp; PART</th>
-                  <th className="py-2 px-2 w-40">NOMOR MR</th>
-                  <th className="py-2 px-2 w-32">NOMOR PR</th>
-                  <th className="py-2 px-2 w-32">NOMOR PO</th>
-                  <th className="py-2 px-2 w-44">STATUS</th>
-                  <th className="py-2 px-2 w-48">NAMA PART &amp; CATATAN</th>
-                  <th className="py-2 pl-2 pr-4">PROBLEM &amp; PIC</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredRecords.map((rec, idx) => {
-                  const pStatus = rec.partStatus ?? '';
-                  const pStyle = PART_STATUS_STYLES[pStatus];
-                  const mrs = normalizeMrList(rec.mrNumbers);
-                  const missingMrAlert = rec.status === 'B1' && mrs.length === 0;
-                  const split = computeBdTimeSplit(rec, nowMs);
-                  const severity = getAgingSeverity(split.totalMinutes);
+                {/* Optional Bulk Paste Panel for this Unit */}
+                {isPasteOpen && (
+                  <div className="px-3.5 sm:px-4 py-3 bg-blue-50/40 border-b border-blue-200 space-y-2">
+                    <p className="text-[11px] text-slate-700">
+                      Tempel baris langsung dari Excel untuk <strong>{rec.unitCode}</strong> (urutan kolom: <strong>Item | MR | PR / PO | Status</strong>):
+                    </p>
+                    <textarea
+                      rows={4}
+                      value={pasteBuffer}
+                      onChange={(e) => setPasteBuffer(e.target.value)}
+                      placeholder={`Engine Noise\tMR13260002012\tPR1326001077\tWAIT PO\n\tMR13260002012\tPR1326001078 > PO1326110116 (EDJS)\tPart Ready EDJS Site`}
+                      className="w-full px-2.5 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                    {pasteError && (
+                      <p className="text-xs text-red-600 font-medium">{pasteError}</p>
+                    )}
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPasteOpenForId(null)}
+                        className="px-2.5 py-1 text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
+                      >
+                        Tutup
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyPaste(rec, 'append')}
+                        className="px-3 py-1 text-xs font-semibold text-blue-800 bg-white hover:bg-blue-50 border border-blue-300 rounded-md cursor-pointer"
+                      >
+                        Tambahkan Baris
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyPaste(rec, 'replace')}
+                        className="px-3 py-1 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md cursor-pointer"
+                      >
+                        Ganti Semua Baris {rec.unitCode}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
-                  return (
-                    <tr key={rec.id} className="hover:bg-slate-50/80 transition-colors align-top">
-                      <td className="py-2 pl-4 pr-2 font-mono tabular-nums text-slate-400">
-                        {idx + 1}
-                      </td>
-                      <td className="py-2 px-2 whitespace-nowrap">
-                        <div className="font-mono font-semibold text-slate-900">{rec.unitCode}</div>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <span className="text-[10px] font-mono text-red-700 font-semibold">
-                            {rec.status}
+                {/* Mobile Rows (< md) */}
+                <div className="md:hidden divide-y divide-slate-100">
+                  {rows.map((row, rowIdx) => {
+                    const tone = getPartLineStatusTone(row.status);
+                    return (
+                      <div key={row.id} className="px-3.5 py-2.5 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-mono text-slate-400">
+                            Baris #{rowIdx + 1}
                           </span>
-                          {missingMrAlert && (
-                            <span className="px-1 py-px text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200 rounded">
-                              Belum ada MR
-                            </span>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRow(rec, rowIdx)}
+                            aria-label={`Hapus baris ${rowIdx + 1} ${rec.unitCode}`}
+                            className="p-1 text-slate-400 hover:text-red-700 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
                         </div>
-                      </td>
-                      <td className="py-2 px-2 whitespace-nowrap">
-                        <span
-                          className={`inline-block px-1.5 py-0.5 text-[11px] font-mono tabular-nums rounded border ${
-                            severity === 'critical'
-                              ? 'bg-red-50 text-red-700 border-red-200 font-semibold'
-                              : severity === 'warning'
-                              ? 'bg-amber-50 text-amber-800 border-amber-200 font-medium'
-                              : 'bg-slate-50 text-slate-600 border-slate-200'
-                          }`}
-                        >
-                          Total {formatDurationId(split.totalMinutes)}
-                        </span>
-                        {(split.waitingPartMinutes > 0 || split.isWaitingNow) && (
-                          <div className="mt-1 space-y-0.5 text-[10px] font-mono tabular-nums">
-                            <div className={split.isWaitingNow ? 'text-amber-700 font-semibold' : 'text-amber-700'}>
-                              Part: {formatDurationId(split.waitingPartMinutes)}
-                              {split.isWaitingNow ? ' ●' : ''}
-                            </div>
-                            <div className="text-slate-500">
-                              Kerja: {formatDurationId(split.activeRepairMinutes)}
-                            </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                              Item
+                            </label>
+                            <input
+                              type="text"
+                              value={row.item ?? ''}
+                              placeholder={rowIdx === 0 ? 'Engine Noise / Part...' : 'Opsional...'}
+                              onChange={(e) =>
+                                handleUpdateLineCell(rec, rowIdx, 'item', e.target.value)
+                              }
+                              className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded focus:bg-white focus:outline-none focus:border-blue-600"
+                            />
                           </div>
-                        )}
-                      </td>
-                      <td className="py-2 px-2">
-                        <InlineTableMrCell
-                          unitCode={rec.unitCode}
-                          value={mrs}
-                          onChange={(nextMr) => onUpdateBd(rec.id, { mrNumbers: nextMr })}
-                        />
-                      </td>
-                      <td className="py-2 px-2">
-                        <input
-                          type="text"
-                          value={rec.prNumber ?? ''}
-                          aria-label={`Nomor PR ${rec.unitCode}`}
-                          placeholder="No. PR..."
-                          onChange={(e) =>
-                            onUpdateBd(rec.id, { prNumber: e.target.value.toUpperCase() })
-                          }
-                          className="w-full px-2 py-1 text-xs font-mono uppercase bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
-                        />
-                      </td>
-                      <td className="py-2 px-2">
-                        <input
-                          type="text"
-                          value={rec.poNumber ?? ''}
-                          aria-label={`Nomor PO ${rec.unitCode}`}
-                          placeholder="No. PO..."
-                          onChange={(e) =>
-                            onUpdateBd(rec.id, { poNumber: e.target.value.toUpperCase() })
-                          }
-                          className="w-full px-2 py-1 text-xs font-mono uppercase bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
-                        />
-                      </td>
-                      <td className="py-2 px-2">
-                        <select
-                          value={pStatus}
-                          aria-label={`Status part ${rec.unitCode}`}
-                          onChange={(e) =>
-                            onUpdateBd(rec.id, { partStatus: e.target.value as PartStatus })
-                          }
-                          className={`w-full px-2 py-1 text-xs font-medium rounded border focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer ${pStyle.bg} ${pStyle.text} ${pStyle.border}`}
-                        >
-                          <option value="" className="bg-white text-slate-700">
-                            -- Pilih Status --
-                          </option>
-                          {PART_STATUS_CATALOG.map((item) => (
-                            <option
-                              key={item.code}
-                              value={item.code}
-                              className="bg-white text-slate-900"
-                            >
-                              {item.label}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="py-2 px-2 space-y-1">
-                        <input
-                          type="text"
-                          value={rec.partName ?? ''}
-                          aria-label={`Nama part utama ${rec.unitCode}`}
-                          placeholder="Nama part..."
-                          onChange={(e) => onUpdateBd(rec.id, { partName: e.target.value })}
-                          className="w-full px-2 py-1 text-xs bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-900 placeholder:text-slate-400"
-                        />
-                        <input
-                          type="text"
-                          value={rec.partNote ?? ''}
-                          aria-label={`Catatan part ${rec.unitCode}`}
-                          placeholder="Catatan / ETA..."
-                          onChange={(e) => onUpdateBd(rec.id, { partNote: e.target.value })}
-                          className="w-full px-2 py-0.5 text-[11px] bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-700 placeholder:text-slate-400"
-                        />
-                      </td>
-                      <td className="py-2 pl-2 pr-4 text-slate-600">
-                        <p className="truncate max-w-[240px]" title={rec.keterangan}>
-                          {rec.keterangan || '—'}
-                        </p>
-                        {(rec.picMekanik?.trim() || rec.etr?.trim()) && (
-                          <p className="text-[11px] font-mono text-slate-400 mt-0.5">
-                            {rec.picMekanik?.trim() ? `PIC: ${rec.picMekanik.trim()}` : ''}
-                            {rec.picMekanik?.trim() && rec.etr?.trim() ? ' · ' : ''}
-                            {rec.etr?.trim() ? `ETR: ${rec.etr.trim()}` : ''}
-                          </p>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </>
+                          <div>
+                            <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                              MR
+                            </label>
+                            <input
+                              type="text"
+                              value={row.mr}
+                              placeholder="MR..."
+                              onChange={(e) =>
+                                handleUpdateLineCell(rec, rowIdx, 'mr', e.target.value)
+                              }
+                              className="w-full px-2.5 py-1.5 text-xs font-mono uppercase bg-slate-50 border border-slate-200 rounded focus:bg-white focus:outline-none focus:border-blue-600"
+                            />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                              PR / PO
+                            </label>
+                            <input
+                              type="text"
+                              value={row.prPo}
+                              placeholder="PR... > PO... / -"
+                              onChange={(e) =>
+                                handleUpdateLineCell(rec, rowIdx, 'prPo', e.target.value)
+                              }
+                              className="w-full px-2.5 py-1.5 text-xs font-mono bg-slate-50 border border-slate-200 rounded focus:bg-white focus:outline-none focus:border-blue-600"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                              Status
+                            </label>
+                            <input
+                              type="text"
+                              list="tracking-part-line-status-suggestions"
+                              value={row.status}
+                              placeholder="WAIT PO / Ready..."
+                              onChange={(e) =>
+                                handleUpdateLineCell(rec, rowIdx, 'status', e.target.value)
+                              }
+                              className={`w-full px-2.5 py-1.5 text-xs font-medium rounded border focus:outline-none focus:border-blue-600 ${tone.bg} ${tone.text} ${tone.border}`}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Exact Spreadsheet Table: Item | MR | PR / PO | Status */}
+                <div className="hidden md:block overflow-x-auto ops-scroll">
+                  <table className="w-full text-left border-collapse min-w-[780px]">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-white text-[11px] font-semibold text-slate-600">
+                        <th className="py-1.5 pl-4 pr-2 w-[22%] border-r border-slate-100">
+                          Item
+                        </th>
+                        <th className="py-1.5 px-2.5 w-[20%] border-r border-slate-100">
+                          MR
+                        </th>
+                        <th className="py-1.5 px-2.5 w-[32%] border-r border-slate-100">
+                          PR / PO
+                        </th>
+                        <th className="py-1.5 px-2.5 w-[23%]">Status</th>
+                        <th className="py-1.5 pl-1 pr-3 w-8 text-right"></th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs">
+                      {rows.map((row, rowIdx) => {
+                        const tone = getPartLineStatusTone(row.status);
+                        return (
+                          <tr key={row.id} className="hover:bg-slate-50/70 transition-colors">
+                            <td className="py-1 pl-4 pr-2 border-r border-slate-100">
+                              <input
+                                type="text"
+                                value={row.item ?? ''}
+                                aria-label={`Item ${rec.unitCode} baris ${rowIdx + 1}`}
+                                placeholder={rowIdx === 0 ? 'Item / Engine Noise...' : ''}
+                                onChange={(e) =>
+                                  handleUpdateLineCell(rec, rowIdx, 'item', e.target.value)
+                                }
+                                className="w-full px-2 py-1 text-xs bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-900 placeholder:text-slate-400"
+                              />
+                            </td>
+                            <td className="py-1 px-2 border-r border-slate-100">
+                              <input
+                                type="text"
+                                value={row.mr}
+                                aria-label={`MR ${rec.unitCode} baris ${rowIdx + 1}`}
+                                placeholder="MR..."
+                                onChange={(e) =>
+                                  handleUpdateLineCell(rec, rowIdx, 'mr', e.target.value)
+                                }
+                                className="w-full px-2 py-1 text-xs font-mono uppercase bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                              />
+                            </td>
+                            <td className="py-1 px-2 border-r border-slate-100">
+                              <input
+                                type="text"
+                                value={row.prPo}
+                                aria-label={`PR / PO ${rec.unitCode} baris ${rowIdx + 1}`}
+                                placeholder="PR... > PO... / -"
+                                onChange={(e) =>
+                                  handleUpdateLineCell(rec, rowIdx, 'prPo', e.target.value)
+                                }
+                                className="w-full px-2 py-1 text-xs font-mono bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-900 placeholder:font-sans placeholder:text-slate-400"
+                              />
+                            </td>
+                            <td className="py-1 px-2">
+                              <input
+                                type="text"
+                                list="tracking-part-line-status-suggestions"
+                                value={row.status}
+                                aria-label={`Status ${rec.unitCode} baris ${rowIdx + 1}`}
+                                placeholder="WAIT PO / Ready..."
+                                onChange={(e) =>
+                                  handleUpdateLineCell(rec, rowIdx, 'status', e.target.value)
+                                }
+                                className={`w-full px-2 py-1 text-xs font-medium rounded border focus:outline-none focus:ring-1 focus:ring-blue-600 ${tone.bg} ${tone.text} ${tone.border}`}
+                              />
+                            </td>
+                            <td className="py-1 pl-1 pr-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteRow(rec, rowIdx)}
+                                title="Hapus baris ini"
+                                aria-label={`Hapus baris ${rowIdx + 1} ${rec.unitCode}`}
+                                className="p-1 text-slate-400 hover:text-red-700 rounded cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
     </section>
   );

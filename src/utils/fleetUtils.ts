@@ -1,5 +1,12 @@
 import { BD_STATUS_CATALOG, formatBdStatus, PART_STATUS_LABELS } from '../data/initialUnits';
-import { BdStatus, BreakdownRecord, FleetUnit, PartStatus, RfuHistoryRecord } from '../types/fleet';
+import {
+  BdStatus,
+  BreakdownRecord,
+  FleetUnit,
+  PartProcurementLine,
+  PartStatus,
+  RfuHistoryRecord,
+} from '../types/fleet';
 
 export function getCurrentTimeHHMM(): string {
   const now = new Date();
@@ -240,6 +247,218 @@ export function getShiftRfuRecords(
     });
 }
 
+export function formatPrPoDisplay(prNumber?: string, poNumber?: string): string {
+  const pr = String(prNumber ?? '').trim().toUpperCase();
+  const po = String(poNumber ?? '').trim().toUpperCase();
+  if (pr && po) return `${pr} > ${po}`;
+  return pr || po || '';
+}
+
+export function cleanPartLineItem(line: PartProcurementLine, fallbackIdx = 0): PartProcurementLine {
+  return {
+    id: String(line.id || `pl-${Date.now()}-${fallbackIdx}`).slice(0, 64),
+    item: String(line.item ?? '').slice(0, 120),
+    mr: String(line.mr ?? '').trim().toUpperCase().slice(0, 60),
+    prPo: String(line.prPo ?? '').trim().slice(0, 160),
+    status: String(line.status ?? '').trim().slice(0, 120),
+  };
+}
+
+export function getEffectivePartLines(
+  rec: Pick<
+    BreakdownRecord,
+    'partLines' | 'mrNumbers' | 'prNumber' | 'poNumber' | 'partName' | 'partStatus'
+  >
+): PartProcurementLine[] {
+  if (Array.isArray(rec.partLines) && rec.partLines.length > 0) {
+    return rec.partLines;
+  }
+  const mrs = normalizeMrList(rec.mrNumbers);
+  const prPo = formatPrPoDisplay(rec.prNumber, rec.poNumber);
+  const statusStr = rec.partStatus ? PART_STATUS_LABELS[rec.partStatus] ?? rec.partStatus : '';
+  const itemStr = (rec.partName ?? '').trim();
+
+  if (mrs.length > 0) {
+    return mrs.map((mr, idx) => ({
+      id: `legacy-${idx}-${mr}`,
+      item: idx === 0 ? itemStr : '',
+      mr,
+      prPo: idx === 0 ? prPo : '',
+      status: idx === 0 ? statusStr : '',
+    }));
+  }
+
+  if (itemStr || prPo || statusStr) {
+    return [
+      {
+        id: 'legacy-0',
+        item: itemStr,
+        mr: '',
+        prPo,
+        status: statusStr,
+      },
+    ];
+  }
+
+  return [];
+}
+
+export function getNonEmptyPartLines(
+  rec: Pick<
+    BreakdownRecord,
+    'partLines' | 'mrNumbers' | 'prNumber' | 'poNumber' | 'partName' | 'partStatus'
+  >
+): PartProcurementLine[] {
+  return getEffectivePartLines(rec).filter(
+    (line) =>
+      Boolean(line.item?.trim()) ||
+      Boolean(line.mr.trim()) ||
+      Boolean(line.prPo.trim()) ||
+      Boolean(line.status.trim())
+  );
+}
+
+export function deriveLegacyFieldsFromPartLines(lines: PartProcurementLine[]): {
+  mrNumbers: string[];
+  prNumber: string;
+  poNumber: string;
+  partName: string;
+} {
+  const mrSeen = new Set<string>();
+  const mrNumbers: string[] = [];
+  const prTokens: string[] = [];
+  const poTokens: string[] = [];
+  let firstItem = '';
+
+  for (const line of lines) {
+    const item = (line.item ?? '').trim();
+    if (!firstItem && item) firstItem = item;
+
+    const mr = line.mr.trim().toUpperCase();
+    if (mr && !mrSeen.has(mr)) {
+      mrSeen.add(mr);
+      mrNumbers.push(mr);
+    }
+
+    const prPo = line.prPo.trim();
+    if (prPo && prPo !== '-') {
+      const parts = prPo.split('>').map((p) => p.trim()).filter(Boolean);
+      for (const part of parts) {
+        const upper = part.toUpperCase();
+        if (upper.startsWith('PO') || upper.includes('PO1') || upper.includes('PO-')) {
+          if (!poTokens.includes(part)) poTokens.push(part);
+        } else if (upper.startsWith('PR') || upper.includes('PR1') || upper.includes('PR-')) {
+          if (!prTokens.includes(part)) prTokens.push(part);
+        } else if (!prTokens.includes(part)) {
+          prTokens.push(part);
+        }
+      }
+    }
+  }
+
+  return {
+    mrNumbers,
+    prNumber: prTokens.slice(0, 3).join(', ').slice(0, 120),
+    poNumber: poTokens.slice(0, 3).join(', ').slice(0, 120),
+    partName: firstItem.slice(0, 160),
+  };
+}
+
+export function parseBulkExcelPartRows(rawText: string): PartProcurementLine[] {
+  const rawLines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trimEnd())
+    .filter((l) => l.trim().length > 0);
+
+  const parsed: PartProcurementLine[] = [];
+  let seq = 0;
+
+  for (const line of rawLines) {
+    const trimmed = line.trim();
+    const cols = trimmed.includes('\t')
+      ? line.split('\t').map((c) => c.trim())
+      : trimmed.includes('|')
+      ? trimmed.split('|').map((c) => c.trim())
+      : [trimmed];
+
+    if (cols.length === 1) {
+      // Single text token: skip unit title header lines like "3. PMVV166"
+      if (/^\d+\.\s*[A-Z]{2,}/i.test(cols[0])) continue;
+    }
+
+    const lowerJoined = cols.join(' ').toLowerCase();
+    if (
+      cols.length >= 2 &&
+      (cols[0].toLowerCase() === 'item' || cols[1]?.toLowerCase() === 'mr') &&
+      lowerJoined.includes('status')
+    ) {
+      // Header row: Item | MR | PR / PO | Status
+      continue;
+    }
+
+    seq += 1;
+    const id = `pl-${Date.now()}-${seq}-${Math.random().toString(36).slice(2, 5)}`;
+
+    if (cols.length >= 4) {
+      parsed.push({
+        id,
+        item: cols[0] ?? '',
+        mr: (cols[1] ?? '').toUpperCase(),
+        prPo: cols[2] ?? '',
+        status: cols.slice(3).join(' ').trim(),
+      });
+    } else if (cols.length === 3) {
+      // Could be MR | PR/PO | Status (when Item column omitted)
+      const col0Upper = (cols[0] ?? '').toUpperCase();
+      if (col0Upper.startsWith('MR')) {
+        parsed.push({
+          id,
+          item: '',
+          mr: col0Upper,
+          prPo: cols[1] ?? '',
+          status: cols[2] ?? '',
+        });
+      } else {
+        parsed.push({
+          id,
+          item: cols[0] ?? '',
+          mr: (cols[1] ?? '').toUpperCase(),
+          prPo: cols[2] ?? '',
+          status: '',
+        });
+      }
+    } else if (cols.length === 2) {
+      const col0Upper = (cols[0] ?? '').toUpperCase();
+      if (col0Upper.startsWith('MR')) {
+        parsed.push({ id, item: '', mr: col0Upper, prPo: cols[1] ?? '', status: '' });
+      } else {
+        parsed.push({
+          id,
+          item: cols[0] ?? '',
+          mr: (cols[1] ?? '').toUpperCase(),
+          prPo: '',
+          status: '',
+        });
+      }
+    } else {
+      const val = cols[0] ?? '';
+      if (val.toUpperCase().startsWith('MR')) {
+        parsed.push({ id, item: '', mr: val.toUpperCase(), prPo: '', status: '' });
+      } else {
+        parsed.push({ id, item: val, mr: '', prPo: '', status: '' });
+      }
+    }
+  }
+
+  return parsed.filter(
+    (p) =>
+      Boolean(p.item?.trim()) ||
+      Boolean(p.mr.trim()) ||
+      Boolean(p.prPo.trim()) ||
+      Boolean(p.status.trim())
+  );
+}
+
 export function getEstimasiReadyBdRecords(bdRecords: BreakdownRecord[]): BreakdownRecord[] {
   return bdRecords.filter(
     (rec) => rec.status !== 'B1' && !isActivelyWaitingPart(rec.status, rec.partStatus)
@@ -290,10 +509,8 @@ export function buildWhatsappReport(
   const waitingPartCount = bdRecords.filter(
     (r) =>
       r.status === 'B1' ||
-      normalizeMrList(r.mrNumbers).length > 0 ||
-      Boolean(r.prNumber?.trim()) ||
-      Boolean(r.poNumber?.trim()) ||
-      Boolean(r.partStatus)
+      getNonEmptyPartLines(r).length > 0 ||
+      Boolean(r.partNote?.trim())
   ).length;
 
   // Group and sort BD units following BD_STATUS_CATALOG order (Distribusi Status Unit BD yang ada)
@@ -340,7 +557,6 @@ export function buildWhatsappReport(
       lines.push(``, `*[${meta.code}] ${meta.label} (${items.length} Unit)*`);
       items.forEach((rec, idx) => {
         const lok = rec.lokasi?.trim() ? rec.lokasi.trim() : '-';
-        const mrText = formatMrNumbers(rec.mrNumbers, '-');
         const ket = rec.keterangan.trim() ? rec.keterangan.trim() : '-';
         const durMin = calculateDurationMinutes(rec.tanggalBd, rec.jamBd, undefined, undefined, nowMs);
         const durText = formatDurationId(durMin);
@@ -348,14 +564,36 @@ export function buildWhatsappReport(
         const timeAndPic: string[] = [`Jam BD: ${rec.jamBd || '-'} (Dur: ${durText})`];
         if (rec.picMekanik?.trim()) timeAndPic.push(`PIC: ${rec.picMekanik.trim()}`);
         if (rec.etr?.trim()) timeAndPic.push(`ETR: ${rec.etr.trim()}`);
-        if (rec.partStatus) timeAndPic.push(`Part: ${PART_STATUS_LABELS[rec.partStatus]}`);
+
+        const partLines = getNonEmptyPartLines(rec);
 
         lines.push(`${idx + 1}. *${rec.unitCode}*`);
         lines.push(`   • ${timeAndPic.join(' | ')}`);
-        const procParts = [`MR: ${mrText}`];
-        if (rec.prNumber?.trim()) procParts.push(`PR: ${rec.prNumber.trim()}`);
-        if (rec.poNumber?.trim()) procParts.push(`PO: ${rec.poNumber.trim()}`);
-        lines.push(`   • Posisi: ${lok} | ${procParts.join(' | ')}`);
+
+        if (partLines.length <= 1) {
+          const single = partLines[0];
+          const mrText = single?.mr?.trim() || formatMrNumbers(rec.mrNumbers, '-');
+          const prPoText = single?.prPo?.trim() || formatPrPoDisplay(rec.prNumber, rec.poNumber);
+          const statusText =
+            single?.status?.trim() || (rec.partStatus ? PART_STATUS_LABELS[rec.partStatus] : '');
+          const procParts = [`MR: ${mrText}`];
+          if (prPoText) procParts.push(`PR/PO: ${prPoText}`);
+          if (statusText) procParts.push(`Status: ${statusText}`);
+          lines.push(`   • Posisi: ${lok} | ${procParts.join(' | ')}`);
+        } else {
+          lines.push(`   • Posisi: ${lok}`);
+          partLines.forEach((pl) => {
+            const parts = [
+              pl.item?.trim() ? `Item: ${pl.item.trim()}` : null,
+              pl.mr.trim() ? `MR: ${pl.mr.trim()}` : null,
+              pl.prPo.trim() ? `PR/PO: ${pl.prPo.trim()}` : null,
+              pl.status.trim() ? `Status: ${pl.status.trim()}` : null,
+            ].filter(Boolean);
+            if (parts.length > 0) {
+              lines.push(`     - ${parts.join(' | ')}`);
+            }
+          });
+        }
         lines.push(`   • Ket: ${ket}`);
       });
     });
@@ -410,15 +648,12 @@ export function buildSparepartWhatsappReport(bdRecords: BreakdownRecord[]): stri
   const partUnits = bdRecords.filter(
     (rec) =>
       rec.status === 'B1' ||
-      normalizeMrList(rec.mrNumbers).length > 0 ||
-      Boolean(rec.prNumber?.trim()) ||
-      Boolean(rec.poNumber?.trim()) ||
-      Boolean(rec.partStatus) ||
+      getNonEmptyPartLines(rec).length > 0 ||
       Boolean(rec.partNote?.trim())
   );
 
   const lines: string[] = [
-    `*TRACKING SPAREPART & MR - PR - PO*`,
+    `*TRACKING SPAREPART & ITEM / MR / PR-PO / STATUS*`,
     `Tanggal: ${dateStr} | Pukul: ${timeStr}`,
     `Total Unit Terkait Part/MR: ${partUnits.length} Unit`,
     ``,
@@ -428,21 +663,36 @@ export function buildSparepartWhatsappReport(bdRecords: BreakdownRecord[]): stri
     lines.push('Tidak ada unit BD dengan waiting part atau nomor MR/PR/PO aktif.');
   } else {
     partUnits.forEach((rec, idx) => {
-      const mrText = formatMrNumbers(rec.mrNumbers, 'BELUM ADA MR');
-      const prText = rec.prNumber?.trim() || '-';
-      const poText = rec.poNumber?.trim() || '-';
-      const partName = rec.partName?.trim() ? `Part: ${rec.partName.trim()} | ` : '';
-      const partLabel = PART_STATUS_LABELS[rec.partStatus ?? ''] || 'Belum Diatur';
       const split = computeBdTimeSplit(rec, nowMs);
       const durText = formatDurationId(split.totalMinutes);
       const waitInfo =
         split.waitingPartMinutes > 0
           ? `, Tunggu Part ${formatDurationId(split.waitingPartMinutes)}`
           : '';
-      const note = rec.partNote?.trim() ? ` | Catatan: ${rec.partNote.trim()}` : '';
+      const partRows = getNonEmptyPartLines(rec);
+      const headerItem =
+        partRows.find((r) => r.item?.trim())?.item?.trim() ||
+        rec.partName?.trim() ||
+        rec.keterangan?.trim() ||
+        '-';
+
       lines.push(
-        `${idx + 1}. ${rec.unitCode} (${rec.status}, Aging ${durText}${waitInfo}) | MR: ${mrText} | PR: ${prText} | PO: ${poText} | ${partName}Status: ${partLabel}${note} | Problem: ${rec.keterangan || '-'}`
+        `${idx + 1}. *${rec.unitCode}* (${rec.status}, Aging ${durText}${waitInfo}) | Item: ${headerItem}`
       );
+      if (partRows.length === 0) {
+        lines.push(`   • BELUM ADA MR / PR-PO`);
+      } else {
+        partRows.forEach((pl) => {
+          const itemPrefix = pl.item?.trim() ? `[${pl.item.trim()}] ` : '';
+          const mrCol = pl.mr.trim() || '-';
+          const prPoCol = pl.prPo.trim() || '-';
+          const statusCol = pl.status.trim() || 'Belum Diatur';
+          lines.push(`   • ${itemPrefix}${mrCol} | ${prPoCol} | ${statusCol}`);
+        });
+      }
+      if (rec.partNote?.trim()) {
+        lines.push(`   • Catatan: ${rec.partNote.trim()}`);
+      }
     });
   }
 
@@ -472,13 +722,12 @@ export function exportBoardCsv(runningUnits: FleetUnit[], bdRecords: BreakdownRe
     'KERJA MEKANIK',
     'TUNGGU PART',
     'POSISI / LOKASI BD',
+    'ITEM / PART',
     'NOMOR MR',
-    'NOMOR PR',
-    'NOMOR PO',
-    'NAMA PART UTAMA',
+    'PR / PO',
+    'STATUS PART',
     'PIC MEKANIK',
     'ETR',
-    'STATUS PART',
     'CATATAN PART',
     'KETERANGAN',
     'STATUS',
@@ -493,6 +742,19 @@ export function exportBoardCsv(runningUnits: FleetUnit[], bdRecords: BreakdownRe
     const durStr = split ? formatDurationId(split.totalMinutes) : '';
     const repairStr = split ? formatDurationId(split.activeRepairMinutes) : '';
     const waitStr = split ? formatDurationId(split.waitingPartMinutes) : '';
+    const partLines = bd ? getNonEmptyPartLines(bd) : [];
+    const itemCsv = partLines.length > 0
+      ? partLines.map((l) => l.item?.trim() || '').filter(Boolean).join('; ') || bd?.partName || ''
+      : bd?.partName ?? '';
+    const mrCsv = partLines.length > 0
+      ? partLines.map((l) => l.mr.trim()).filter(Boolean).join('; ')
+      : bd ? formatMrNumbers(bd.mrNumbers, '') : '';
+    const prPoCsv = partLines.length > 0
+      ? partLines.map((l) => l.prPo.trim() || '-').join('; ')
+      : bd ? formatPrPoDisplay(bd.prNumber, bd.poNumber) : '';
+    const statusCsv = partLines.length > 0
+      ? partLines.map((l) => l.status.trim()).filter(Boolean).join('; ')
+      : bd && bd.partStatus ? PART_STATUS_LABELS[bd.partStatus] : '';
 
     rows.push(
       [
@@ -507,13 +769,12 @@ export function exportBoardCsv(runningUnits: FleetUnit[], bdRecords: BreakdownRe
         repairStr,
         waitStr,
         bd ? bd.lokasi ?? '' : '',
-        bd ? formatMrNumbers(bd.mrNumbers, '') : '',
-        bd ? bd.prNumber ?? '' : '',
-        bd ? bd.poNumber ?? '' : '',
-        bd ? bd.partName ?? '' : '',
+        itemCsv,
+        mrCsv,
+        prPoCsv,
+        statusCsv,
         bd ? bd.picMekanik ?? '' : '',
         bd ? bd.etr ?? '' : '',
-        bd && bd.partStatus ? PART_STATUS_LABELS[bd.partStatus] : '',
         bd ? bd.partNote ?? '' : '',
         bd ? bd.keterangan : '',
         bd ? formatBdStatus(bd.status) : '',
@@ -546,10 +807,10 @@ export function exportRfuHistoryCsv(history: RfuHistoryRecord[]): void {
     'KERJA MEKANIK',
     'TUNGGU PART',
     'POSISI / LOKASI BD',
+    'ITEM / PART',
     'NOMOR MR',
-    'NOMOR PR',
-    'NOMOR PO',
-    'NAMA PART UTAMA',
+    'PR / PO',
+    'STATUS PART',
     'PIC MEKANIK',
     'ETR',
     'KETERANGAN PROBLEM',
@@ -563,6 +824,19 @@ export function exportRfuHistoryCsv(history: RfuHistoryRecord[]): void {
   const rows: string[] = [headers.map(escapeCsvCell).join(',')];
   history.forEach((h, idx) => {
     const split = computeRfuTimeSplit(h);
+    const partLines = getNonEmptyPartLines(h);
+    const itemCsv = partLines.length > 0
+      ? partLines.map((l) => l.item?.trim() || '').filter(Boolean).join('; ') || h.partName || ''
+      : h.partName ?? '';
+    const mrCsv = partLines.length > 0
+      ? partLines.map((l) => l.mr.trim()).filter(Boolean).join('; ')
+      : formatMrNumbers(h.mrNumbers, '');
+    const prPoCsv = partLines.length > 0
+      ? partLines.map((l) => l.prPo.trim() || '-').join('; ')
+      : formatPrPoDisplay(h.prNumber, h.poNumber);
+    const statusCsv = partLines.length > 0
+      ? partLines.map((l) => l.status.trim()).filter(Boolean).join('; ')
+      : h.partStatus ? PART_STATUS_LABELS[h.partStatus] ?? h.partStatus : '';
     rows.push(
       [
         idx + 1,
@@ -576,10 +850,10 @@ export function exportRfuHistoryCsv(history: RfuHistoryRecord[]): void {
         formatDurationId(split.activeRepairMinutes),
         formatDurationId(split.waitingPartMinutes),
         h.lokasi ?? '',
-        formatMrNumbers(h.mrNumbers, ''),
-        h.prNumber ?? '',
-        h.poNumber ?? '',
-        h.partName ?? '',
+        itemCsv,
+        mrCsv,
+        prPoCsv,
+        statusCsv,
         h.picMekanik ?? '',
         h.etr ?? '',
         h.keterangan,

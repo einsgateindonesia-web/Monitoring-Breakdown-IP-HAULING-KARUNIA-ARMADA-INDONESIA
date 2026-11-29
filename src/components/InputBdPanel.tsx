@@ -22,7 +22,13 @@ import {
   PART_STATUS_LABELS,
   PART_STATUS_STYLES,
 } from '../data/initialUnits';
-import { BdStatus, BreakdownRecord, FleetGroup, FleetUnit, PartStatus } from '../types/fleet';
+import {
+  BdStatus,
+  BreakdownRecord,
+  FleetGroup,
+  FleetUnit,
+  PartStatus,
+} from '../types/fleet';
 import {
   calculateDurationMinutes,
   computeBdTimeSplit,
@@ -30,9 +36,11 @@ import {
   formatDurationId,
   getAgingSeverity,
   getCurrentTimeHHMM,
+  getNonEmptyPartLines,
   normalizeMrList,
 } from '../utils/fleetUtils';
 import { CompactMrInput, InlineTableMrCell } from './MrListInput';
+import { PartLinesEditorModal } from './PartLinesEditorModal';
 import { Time24Input } from './Time24Input';
 
 const PANEL_DRAFT_KEY = 'fleetbd_draft_input_bd_panel_v1';
@@ -137,6 +145,7 @@ interface InputBdPanelProps {
         | 'prNumber'
         | 'poNumber'
         | 'partName'
+        | 'partLines'
         | 'keterangan'
         | 'status'
         | 'picMekanik'
@@ -177,9 +186,6 @@ export function InputBdPanel({
   const [poNumber, setPoNumber] = useState(() => initialDraft?.poNumber ?? '');
   const [partName, setPartName] = useState(() => initialDraft?.partName ?? '');
   const [partStatus, setPartStatus] = useState<PartStatus>(() => initialDraft?.partStatus ?? '');
-  const [showProcurementRow, setShowProcurementRow] = useState(() =>
-    Boolean(initialDraft?.prNumber?.trim() || initialDraft?.poNumber?.trim() || initialDraft?.partStatus)
-  );
   const [keterangan, setKeterangan] = useState(() => initialDraft?.keterangan ?? '');
   const [status, setStatus] = useState<BdStatus>(() => initialDraft?.status ?? 'B0');
   const [picMekanik, setPicMekanik] = useState(() => initialDraft?.picMekanik ?? '');
@@ -188,6 +194,7 @@ export function InputBdPanel({
   const [formError, setFormError] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [mobileFormOpen, setMobileFormOpen] = useState(() => Boolean(initialDraft));
+  const [editingPartRecordId, setEditingPartRecordId] = useState<string | null>(null);
 
   useEffect(() => {
     const hasContent = Boolean(
@@ -334,10 +341,15 @@ export function InputBdPanel({
       const statusLabel = (BD_STATUS_LABELS[rec.status] ?? '').toLowerCase();
       const partStatusLabel = (PART_STATUS_LABELS[rec.partStatus ?? ''] ?? '').toLowerCase();
       const mrJoined = (rec.mrNumbers ?? []).join(' ').toLowerCase();
+      const partLinesBlob = getNonEmptyPartLines(rec)
+        .map((pl) => `${pl.item ?? ''} ${pl.mr} ${pl.prPo} ${pl.status}`)
+        .join(' ')
+        .toLowerCase();
       return (
         rec.unitCode.toLowerCase().includes(q) ||
         (rec.lokasi ?? '').toLowerCase().includes(q) ||
         mrJoined.includes(q) ||
+        partLinesBlob.includes(q) ||
         (rec.prNumber ?? '').toLowerCase().includes(q) ||
         (rec.poNumber ?? '').toLowerCase().includes(q) ||
         (rec.partName ?? '').toLowerCase().includes(q) ||
@@ -416,7 +428,6 @@ export function InputBdPanel({
     setPoNumber('');
     setPartName('');
     setPartStatus('');
-    setShowProcurementRow(false);
     setKeterangan('');
     setPicMekanik('');
     setEtr('');
@@ -442,7 +453,6 @@ export function InputBdPanel({
     setPoNumber('');
     setPartName('');
     setPartStatus('');
-    setShowProcurementRow(false);
     setKeterangan('');
     setPicMekanik('');
     setEtr('');
@@ -546,8 +556,8 @@ export function InputBdPanel({
           ))}
         </datalist>
 
-        {/* Row 1: Unit Identity, Time, Location, MR, Status */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.1fr_0.75fr_1.15fr_1.2fr_1.35fr] gap-2.5 items-end">
+        {/* Row 1: Unit Identity, Time, Location, Main Part, Status */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.05fr_0.75fr_1.1fr_1.2fr_1.35fr] gap-2 items-end">
           {/* UNIT BD Combobox */}
           <div className="relative">
             <label
@@ -662,20 +672,22 @@ export function InputBdPanel({
             />
           </div>
 
-          {/* NOMOR MR */}
+          {/* NAMA PART UTAMA */}
           <div>
             <label
-              htmlFor="quick-mr-bd"
+              htmlFor="quick-part-name"
               className="block text-[11px] font-semibold text-slate-600 mb-1"
             >
-              NOMOR MR
+              NAMA PART UTAMA
             </label>
-            <CompactMrInput
-              id="quick-mr-bd"
-              value={mrNumbers}
-              onChange={setMrNumbers}
-              placeholder="MR-001..."
-              ariaLabel="Nomor MR Unit BD"
+            <input
+              id="quick-part-name"
+              type="text"
+              value={partName}
+              onChange={(e) => setPartName(e.target.value)}
+              placeholder="Part yang ditunggu (opsional)"
+              aria-label="Nama Part Utama"
+              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
             />
           </div>
 
@@ -702,8 +714,8 @@ export function InputBdPanel({
           </div>
         </div>
 
-        {/* Row 2: Wide Keterangan, Nama Part Utama, PIC Mekanik, ETR & Submit */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_1.1fr_0.9fr_0.65fr_auto] gap-2.5 items-end pt-0.5">
+        {/* Row 2: Wide Keterangan, PIC Mekanik, ETR & Submit */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,2.4fr)_1fr_0.75fr_auto] gap-2 items-end">
           {/* KETERANGAN (Luas & Nyaman dibaca) */}
           <div className="sm:col-span-2 lg:col-span-1">
             <label
@@ -719,24 +731,6 @@ export function InputBdPanel({
               onChange={(e) => setKeterangan(e.target.value)}
               placeholder="Tulis detail keluhan / problem mekanikal secara lengkap..."
               className="w-full px-3 py-2 md:py-1.5 text-sm md:text-xs bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="quick-part-name"
-              className="block text-[11px] font-semibold text-slate-600 mb-1"
-            >
-              NAMA PART UTAMA
-            </label>
-            <input
-              id="quick-part-name"
-              type="text"
-              value={partName}
-              onChange={(e) => setPartName(e.target.value)}
-              placeholder="Part yang ditunggu (opsional)"
-              aria-label="Nama Part Utama"
-              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
           </div>
 
@@ -785,99 +779,83 @@ export function InputBdPanel({
           </div>
         </div>
 
-        {/* Optional Compact PR / PO / Status Part Strip */}
-        {showProcurementRow ||
-        status === 'B1' ||
-        mrNumbers.length > 0 ||
-        prNumber.trim() !== '' ||
-        poNumber.trim() !== '' ||
-        partStatus !== '' ? (
-          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-[1fr_1fr_1.2fr_auto] gap-2 items-end pt-1 border-t border-slate-200/70">
-            <div>
-              <label
-                htmlFor="quick-pr-number"
-                className="block text-[11px] font-semibold text-slate-600 mb-1"
-              >
-                NOMOR PR
-              </label>
-              <input
-                id="quick-pr-number"
-                type="text"
-                value={prNumber}
-                onChange={(e) => setPrNumber(e.target.value.toUpperCase())}
-                placeholder="PR-..."
-                aria-label="Nomor PR Unit BD"
-                className="w-full px-2.5 py-1.5 text-xs font-mono uppercase bg-white border border-slate-300 rounded-md text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="quick-po-number"
-                className="block text-[11px] font-semibold text-slate-600 mb-1"
-              >
-                NOMOR PO
-              </label>
-              <input
-                id="quick-po-number"
-                type="text"
-                value={poNumber}
-                onChange={(e) => setPoNumber(e.target.value.toUpperCase())}
-                placeholder="PO-..."
-                aria-label="Nomor PO Unit BD"
-                className="w-full px-2.5 py-1.5 text-xs font-mono uppercase bg-white border border-slate-300 rounded-md text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="quick-part-status"
-                className="block text-[11px] font-semibold text-slate-600 mb-1"
-              >
-                STATUS PART (MR-PR-PO)
-              </label>
-              <select
-                id="quick-part-status"
-                value={partStatus}
-                onChange={(e) => setPartStatus(e.target.value as PartStatus)}
-                aria-label="Status part MR PR PO"
-                className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
-              >
-                <option value="">-- Status Part --</option>
-                {PART_STATUS_CATALOG.map((item) => (
-                  <option key={item.code} value={item.code}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {status !== 'B1' &&
-              mrNumbers.length === 0 &&
-              !prNumber.trim() &&
-              !poNumber.trim() &&
-              !partStatus && (
-                <button
-                  type="button"
-                  onClick={() => setShowProcurementRow(false)}
-                  className="px-2 py-1.5 text-[11px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
-                >
-                  Sembunyikan
-                </button>
-              )}
-          </div>
-        ) : (
-          <div className="flex items-center justify-end">
-            <button
-              type="button"
-              onClick={() => setShowProcurementRow(true)}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline cursor-pointer"
+        {/* Row 3: Strict MR -> PR -> PO -> Status Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.15fr_0.9fr_0.9fr_1.15fr] gap-2 items-end pt-1 border-t border-slate-200/70">
+          <div>
+            <label
+              htmlFor="quick-mr-bd"
+              className="block text-[11px] font-semibold text-slate-600 mb-1"
             >
-              <Plus className="w-3 h-3" aria-hidden="true" />
-              <span>Cantumkan No. PR / PO / Status Part</span>
-            </button>
+              NOMOR MR
+            </label>
+            <CompactMrInput
+              id="quick-mr-bd"
+              value={mrNumbers}
+              onChange={setMrNumbers}
+              placeholder="MR-001..."
+              ariaLabel="Nomor MR Unit BD"
+            />
           </div>
-        )}
+
+          <div>
+            <label
+              htmlFor="quick-pr-number"
+              className="block text-[11px] font-semibold text-slate-600 mb-1"
+            >
+              NOMOR PR
+            </label>
+            <input
+              id="quick-pr-number"
+              type="text"
+              value={prNumber}
+              onChange={(e) => setPrNumber(e.target.value.toUpperCase())}
+              placeholder="PR-..."
+              aria-label="Nomor PR Unit BD"
+              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs font-mono uppercase bg-white border border-slate-300 rounded-md text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="quick-po-number"
+              className="block text-[11px] font-semibold text-slate-600 mb-1"
+            >
+              NOMOR PO
+            </label>
+            <input
+              id="quick-po-number"
+              type="text"
+              value={poNumber}
+              onChange={(e) => setPoNumber(e.target.value.toUpperCase())}
+              placeholder="PO-..."
+              aria-label="Nomor PO Unit BD"
+              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs font-mono uppercase bg-white border border-slate-300 rounded-md text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="quick-part-status"
+              className="block text-[11px] font-semibold text-slate-600 mb-1"
+            >
+              STATUS (MR - PR - PO)
+            </label>
+            <select
+              id="quick-part-status"
+              value={partStatus}
+              onChange={(e) => setPartStatus(e.target.value as PartStatus)}
+              aria-label="Status part MR PR PO"
+              className="w-full px-2 py-2 md:py-1.5 text-sm md:text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            >
+              <option value="">-- Status Part --</option>
+              {PART_STATUS_CATALOG.map((item) => (
+                <option key={item.code} value={item.code}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
 
         {formError && (
           <p className="text-xs text-red-600 font-medium">{formError}</p>
@@ -1151,89 +1129,124 @@ export function InputBdPanel({
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                      NOMOR MR
-                    </label>
-                    <InlineTableMrCell
-                      unitCode={rec.unitCode}
-                      value={rec.mrNumbers ?? []}
-                      onChange={(nextMr) => onUpdateBd(rec.id, { mrNumbers: nextMr })}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                        NOMOR PR
-                      </label>
-                      <input
-                        type="text"
-                        value={rec.prNumber ?? ''}
-                        aria-label={`Nomor PR ${rec.unitCode}`}
-                        placeholder="PR-..."
-                        onChange={(e) =>
-                          onUpdateBd(rec.id, { prNumber: e.target.value.toUpperCase() })
-                        }
-                        className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
-                      />
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold text-slate-500">
+                        ITEM · MR · PR / PO · STATUS ({getNonEmptyPartLines(rec).length} baris)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setEditingPartRecordId(rec.id)}
+                        className="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                      >
+                        Kelola Multi Baris
+                      </button>
                     </div>
-                    <div>
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                        NOMOR PO
-                      </label>
-                      <input
-                        type="text"
-                        value={rec.poNumber ?? ''}
-                        aria-label={`Nomor PO ${rec.unitCode}`}
-                        placeholder="PO-..."
-                        onChange={(e) =>
-                          onUpdateBd(rec.id, { poNumber: e.target.value.toUpperCase() })
-                        }
-                        className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
-                      />
-                    </div>
-                  </div>
 
-                  <div>
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                      STATUS PART (MR - PR - PO)
-                    </label>
-                    <select
-                      value={rec.partStatus ?? ''}
-                      aria-label={`Status part ${rec.unitCode}`}
-                      onChange={(e) =>
-                        onUpdateBd(rec.id, { partStatus: e.target.value as PartStatus })
-                      }
-                      className={`w-full px-2.5 py-2 text-sm font-medium rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-600 ${
-                        PART_STATUS_STYLES[rec.partStatus ?? ''].bg
-                      } ${PART_STATUS_STYLES[rec.partStatus ?? ''].text} ${
-                        PART_STATUS_STYLES[rec.partStatus ?? ''].border
-                      }`}
-                    >
-                      <option value="" className="bg-white text-slate-700">
-                        -- Pilih Status Part --
-                      </option>
-                      {PART_STATUS_CATALOG.map((item) => (
-                        <option key={item.code} value={item.code} className="bg-white text-slate-900">
-                          {item.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                    {getNonEmptyPartLines(rec).length > 1 ? (
+                      <div className="border border-slate-200 rounded-md divide-y divide-slate-100 bg-slate-50/70">
+                        {getNonEmptyPartLines(rec).map((pl, plIdx) => (
+                          <div key={pl.id || plIdx} className="px-2.5 py-1.5 text-[11px] space-y-0.5">
+                            {pl.item?.trim() && (
+                              <div className="font-semibold text-slate-800">{pl.item.trim()}</div>
+                            )}
+                            <div className="font-mono text-slate-700">
+                              {pl.mr || '-'} · {pl.prPo || '-'}
+                            </div>
+                            {pl.status && (
+                              <div className="text-slate-600 font-medium">{pl.status}</div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                            NOMOR MR
+                          </label>
+                          <InlineTableMrCell
+                            unitCode={rec.unitCode}
+                            value={rec.mrNumbers ?? []}
+                            onChange={(nextMr) => onUpdateBd(rec.id, { mrNumbers: nextMr })}
+                          />
+                        </div>
 
-                  <div>
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                      NAMA PART UTAMA
-                    </label>
-                    <input
-                      type="text"
-                      value={rec.partName ?? ''}
-                      aria-label={`Nama part utama ${rec.unitCode}`}
-                      placeholder="Nama part yang dibutuhkan..."
-                      onChange={(e) => onUpdateBd(rec.id, { partName: e.target.value })}
-                      className="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:text-slate-400"
-                    />
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                              NOMOR PR
+                            </label>
+                            <input
+                              type="text"
+                              value={rec.prNumber ?? ''}
+                              aria-label={`Nomor PR ${rec.unitCode}`}
+                              placeholder="PR-..."
+                              onChange={(e) =>
+                                onUpdateBd(rec.id, { prNumber: e.target.value.toUpperCase() })
+                              }
+                              className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                              NOMOR PO
+                            </label>
+                            <input
+                              type="text"
+                              value={rec.poNumber ?? ''}
+                              aria-label={`Nomor PO ${rec.unitCode}`}
+                              placeholder="PO-..."
+                              onChange={(e) =>
+                                onUpdateBd(rec.id, { poNumber: e.target.value.toUpperCase() })
+                              }
+                              className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                            STATUS PART (MR - PR - PO)
+                          </label>
+                          <select
+                            value={rec.partStatus ?? ''}
+                            aria-label={`Status part ${rec.unitCode}`}
+                            onChange={(e) =>
+                              onUpdateBd(rec.id, { partStatus: e.target.value as PartStatus })
+                            }
+                            className={`w-full px-2.5 py-2 text-sm font-medium rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-600 ${
+                              PART_STATUS_STYLES[rec.partStatus ?? ''].bg
+                            } ${PART_STATUS_STYLES[rec.partStatus ?? ''].text} ${
+                              PART_STATUS_STYLES[rec.partStatus ?? ''].border
+                            }`}
+                          >
+                            <option value="" className="bg-white text-slate-700">
+                              -- Pilih Status Part --
+                            </option>
+                            {PART_STATUS_CATALOG.map((item) => (
+                              <option key={item.code} value={item.code} className="bg-white text-slate-900">
+                                {item.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                            NAMA PART UTAMA
+                          </label>
+                          <input
+                            type="text"
+                            value={rec.partName ?? ''}
+                            aria-label={`Nama part utama ${rec.unitCode}`}
+                            placeholder="Nama part yang dibutuhkan..."
+                            onChange={(e) => onUpdateBd(rec.id, { partName: e.target.value })}
+                            className="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:text-slate-400"
+                          />
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   {(split.waitingPartMinutes > 0 || split.isWaitingNow) && (
@@ -1273,7 +1286,7 @@ export function InputBdPanel({
               <th className="py-2 px-1.5 w-[96px]">UNIT BD</th>
               <th className="py-2 px-1.5 w-[86px]">JAM &amp; DURASI</th>
               <th className="py-2 px-1.5 w-[112px] xl:w-[126px]">POSISI / LOKASI</th>
-              <th className="py-2 px-1.5 w-[176px] xl:w-[205px]">MR - PR - PO &amp; PART</th>
+              <th className="py-2 px-1.5 w-[195px] xl:w-[230px]">ITEM · MR · PR/PO · STATUS</th>
               <th className="py-2 px-1.5 w-[116px] xl:w-[130px]">PIC &amp; ETR</th>
               <th className="py-2 px-1.5 min-w-[200px]">KETERANGAN</th>
               <th className="py-2 px-1.5 w-[146px] xl:w-[172px]">STATUS</th>
@@ -1383,66 +1396,108 @@ export function InputBdPanel({
                     </td>
 
                     <td className="py-2 px-1.5 space-y-1">
-                      <InlineTableMrCell
-                        unitCode={rec.unitCode}
-                        value={rec.mrNumbers ?? []}
-                        onChange={(nextMr) => onUpdateBd(rec.id, { mrNumbers: nextMr })}
-                      />
-                      <div className="grid grid-cols-2 gap-1">
-                        <input
-                          type="text"
-                          value={rec.prNumber ?? ''}
-                          aria-label={`Nomor PR ${rec.unitCode}`}
-                          placeholder="PR..."
-                          onChange={(e) =>
-                            onUpdateBd(rec.id, { prNumber: e.target.value.toUpperCase() })
-                          }
-                          className="w-full px-1.5 py-0.5 text-[11px] font-mono uppercase bg-slate-50/70 hover:bg-white focus:bg-white border border-slate-200/80 hover:border-slate-300 focus:border-blue-600 rounded focus:outline-none text-slate-800 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
-                        />
-                        <input
-                          type="text"
-                          value={rec.poNumber ?? ''}
-                          aria-label={`Nomor PO ${rec.unitCode}`}
-                          placeholder="PO..."
-                          onChange={(e) =>
-                            onUpdateBd(rec.id, { poNumber: e.target.value.toUpperCase() })
-                          }
-                          className="w-full px-1.5 py-0.5 text-[11px] font-mono uppercase bg-slate-50/70 hover:bg-white focus:bg-white border border-slate-200/80 hover:border-slate-300 focus:border-blue-600 rounded focus:outline-none text-slate-800 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
-                        />
-                      </div>
-                      <select
-                        value={rec.partStatus ?? ''}
-                        aria-label={`Status part ${rec.unitCode}`}
-                        onChange={(e) =>
-                          onUpdateBd(rec.id, { partStatus: e.target.value as PartStatus })
-                        }
-                        className={`w-full px-1.5 py-0.5 text-[11px] font-medium rounded border focus:outline-none focus:ring-1 focus:ring-blue-600 cursor-pointer ${
-                          PART_STATUS_STYLES[rec.partStatus ?? ''].bg
-                        } ${PART_STATUS_STYLES[rec.partStatus ?? ''].text} ${
-                          PART_STATUS_STYLES[rec.partStatus ?? ''].border
-                        }`}
-                      >
-                        <option value="" className="bg-white text-slate-600">
-                          -- Status Part --
-                        </option>
-                        {PART_STATUS_CATALOG.map((item) => (
-                          <option
-                            key={item.code}
-                            value={item.code}
-                            className="bg-white text-slate-900"
+                      {getNonEmptyPartLines(rec).length > 1 ? (
+                        <div className="space-y-1">
+                          <div className="border border-slate-200 rounded divide-y divide-slate-100 bg-slate-50/60 max-h-32 overflow-y-auto ops-scroll">
+                            {getNonEmptyPartLines(rec).map((pl, plIdx) => (
+                              <div key={pl.id || plIdx} className="px-1.5 py-1 text-[10px] leading-snug">
+                                {pl.item?.trim() && (
+                                  <div className="font-semibold text-slate-800 truncate">
+                                    {pl.item.trim()}
+                                  </div>
+                                )}
+                                <div className="font-mono text-slate-700 truncate">
+                                  {pl.mr || '-'} | {pl.prPo || '-'}
+                                </div>
+                                {pl.status && (
+                                  <div className="text-slate-600 truncate">{pl.status}</div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setEditingPartRecordId(rec.id)}
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 hover:underline cursor-pointer"
                           >
-                            {item.label}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        type="text"
-                        value={rec.partName ?? ''}
-                        aria-label={`Nama part utama ${rec.unitCode}`}
-                        placeholder="Nama part..."
-                        onChange={(e) => onUpdateBd(rec.id, { partName: e.target.value })}
-                        className="w-full px-1.5 py-0.5 text-[11px] bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-700 placeholder:text-slate-400"
-                      />
+                            <Plus className="w-3 h-3" aria-hidden="true" />
+                            <span>Kelola {getNonEmptyPartLines(rec).length} Baris Part / Excel</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <InlineTableMrCell
+                            unitCode={rec.unitCode}
+                            value={rec.mrNumbers ?? []}
+                            onChange={(nextMr) => onUpdateBd(rec.id, { mrNumbers: nextMr })}
+                          />
+                          <div className="grid grid-cols-2 gap-1">
+                            <input
+                              type="text"
+                              value={rec.prNumber ?? ''}
+                              aria-label={`Nomor PR ${rec.unitCode}`}
+                              placeholder="PR..."
+                              onChange={(e) =>
+                                onUpdateBd(rec.id, { prNumber: e.target.value.toUpperCase() })
+                              }
+                              className="w-full px-1.5 py-0.5 text-[11px] font-mono uppercase bg-slate-50/70 hover:bg-white focus:bg-white border border-slate-200/80 hover:border-slate-300 focus:border-blue-600 rounded focus:outline-none text-slate-800 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                            />
+                            <input
+                              type="text"
+                              value={rec.poNumber ?? ''}
+                              aria-label={`Nomor PO ${rec.unitCode}`}
+                              placeholder="PO..."
+                              onChange={(e) =>
+                                onUpdateBd(rec.id, { poNumber: e.target.value.toUpperCase() })
+                              }
+                              className="w-full px-1.5 py-0.5 text-[11px] font-mono uppercase bg-slate-50/70 hover:bg-white focus:bg-white border border-slate-200/80 hover:border-slate-300 focus:border-blue-600 rounded focus:outline-none text-slate-800 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                            />
+                          </div>
+                          <select
+                            value={rec.partStatus ?? ''}
+                            aria-label={`Status part ${rec.unitCode}`}
+                            onChange={(e) =>
+                              onUpdateBd(rec.id, { partStatus: e.target.value as PartStatus })
+                            }
+                            className={`w-full px-1.5 py-0.5 text-[11px] font-medium rounded border focus:outline-none focus:ring-1 focus:ring-blue-600 cursor-pointer ${
+                              PART_STATUS_STYLES[rec.partStatus ?? ''].bg
+                            } ${PART_STATUS_STYLES[rec.partStatus ?? ''].text} ${
+                              PART_STATUS_STYLES[rec.partStatus ?? ''].border
+                            }`}
+                          >
+                            <option value="" className="bg-white text-slate-600">
+                              -- Status Part --
+                            </option>
+                            {PART_STATUS_CATALOG.map((item) => (
+                              <option
+                                key={item.code}
+                                value={item.code}
+                                className="bg-white text-slate-900"
+                              >
+                                {item.label}
+                              </option>
+                            ))}
+                          </select>
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="text"
+                              value={rec.partName ?? ''}
+                              aria-label={`Nama part utama ${rec.unitCode}`}
+                              placeholder="Item / Nama part..."
+                              onChange={(e) => onUpdateBd(rec.id, { partName: e.target.value })}
+                              className="w-full px-1.5 py-0.5 text-[11px] bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-700 placeholder:text-slate-400"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setEditingPartRecordId(rec.id)}
+                              title="Tambah multi baris Item / MR / PR-PO / Status atau tempel dari Excel"
+                              className="px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              + Baris
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </td>
 
                     <td className="py-2 px-1.5">
@@ -1534,6 +1589,15 @@ export function InputBdPanel({
           </tbody>
         </table>
       </div>
+
+      <PartLinesEditorModal
+        isOpen={Boolean(editingPartRecordId)}
+        record={bdRecords.find((r) => r.id === editingPartRecordId) ?? null}
+        onClose={() => setEditingPartRecordId(null)}
+        onSave={(bdId, nextLines, nextNote) =>
+          onUpdateBd(bdId, { partLines: nextLines, partNote: nextNote })
+        }
+      />
     </section>
   );
 }

@@ -109,18 +109,24 @@ import {
   BreakdownRecord,
   FleetUnit,
   HourlySlotOverride,
+  PartProcurementLine,
   PartStatus,
   RfuHistoryRecord,
   WorkspaceSheetConfig,
 } from './types/fleet';
 import {
   buildWhatsappReport,
+  cleanPartLineItem,
   computeBdTimeSplit,
+  deriveLegacyFieldsFromPartLines,
   exportBoardCsv,
   exportRfuHistoryCsv,
   formatMrNumbers,
+  formatPrPoDisplay,
   getCurrentDateYYYYMMDD,
   getCurrentTimeHHMM,
+  getEffectivePartLines,
+  getNonEmptyPartLines,
   isActivelyWaitingPart,
   normalizeMrList,
 } from './utils/fleetUtils';
@@ -851,10 +857,7 @@ export default function App() {
       bdRecords.filter(
         (rec) =>
           rec.status === 'B1' ||
-          normalizeMrList(rec.mrNumbers).length > 0 ||
-          Boolean(rec.prNumber?.trim()) ||
-          Boolean(rec.poNumber?.trim()) ||
-          Boolean(rec.partStatus) ||
+          getNonEmptyPartLines(rec).length > 0 ||
           Boolean(rec.partNote?.trim())
       ).length,
     [bdRecords]
@@ -902,6 +905,33 @@ export default function App() {
     const nowIso = new Date().toISOString();
     const nextPartStatus = normalizePartStatus(payload.partStatus);
     const startsWaiting = isActivelyWaitingPart(payload.status, nextPartStatus);
+    const cleanMrs = normalizeMrList(payload.mrNumbers);
+    const cleanPr = (payload.prNumber ?? '').trim().toUpperCase();
+    const cleanPo = (payload.poNumber ?? '').trim().toUpperCase();
+    const cleanItem = (payload.partName ?? '').trim();
+    const statusLabel = nextPartStatus ? PART_STATUS_LABELS[nextPartStatus] ?? '' : '';
+    const prPoStr = formatPrPoDisplay(cleanPr, cleanPo);
+
+    const initialPartLines: PartProcurementLine[] =
+      cleanMrs.length > 0
+        ? cleanMrs.map((mr, idx) => ({
+            id: `pl-${Date.now()}-${idx}`,
+            item: idx === 0 ? cleanItem : '',
+            mr,
+            prPo: idx === 0 ? prPoStr : '',
+            status: idx === 0 ? statusLabel : '',
+          }))
+        : cleanItem || prPoStr || statusLabel
+        ? [
+            {
+              id: `pl-${Date.now()}-0`,
+              item: cleanItem,
+              mr: '',
+              prPo: prPoStr,
+              status: statusLabel,
+            },
+          ]
+        : [];
 
     const newRecord: BreakdownRecord = {
       id: `bd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -910,10 +940,11 @@ export default function App() {
       jamBd: payload.jamBd || getCurrentTimeHHMM(),
       tanggalBd: getCurrentDateYYYYMMDD(),
       lokasi: payload.lokasi.trim(),
-      mrNumbers: normalizeMrList(payload.mrNumbers),
-      prNumber: (payload.prNumber ?? '').trim().toUpperCase(),
-      poNumber: (payload.poNumber ?? '').trim().toUpperCase(),
-      partName: (payload.partName ?? '').trim(),
+      mrNumbers: cleanMrs,
+      prNumber: cleanPr,
+      poNumber: cleanPo,
+      partName: cleanItem,
+      partLines: initialPartLines,
       keterangan: payload.keterangan.trim(),
       status: payload.status,
       picMekanik: (payload.picMekanik ?? '').trim(),
@@ -947,6 +978,7 @@ export default function App() {
         | 'prNumber'
         | 'poNumber'
         | 'partName'
+        | 'partLines'
         | 'keterangan'
         | 'status'
         | 'picMekanik'
@@ -985,21 +1017,74 @@ export default function App() {
       nextStartedAt = '';
     }
 
+    let nextPartLines = existing.partLines;
+    let nextMrNumbers =
+      patch.mrNumbers !== undefined
+        ? normalizeMrList(patch.mrNumbers)
+        : existing.mrNumbers;
+    let nextPrNumber =
+      patch.prNumber !== undefined
+        ? patch.prNumber.toUpperCase()
+        : existing.prNumber ?? '';
+    let nextPoNumber =
+      patch.poNumber !== undefined
+        ? patch.poNumber.toUpperCase()
+        : existing.poNumber ?? '';
+    let nextPartName =
+      patch.partName !== undefined ? patch.partName : existing.partName ?? '';
+
+    if (patch.partLines !== undefined) {
+      const cleanedLines = patch.partLines
+        .slice(0, 40)
+        .map((pl, idx) => cleanPartLineItem(pl, idx));
+      nextPartLines = cleanedLines;
+      const derived = deriveLegacyFieldsFromPartLines(cleanedLines);
+      nextMrNumbers = derived.mrNumbers;
+      nextPrNumber = derived.prNumber;
+      nextPoNumber = derived.poNumber;
+      nextPartName = derived.partName;
+    } else if (
+      patch.mrNumbers !== undefined ||
+      patch.prNumber !== undefined ||
+      patch.poNumber !== undefined ||
+      patch.partName !== undefined ||
+      patch.partStatus !== undefined
+    ) {
+      const currentEffective = getEffectivePartLines(existing);
+      if (currentEffective.length <= 1) {
+        const prPoMerged = formatPrPoDisplay(nextPrNumber, nextPoNumber);
+        const statusMerged =
+          patch.partStatus !== undefined
+            ? nextPartStatus
+              ? PART_STATUS_LABELS[nextPartStatus] ?? ''
+              : ''
+            : currentEffective[0]?.status ??
+              (nextPartStatus ? PART_STATUS_LABELS[nextPartStatus] ?? '' : '');
+        const mrMerged = nextMrNumbers[0] ?? '';
+        if (nextPartName.trim() || mrMerged || prPoMerged || statusMerged) {
+          nextPartLines = [
+            {
+              id: currentEffective[0]?.id || `pl-${nowMs}-0`,
+              item: nextPartName.trim(),
+              mr: mrMerged,
+              prPo: prPoMerged,
+              status: statusMerged,
+            },
+          ];
+        } else {
+          nextPartLines = [];
+        }
+      }
+    }
+
     const updated: BreakdownRecord = {
       ...existing,
       ...patch,
-      mrNumbers:
-        patch.mrNumbers !== undefined
-          ? normalizeMrList(patch.mrNumbers)
-          : existing.mrNumbers,
-      prNumber:
-        patch.prNumber !== undefined
-          ? patch.prNumber.toUpperCase()
-          : existing.prNumber ?? '',
-      poNumber:
-        patch.poNumber !== undefined
-          ? patch.poNumber.toUpperCase()
-          : existing.poNumber ?? '',
+      mrNumbers: nextMrNumbers,
+      prNumber: nextPrNumber,
+      poNumber: nextPoNumber,
+      partName: nextPartName,
+      partLines: nextPartLines,
       partStatus: nextPartStatus,
       waitingPartStartedAt: nextStartedAt,
       waitingPartAccumulatedMinutes: nextAccumulated,
@@ -1014,6 +1099,15 @@ export default function App() {
         actionType: 'UPDATE_BD',
         unitCode: existing.unitCode,
         summary: `Ubah status BD dari ${existing.status} ke ${patch.status}`,
+      });
+    } else if (patch.partLines !== undefined) {
+      const activeCount = patch.partLines.filter(
+        (l) => l.item?.trim() || l.mr.trim() || l.prPo.trim() || l.status.trim()
+      ).length;
+      logAuditDebounced(`bd-partlines-${id}`, {
+        actionType: 'UPDATE_PART',
+        unitCode: existing.unitCode,
+        summary: `Update daftar Item / MR / PR-PO / Status (${activeCount} baris)`,
       });
     } else if (patch.partStatus !== undefined && patch.partStatus !== (existing.partStatus ?? '')) {
       const lbl = PART_STATUS_LABELS[updated.partStatus ?? ''] || 'Belum Diatur';
@@ -1102,6 +1196,7 @@ export default function App() {
       prNumber: (target.prNumber ?? '').trim().toUpperCase(),
       poNumber: (target.poNumber ?? '').trim().toUpperCase(),
       partName: (target.partName ?? '').trim(),
+      partLines: getNonEmptyPartLines(target),
       keterangan: target.keterangan,
       komponen: '',
       subKomponen: '',
@@ -1719,6 +1814,7 @@ export default function App() {
             prNumber: (rec.prNumber ?? '').trim().toUpperCase(),
             poNumber: (rec.poNumber ?? '').trim().toUpperCase(),
             partName: (rec.partName ?? '').trim(),
+            partLines: getNonEmptyPartLines(rec),
             keterangan: rec.keterangan,
             komponen: '',
             subKomponen: '',

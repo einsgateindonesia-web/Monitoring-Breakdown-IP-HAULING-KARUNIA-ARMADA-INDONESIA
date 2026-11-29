@@ -22,6 +22,7 @@ import {
   formatReadableDateId,
   getCurrentDateYYYYMMDD,
   getCurrentTimeHHMM,
+  getNonEmptyPartLines,
   normalizeMrList,
   parseDateTimeToMs,
 } from '../utils/fleetUtils';
@@ -1469,31 +1470,64 @@ export function PdfReportModal({
                                   {rec.lokasi?.trim() || '—'}
                                 </td>
                                 <td className="py-1.5 px-1.5 break-words">
-                                  <div className="font-mono font-medium text-slate-900">
-                                    {mrText}
-                                  </div>
-                                  {(rec.prNumber?.trim() || rec.poNumber?.trim()) && (
-                                    <div className="font-mono text-[8.5px] text-slate-600">
-                                      {rec.prNumber?.trim() ? `PR: ${rec.prNumber.trim()}` : ''}
-                                      {rec.prNumber?.trim() && rec.poNumber?.trim() ? ' · ' : ''}
-                                      {rec.poNumber?.trim() ? `PO: ${rec.poNumber.trim()}` : ''}
-                                    </div>
-                                  )}
-                                  {rec.partName?.trim() && (
-                                    <div className="text-[9px] font-semibold text-slate-700">
-                                      {rec.partName.trim()}
-                                    </div>
-                                  )}
-                                  {partStatusLabel && (
-                                    <div className="text-[9px] text-slate-600 mt-0.5">
-                                      {partStatusLabel}
-                                    </div>
-                                  )}
-                                  {rec.partNote?.trim() && (
-                                    <div className="text-[8.5px] text-slate-500">
-                                      {rec.partNote.trim()}
-                                    </div>
-                                  )}
+                                  {(() => {
+                                    const partRows = getNonEmptyPartLines(rec);
+                                    if (partRows.length > 1) {
+                                      return (
+                                        <div className="space-y-1">
+                                          {partRows.map((pl, plIdx) => (
+                                            <div key={pl.id || plIdx} className="text-[8.5px] leading-tight border-b border-slate-100 last:border-b-0 pb-0.5 last:pb-0">
+                                              {pl.item?.trim() && (
+                                                <div className="font-semibold text-slate-800">
+                                                  {pl.item.trim()}
+                                                </div>
+                                              )}
+                                              <div className="font-mono text-slate-900">
+                                                {pl.mr || '—'} · {pl.prPo || '—'}
+                                              </div>
+                                              {pl.status && (
+                                                <div className="text-slate-600">{pl.status}</div>
+                                              )}
+                                            </div>
+                                          ))}
+                                          {rec.partNote?.trim() && (
+                                            <div className="text-[8.5px] text-slate-500">
+                                              {rec.partNote.trim()}
+                                            </div>
+                                          )}
+                                        </div>
+                                      );
+                                    }
+                                    return (
+                                      <>
+                                        <div className="font-mono font-medium text-slate-900">
+                                          {mrText}
+                                        </div>
+                                        {(rec.prNumber?.trim() || rec.poNumber?.trim()) && (
+                                          <div className="font-mono text-[8.5px] text-slate-600">
+                                            {rec.prNumber?.trim() ? `PR: ${rec.prNumber.trim()}` : ''}
+                                            {rec.prNumber?.trim() && rec.poNumber?.trim() ? ' · ' : ''}
+                                            {rec.poNumber?.trim() ? `PO: ${rec.poNumber.trim()}` : ''}
+                                          </div>
+                                        )}
+                                        {partStatusLabel && (
+                                          <div className="text-[9px] text-slate-600 mt-0.5">
+                                            {partStatusLabel}
+                                          </div>
+                                        )}
+                                        {rec.partName?.trim() && (
+                                          <div className="text-[9px] font-semibold text-slate-700">
+                                            {rec.partName.trim()}
+                                          </div>
+                                        )}
+                                        {rec.partNote?.trim() && (
+                                          <div className="text-[8.5px] text-slate-500">
+                                            {rec.partNote.trim()}
+                                          </div>
+                                        )}
+                                      </>
+                                    );
+                                  })()}
                                 </td>
                                 <td className="py-1.5 px-1.5 break-words">
                                   <div className="text-slate-800">

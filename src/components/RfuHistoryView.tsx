@@ -1351,37 +1351,19 @@ export function RfuHistoryView({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label
-                    htmlFor={`edit-rfu-mr-${editDraft.id}-input-0`}
-                    className="block text-xs font-semibold text-slate-700 mb-1"
-                  >
-                    NOMOR MR (Material Request)
-                  </label>
-                  <StackedMrEditor
-                    key={`mr-${editDraft.id}`}
-                    value={editDraft.mrNumbers}
-                    onChange={(nextMr) => setEditDraft({ ...editDraft, mrNumbers: nextMr })}
-                    idPrefix={`edit-rfu-mr-${editDraft.id}`}
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="edit-rfu-pic"
-                    className="block text-xs font-semibold text-slate-700 mb-1"
-                  >
-                    PIC MEKANIK
-                  </label>
-                  <input
-                    id="edit-rfu-pic"
-                    type="text"
-                    value={editDraft.picMekanik}
-                    onChange={(e) => setEditDraft({ ...editDraft, picMekanik: e.target.value })}
-                    placeholder="Nama mekanik..."
-                    className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  />
-                </div>
+              <div>
+                <label
+                  htmlFor={`edit-rfu-mr-${editDraft.id}-input-0`}
+                  className="block text-xs font-semibold text-slate-700 mb-1"
+                >
+                  NOMOR MR (Material Request)
+                </label>
+                <StackedMrEditor
+                  key={`mr-${editDraft.id}`}
+                  value={editDraft.mrNumbers}
+                  onChange={(nextMr) => setEditDraft({ ...editDraft, mrNumbers: nextMr })}
+                  idPrefix={`edit-rfu-mr-${editDraft.id}`}
+                />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1447,7 +1429,23 @@ export function RfuHistoryView({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
+                <div>
+                  <label
+                    htmlFor="edit-rfu-pic"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    PIC MEKANIK
+                  </label>
+                  <input
+                    id="edit-rfu-pic"
+                    type="text"
+                    value={editDraft.picMekanik}
+                    onChange={(e) => setEditDraft({ ...editDraft, picMekanik: e.target.value })}
+                    placeholder="Nama mekanik..."
+                    className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+                <div>
                   <label
                     htmlFor="edit-rfu-partname"
                     className="block text-xs font-semibold text-slate-700 mb-1"

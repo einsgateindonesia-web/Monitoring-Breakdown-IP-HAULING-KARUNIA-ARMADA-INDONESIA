@@ -340,3 +340,69 @@ export const PART_STATUS_STYLES: Record<
   },
 };
 
+export const PART_LINE_STATUS_SUGGESTIONS: string[] = [
+  'WAIT PR',
+  'WAIT PO',
+  'WAIT PO, Opsi Vendor Lokal',
+  'PO Terbit / Proses Beli',
+  'Dalam Pengiriman',
+  'Part Ready EDJS Site',
+  'Stock Ready SCM',
+  'Ready di Gudang',
+  'Sudah Terpasang',
+];
+
+export function getPartLineStatusTone(status?: string): {
+  text: string;
+  bg: string;
+  border: string;
+} {
+  const s = String(status ?? '').trim().toLowerCase();
+  if (!s) {
+    return { text: 'text-slate-600', bg: 'bg-white', border: 'border-slate-200' };
+  }
+  if (
+    s.includes('ready') ||
+    s.includes('stock') ||
+    s.includes('terpasang') ||
+    s.includes('installed') ||
+    s.includes('tersedia')
+  ) {
+    return {
+      text: 'text-emerald-800',
+      bg: 'bg-emerald-50/80',
+      border: 'border-emerald-200',
+    };
+  }
+  if (
+    s.includes('wait') ||
+    s.includes('menunggu') ||
+    s.includes('tunggu') ||
+    s.includes('belum')
+  ) {
+    return {
+      text: 'text-red-800',
+      bg: 'bg-red-50/80',
+      border: 'border-red-200',
+    };
+  }
+  if (
+    s.includes('kirim') ||
+    s.includes('transit') ||
+    s.includes('po terbit') ||
+    s.includes('proses')
+  ) {
+    return {
+      text: 'text-amber-800',
+      bg: 'bg-amber-50/80',
+      border: 'border-amber-200',
+    };
+  }
+  return {
+    text: 'text-blue-800',
+    bg: 'bg-blue-50/70',
+    border: 'border-blue-200',
+  };
+}
+
+

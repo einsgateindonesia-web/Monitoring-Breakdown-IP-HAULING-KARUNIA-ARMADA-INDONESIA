@@ -23,6 +23,14 @@ export type PartStatus =
   | 'READY_WAREHOUSE'
   | 'INSTALLED';
 
+export interface PartProcurementLine {
+  id: string;
+  item?: string;
+  mr: string;
+  prPo: string;
+  status: string;
+}
+
 export interface FleetUnit {
   id: string;
   code: string;
@@ -41,6 +49,7 @@ export interface BreakdownRecord {
   prNumber?: string;
   poNumber?: string;
   partName?: string;
+  partLines?: PartProcurementLine[];
   keterangan: string;
   status: BdStatus;
   picMekanik?: string;
@@ -65,6 +74,7 @@ export interface RfuHistoryRecord {
   prNumber?: string;
   poNumber?: string;
   partName?: string;
+  partLines?: PartProcurementLine[];
   keterangan: string; // Keterangan Problem
   komponen: string;
   subKomponen: string;

@@ -24,6 +24,7 @@ import {
   formatMrNumbers,
   getCurrentDateYYYYMMDD,
   getCurrentTimeHHMM,
+  getNonEmptyPartLines,
   isActivelyWaitingPart,
   normalizeMrList,
   parseMrInput,
@@ -317,8 +318,8 @@ export async function syncAllDataToSingleSpreadsheet(
       'Nomor MR',
       'Nomor PR',
       'Nomor PO',
-      'Nama Part Utama',
       'Status Part',
+      'Nama Part Utama',
       'Catatan Part',
       'PIC Mekanik',
       'ETR',
@@ -329,6 +330,24 @@ export async function syncAllDataToSingleSpreadsheet(
   ];
   bdRecords.forEach((rec, idx) => {
     const split = computeBdTimeSplit(rec, nowMs);
+    const lines = getNonEmptyPartLines(rec);
+    const hasMulti = lines.length > 1;
+    const mrSheet = hasMulti
+      ? lines.map((l) => l.mr || '-').join('\n')
+      : formatMrNumbers(rec.mrNumbers, '');
+    const prSheet = hasMulti
+      ? lines.map((l) => l.prPo || '-').join('\n')
+      : rec.prNumber ?? '';
+    const poSheet = hasMulti ? '' : rec.poNumber ?? '';
+    const statusSheet = hasMulti
+      ? lines.map((l) => l.status || '-').join('\n')
+      : rec.partStatus
+      ? PART_STATUS_LABELS[rec.partStatus] ?? rec.partStatus
+      : '';
+    const itemSheet = hasMulti
+      ? lines.map((l) => l.item?.trim() || '').filter(Boolean).join('\n') || (rec.partName ?? '')
+      : rec.partName ?? '';
+
     bdRows.push([
       idx + 1,
       rec.id,
@@ -343,11 +362,11 @@ export async function syncAllDataToSingleSpreadsheet(
       rec.status,
       BD_STATUS_LABELS[rec.status] ?? rec.status,
       rec.lokasi ?? '',
-      formatMrNumbers(rec.mrNumbers, ''),
-      rec.prNumber ?? '',
-      rec.poNumber ?? '',
-      rec.partName ?? '',
-      rec.partStatus ? PART_STATUS_LABELS[rec.partStatus] ?? rec.partStatus : '',
+      mrSheet,
+      prSheet,
+      poSheet,
+      statusSheet,
+      itemSheet,
       rec.partNote ?? '',
       rec.picMekanik ?? '',
       rec.etr ?? '',
@@ -377,6 +396,7 @@ export async function syncAllDataToSingleSpreadsheet(
       'Nomor MR',
       'Nomor PR',
       'Nomor PO',
+      'Status Part',
       'Nama Part Utama',
       'Komponen',
       'Sub Komponen',
@@ -391,6 +411,24 @@ export async function syncAllDataToSingleSpreadsheet(
   rfuHistory.forEach((item, idx) => {
     const split = computeRfuTimeSplit(item);
     const isRepeat = repeatEventById.get(item.id) ?? false;
+    const lines = getNonEmptyPartLines(item);
+    const hasMulti = lines.length > 1;
+    const mrSheet = hasMulti
+      ? lines.map((l) => l.mr || '-').join('\n')
+      : formatMrNumbers(normalizeMrList(item.mrNumbers), '');
+    const prSheet = hasMulti
+      ? lines.map((l) => l.prPo || '-').join('\n')
+      : item.prNumber ?? '';
+    const poSheet = hasMulti ? '' : item.poNumber ?? '';
+    const statusSheet = hasMulti
+      ? lines.map((l) => l.status || '-').join('\n')
+      : item.partStatus
+      ? PART_STATUS_LABELS[item.partStatus] ?? item.partStatus
+      : '';
+    const itemSheet = hasMulti
+      ? lines.map((l) => l.item?.trim() || '').filter(Boolean).join('\n') || (item.partName ?? '')
+      : item.partName ?? '';
+
     rfuRows.push([
       idx + 1,
       item.id,
@@ -406,10 +444,11 @@ export async function syncAllDataToSingleSpreadsheet(
       split.waitingPartMinutes,
       formatBdStatus(item.lastStatus),
       item.lokasi ?? '',
-      formatMrNumbers(normalizeMrList(item.mrNumbers), ''),
-      item.prNumber ?? '',
-      item.poNumber ?? '',
-      item.partName ?? '',
+      mrSheet,
+      prSheet,
+      poSheet,
+      statusSheet,
+      itemSheet,
       item.komponen ?? '',
       item.subKomponen ?? '',
       item.detailSubKomponen ?? '',
@@ -861,12 +900,12 @@ export async function inspectSpreadsheetChanges(params: {
       )
         .trim()
         .toUpperCase();
-      const partName = cellStr(row, h.get('nama part utama') ?? 14);
-      const partStatus = parseSheetPartStatus(cellStr(row, h.get('status part') ?? 15));
-      const partNote = cellStr(row, h.get('catatan part') ?? 16);
-      const picMekanik = cellStr(row, h.get('pic mekanik') ?? 17);
-      const etr = normalizeSheetTime(cellStr(row, h.get('etr') ?? 18), cellStr(row, h.get('etr') ?? 18));
-      const keterangan = cellStr(row, h.get('keterangan problem') ?? 19);
+      const partStatus = parseSheetPartStatus(cellStr(row, h.get('status part') ?? 16));
+      const partName = cellStr(row, h.get('nama part utama') ?? 17);
+      const partNote = cellStr(row, h.get('catatan part') ?? 18);
+      const picMekanik = cellStr(row, h.get('pic mekanik') ?? 19);
+      const etr = normalizeSheetTime(cellStr(row, h.get('etr') ?? 20), cellStr(row, h.get('etr') ?? 20));
+      const keterangan = cellStr(row, h.get('keterangan problem') ?? 21);
 
       if (existing) {
         if (actionRaw === 'RFU') {
@@ -887,6 +926,7 @@ export async function inspectSpreadsheetChanges(params: {
               prNumber,
               poNumber,
               partName,
+              partLines: existing.partLines,
               keterangan,
               komponen: '',
               subKomponen: '',
@@ -1065,14 +1105,17 @@ export async function inspectSpreadsheetChanges(params: {
       )
         .trim()
         .toUpperCase();
-      const partName = cellStr(row, h.get('nama part utama') ?? 15);
-      const komponen = cellStr(row, h.get('komponen') ?? 16);
-      const subKomponen = cellStr(row, h.get('sub komponen') ?? 17);
-      const detailSubKomponen = cellStr(row, h.get('detail sub komponen') ?? 18);
-      const activityPerbaikan = cellStr(row, h.get('activity perbaikan') ?? 19);
-      const picMekanik = cellStr(row, h.get('pic mekanik') ?? 20);
-      const etr = normalizeSheetTime(cellStr(row, h.get('etr') ?? 21), cellStr(row, h.get('etr') ?? 21));
-      const keterangan = cellStr(row, h.get('keterangan problem') ?? 22);
+      const partStatus = h.has('status part')
+        ? parseSheetPartStatus(cellStr(row, h.get('status part')))
+        : existing?.partStatus ?? '';
+      const partName = cellStr(row, h.get('nama part utama') ?? 18);
+      const komponen = cellStr(row, h.get('komponen') ?? 19);
+      const subKomponen = cellStr(row, h.get('sub komponen') ?? 20);
+      const detailSubKomponen = cellStr(row, h.get('detail sub komponen') ?? 21);
+      const activityPerbaikan = cellStr(row, h.get('activity perbaikan') ?? 22);
+      const picMekanik = cellStr(row, h.get('pic mekanik') ?? 23);
+      const etr = normalizeSheetTime(cellStr(row, h.get('etr') ?? 24), cellStr(row, h.get('etr') ?? 24));
+      const keterangan = cellStr(row, h.get('keterangan problem') ?? 25);
       const fleetGroup = parseSheetFleetGroup(
         cellStr(row, h.get('grup armada') ?? 3),
         unitCode
@@ -1090,6 +1133,9 @@ export async function inspectSpreadsheetChanges(params: {
         }
         if (poNumber !== (existing.poNumber ?? '').trim().toUpperCase()) {
           changedFields.push('Nomor PO');
+        }
+        if (partStatus !== normalizePartStatus(existing.partStatus)) {
+          changedFields.push('Status Part');
         }
         if (partName !== (existing.partName ?? '')) changedFields.push('Nama Part');
         if (komponen !== (existing.komponen ?? '')) changedFields.push('Komponen');
@@ -1113,6 +1159,7 @@ export async function inspectSpreadsheetChanges(params: {
               mrNumbers,
               prNumber,
               poNumber,
+              partStatus,
               partName,
               komponen,
               subKomponen,
@@ -1145,6 +1192,7 @@ export async function inspectSpreadsheetChanges(params: {
           mrNumbers,
           prNumber,
           poNumber,
+          partStatus,
           partName,
           keterangan,
           komponen,
