@@ -403,6 +403,7 @@ export function AreaDashboardBdView({
                   {estimasiReadyRecords.map((rec) => {
                     const stStyle = BD_STATUS_STYLES[rec.status];
                     const ketBd = rec.keterangan?.trim() || '—';
+                    const lokasi = rec.lokasi?.trim() || '—';
                     return (
                       <div
                         key={rec.id}
@@ -438,6 +439,9 @@ export function AreaDashboardBdView({
                           />
                         </div>
                         <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug break-words">
+                          <span className="font-semibold text-slate-700 dark:text-slate-300">Lokasi:</span>{' '}
+                          {lokasi}
+                          <span className="mx-1.5 text-slate-300 dark:text-slate-600">|</span>
                           <span className="font-semibold text-slate-700 dark:text-slate-300">Ket. BD:</span>{' '}
                           {ketBd}
                         </p>

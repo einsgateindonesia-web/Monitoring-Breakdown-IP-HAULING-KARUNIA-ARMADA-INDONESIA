@@ -630,10 +630,12 @@ export function buildWhatsappReport(
         const etr = rec.etr?.trim() ? rec.etr.trim() : '-';
         const etrKet = rec.etrNote?.trim() ? ` | Ket: ${rec.etrNote.trim()}` : '';
         const bdKet = rec.keterangan?.trim() ? rec.keterangan.trim() : '-';
+        const lok = rec.lokasi?.trim() ? rec.lokasi.trim() : '-';
         lines.push(
           `${idx + 1}. *${rec.unitCode}* [${rec.status}] | Estimasi Ready: ${etr}${etrKet}`
         );
         lines.push(`   • Breakdown: ${bdKet}`);
+        lines.push(`   • Lokasi: ${lok}`);
         if (idx < estimasiReadyRecords.length - 1) {
           lines.push('');
         }
