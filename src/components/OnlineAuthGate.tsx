@@ -212,7 +212,7 @@ export function OnlineAuthGate({
                       type="text"
                       value={inviteInput}
                       onChange={(e) => setInviteInput(e.target.value)}
-                      placeholder="Contoh: KAI-IPHAULING atau tempel link undangan"
+                      placeholder="Contoh: KAI-IPHAULING, KAI-SCM, atau tempel link undangan"
                       maxLength={300}
                       required
                       disabled={!userEmailVerified}
@@ -220,7 +220,7 @@ export function OnlineAuthGate({
                     />
                   </div>
                   <p className="mt-1.5 text-[11px] text-slate-500 leading-relaxed">
-                    Masukkan kode/link undangan dari Admin, <strong>atau</strong> minta Admin mendaftarkan email <span className="font-mono">{userEmail || 'pribadi Anda'}</span> di menu <em>Tim &amp; Undangan</em> lalu klik tombol cek akses di bawah.
+                    Masukkan kode/link undangan dari Admin (Operasional atau Khusus Tim SCM), <strong>atau</strong> minta Admin mendaftarkan email <span className="font-mono">{userEmail || 'pribadi Anda'}</span> di menu <em>Tim &amp; Undangan</em> lalu klik tombol cek akses di bawah.
                   </p>
                 </div>
 

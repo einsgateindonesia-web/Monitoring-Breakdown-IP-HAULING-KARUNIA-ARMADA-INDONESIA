@@ -477,7 +477,11 @@ export default function App() {
               if (typeof window !== 'undefined' && window.location.search) {
                 window.history.replaceState({}, '', window.location.pathname);
               }
-              showToast('Berhasil bergabung ke tim operasional online.');
+              showToast(
+                joinRes.membership.role === 'scm'
+                  ? 'Berhasil bergabung sebagai Tim SCM (akses khusus tab ROLE SCM).'
+                  : 'Berhasil bergabung ke tim operasional online.'
+              );
             } else if (joinRes.message) {
               setAuthError(joinRes.message);
             }
@@ -769,7 +773,11 @@ export default function App() {
         setMembership(res.membership);
         const ws = await fetchWorkspaceInfo(workspaceId);
         setWorkspaceInfo(ws);
-        showToast('Berhasil bergabung ke tim operasional.');
+        showToast(
+          res.membership.role === 'scm'
+            ? 'Berhasil bergabung sebagai Tim SCM (akses khusus tab ROLE SCM).'
+            : 'Berhasil bergabung ke tim operasional.'
+        );
         return { ok: true };
       }
       return { ok: false, message: res.message };
@@ -2711,8 +2719,19 @@ export default function App() {
                 allowedEmails: allowedRes.status === 'fulfilled' ? allowedRes.value : [],
               };
             }}
-            onCreateInviteCode={async () => {
-              return createNewInviteCode(workspaceId, effectiveOwnerUid, currentUser);
+            onCreateInviteCode={async (role) => {
+              const created = await createNewInviteCode(
+                workspaceId,
+                effectiveOwnerUid,
+                currentUser,
+                role
+              );
+              showToast(
+                role === 'scm'
+                  ? `Kode undangan khusus Team SCM dibuat: ${created.code}`
+                  : `Kode undangan Operator dibuat: ${created.code}`
+              );
+              return created;
             }}
             onToggleInviteActive={async (code, active) => {
               await setInviteActiveState(workspaceId, code, active);

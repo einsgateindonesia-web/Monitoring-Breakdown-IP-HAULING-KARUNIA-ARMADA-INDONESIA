@@ -90,7 +90,7 @@
     },
     "WorkspaceInvite": {
       "title": "WorkspaceInvite",
-      "description": "Invite code allowing coworkers to join the operational workspace as operators.",
+      "description": "Invite code allowing coworkers to join the workspace as operator or scm.",
       "type": "object",
       "properties": {
         "code": {
@@ -107,6 +107,11 @@
           "type": "string",
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["operator", "scm"],
+          "description": "Target role assigned when joining with this invite (defaults to operator when omitted on legacy invites)."
         },
         "active": {
           "type": "boolean"

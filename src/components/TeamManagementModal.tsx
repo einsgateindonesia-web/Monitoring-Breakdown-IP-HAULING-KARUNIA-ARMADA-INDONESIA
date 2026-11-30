@@ -14,6 +14,7 @@ import {
 import { FormEvent, useEffect, useState } from 'react';
 import { DEFAULT_WORKSPACE_ID } from '../firebase';
 import {
+  InviteRole,
   WorkspaceAllowedEmailInfo,
   WorkspaceInfo,
   WorkspaceInviteInfo,
@@ -42,7 +43,7 @@ interface TeamManagementModalProps {
     invites: WorkspaceInviteInfo[];
     allowedEmails: WorkspaceAllowedEmailInfo[];
   }>;
-  onCreateInviteCode: () => Promise<WorkspaceInviteInfo | null>;
+  onCreateInviteCode: (role: InviteRole) => Promise<WorkspaceInviteInfo | null>;
   onToggleInviteActive: (code: string, active: boolean) => Promise<void>;
   onAllowEmail: (email: string, role: WorkspaceRole) => Promise<WorkspaceAllowedEmailInfo>;
   onRemoveAllowedEmail: (emailHash: string) => Promise<void>;
@@ -103,12 +104,32 @@ export function TeamManagementModal({
 
   if (!isOpen) return null;
 
-  const activeInvite = invites.find((inv) => inv.active);
-  const shareCode = activeInvite?.code || membership?.inviteCode || '';
+  const activeOperatorInvite = invites.find((inv) => inv.active && inv.role === 'operator');
+  const activeScmInvite = invites.find((inv) => inv.active && inv.role === 'scm');
+  const shareCode =
+    activeOperatorInvite?.code ||
+    (membership?.role !== 'scm' ? membership?.inviteCode : '') ||
+    '';
+  const scmShareCode = activeScmInvite?.code || '';
   const originUrl = typeof window !== 'undefined' ? window.location.origin : '';
+  const wsId = workspace?.id || DEFAULT_WORKSPACE_ID;
   const inviteLink = shareCode
-    ? `${originUrl}/?ws=${encodeURIComponent(workspace?.id || DEFAULT_WORKSPACE_ID)}&invite=${encodeURIComponent(shareCode)}`
+    ? `${originUrl}/?ws=${encodeURIComponent(wsId)}&invite=${encodeURIComponent(shareCode)}`
     : originUrl;
+  const scmInviteLink = scmShareCode
+    ? `${originUrl}/?ws=${encodeURIComponent(wsId)}&invite=${encodeURIComponent(scmShareCode)}`
+    : '';
+  const scmWhatsappText = scmShareCode
+    ? [
+        '*UNDANGAN KHUSUS TEAM SCM*',
+        '*Monitoring Breakdown IP HAULING KARUNIA ARMADA INDONESIA*',
+        '',
+        'Silakan buka link di bawah dan login menggunakan akun Google pribadi Anda untuk mengakses tab *ROLE SCM* (Tracking Part Unit B1):',
+        scmInviteLink,
+        '',
+        `Kode Undangan SCM: *${scmShareCode}*`,
+      ].join('\n')
+    : '';
 
   const handleCopy = async (text: string, key: string) => {
     try {
@@ -120,13 +141,20 @@ export function TeamManagementModal({
     }
   };
 
-  const handleGenerateInvite = async () => {
-    setBusyAction('create-invite');
+  const handleGenerateInvite = async (role: InviteRole) => {
+    setBusyAction(`create-invite-${role}`);
+    setErrorMsg(null);
     try {
-      const created = await onCreateInviteCode();
+      const created = await onCreateInviteCode(role);
       if (created) {
-        setInvites((prev) => [created, ...prev]);
+        setInvites((prev) => [created, ...prev.filter((inv) => inv.code !== created.code)]);
       }
+    } catch {
+      setErrorMsg(
+        role === 'scm'
+          ? 'Gagal membuat kode undangan khusus Team SCM.'
+          : 'Gagal membuat kode undangan baru.'
+      );
     } finally {
       setBusyAction(null);
     }
@@ -259,24 +287,31 @@ export function TeamManagementModal({
             </div>
           </div>
 
-          {/* Share Link & Invite Code Section */}
+          {/* Share Link & Invite Code Section: Operator */}
           <div className="border border-slate-200 rounded-md p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Link2 className="w-4 h-4 text-blue-700" aria-hidden="true" />
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-                  Bagikan ke Rekan Kerja (Grup WhatsApp)
-                </h3>
+                <div>
+                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
+                    Undangan Tim Operasional (Operator)
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Untuk mekanik / pengawas lapangan — akses seluruh tab monitoring operasional.
+                  </p>
+                </div>
               </div>
               {isOwnerOrAdmin && (
                 <button
                   type="button"
-                  disabled={busyAction === 'create-invite'}
-                  onClick={() => void handleGenerateInvite()}
+                  disabled={busyAction === 'create-invite-operator'}
+                  onClick={() => void handleGenerateInvite('operator')}
                   className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Buat Kode Baru</span>
+                  <span>
+                    {busyAction === 'create-invite-operator' ? 'Membuat...' : 'Buat Kode Operator'}
+                  </span>
                 </button>
               )}
             </div>
@@ -285,7 +320,7 @@ export function TeamManagementModal({
               <div className="space-y-2.5">
                 <div>
                   <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                    Link Masuk Otomatis (rekan kerja tinggal buka link &amp; login Google)
+                    Link Masuk Otomatis Operator (tinggal buka link &amp; login Google)
                   </label>
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                     <input
@@ -311,7 +346,7 @@ export function TeamManagementModal({
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <div className="text-xs text-slate-600">
-                    Kode Undangan Aktif:{' '}
+                    Kode Operator Aktif:{' '}
                     <span className="font-mono font-bold text-slate-900">{shareCode}</span>
                   </div>
                   <button
@@ -330,10 +365,122 @@ export function TeamManagementModal({
               </div>
             ) : (
               <p className="text-xs text-slate-500">
-                Belum ada kode undangan aktif. Admin dapat membuat kode undangan baru di atas.
+                Belum ada kode undangan Operator aktif. Admin dapat membuat kode baru di atas.
               </p>
             )}
           </div>
+
+          {/* Dedicated Share Link & Invite Code Section: Team SCM */}
+          {isOwnerOrAdmin && (
+            <div className="border border-indigo-200 bg-indigo-50/40 rounded-md p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-indigo-700" aria-hidden="true" />
+                  <div>
+                    <h3 className="text-xs font-bold text-indigo-950 uppercase tracking-wide">
+                      Undangan Khusus Team SCM (Hanya Tab ROLE SCM)
+                    </h3>
+                    <p className="text-[11px] text-indigo-900/80">
+                      Anggota yang masuk lewat link/kode ini otomatis mendapat peran <strong>SCM</strong> dan terkunci hanya pada tab <strong>ROLE SCM</strong>.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={busyAction === 'create-invite-scm'}
+                  onClick={() => void handleGenerateInvite('scm')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-indigo-800 bg-white hover:bg-indigo-100 border border-indigo-300 rounded cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    {busyAction === 'create-invite-scm'
+                      ? 'Membuat...'
+                      : scmShareCode
+                        ? 'Buat Kode SCM Baru'
+                        : 'Buat Undangan SCM'}
+                  </span>
+                </button>
+              </div>
+
+              {scmShareCode ? (
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="block text-[11px] font-medium text-indigo-950 mb-1">
+                      Link Masuk Otomatis Team SCM
+                    </label>
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                      <input
+                        type="text"
+                        readOnly
+                        value={scmInviteLink}
+                        className="w-full sm:flex-1 min-w-0 text-xs font-mono bg-white border border-indigo-200 rounded px-2.5 py-2 sm:py-1.5 text-slate-800"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(scmInviteLink, 'scm-link')}
+                        className="w-full sm:w-auto min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-semibold text-white bg-indigo-700 hover:bg-indigo-800 rounded cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {copiedKey === 'scm-link' ? (
+                          <Check className="w-3.5 h-3.5" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>{copiedKey === 'scm-link' ? 'Link SCM Tersalin' : 'Salin Link SCM'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="text-xs text-indigo-950">
+                      Kode Undangan SCM Aktif:{' '}
+                      <span className="font-mono font-bold text-indigo-900">{scmShareCode}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(scmShareCode, 'scm-code')}
+                        className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1 px-3 py-1.5 sm:py-1 text-xs font-medium text-indigo-900 bg-white border border-indigo-300 hover:bg-indigo-50 rounded cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {copiedKey === 'scm-code' ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>{copiedKey === 'scm-code' ? 'Kode Tersalin' : 'Salin Kode SCM'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(scmWhatsappText, 'scm-wa')}
+                        className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1 px-3 py-1.5 sm:py-1 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 rounded cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {copiedKey === 'scm-wa' ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-700" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>{copiedKey === 'scm-wa' ? 'Undangan WA Tersalin' : 'Salin Undangan WA'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                  <p className="text-xs text-indigo-900/80">
+                    Belum ada kode undangan khusus Team SCM yang aktif.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={busyAction === 'create-invite-scm'}
+                    onClick={() => void handleGenerateInvite('scm')}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-indigo-700 hover:bg-indigo-800 rounded cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Buat Kode Undangan Team SCM</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Local Migration Utility */}
           {hasLocalMigrationData && (
@@ -473,6 +620,7 @@ export function TeamManagementModal({
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                       <tr>
                         <th className="px-3 py-2 font-semibold">Kode</th>
+                        <th className="px-3 py-2 font-semibold">Peran Undangan</th>
                         <th className="px-3 py-2 font-semibold">Status</th>
                         <th className="px-3 py-2 font-semibold text-right">Aksi</th>
                       </tr>
@@ -480,7 +628,7 @@ export function TeamManagementModal({
                     <tbody className="divide-y divide-slate-200">
                       {invites.length === 0 ? (
                         <tr>
-                          <td colSpan={3} className="px-3 py-3 text-slate-500 text-center">
+                          <td colSpan={4} className="px-3 py-3 text-slate-500 text-center">
                             Belum ada kode undangan.
                           </td>
                         </tr>
@@ -491,13 +639,36 @@ export function TeamManagementModal({
                               {inv.code}
                             </td>
                             <td className="px-3 py-2.5 text-slate-700">
+                              {inv.role === 'scm' ? (
+                                <span className="font-semibold text-indigo-800">
+                                  SCM (Khusus ROLE SCM)
+                                </span>
+                              ) : (
+                                <span>Operator</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 text-slate-700">
                               {inv.active ? (
                                 <span className="text-emerald-700 font-medium">Aktif</span>
                               ) : (
                                 <span className="text-slate-400">Nonaktif</span>
                               )}
                             </td>
-                            <td className="px-3 py-2.5 text-right">
+                            <td className="px-3 py-2.5 text-right whitespace-nowrap space-x-3">
+                              {inv.active && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleCopy(
+                                      `${originUrl}/?ws=${encodeURIComponent(wsId)}&invite=${encodeURIComponent(inv.code)}`,
+                                      `row-link-${inv.code}`
+                                    )
+                                  }
+                                  className="text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline cursor-pointer py-1"
+                                >
+                                  {copiedKey === `row-link-${inv.code}` ? 'Link Tersalin' : 'Salin Link'}
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 disabled={busyAction === `toggle-${inv.code}`}

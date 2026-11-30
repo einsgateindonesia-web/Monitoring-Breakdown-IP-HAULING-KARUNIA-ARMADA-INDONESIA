@@ -129,13 +129,14 @@ service cloud.firestore {
 
     function isValidWorkspaceInvite(data, workspaceId, inviteCode) {
       return data.keys().hasAll(['code', 'workspaceId', 'ownerUid', 'active', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['code', 'workspaceId', 'ownerUid', 'active', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'workspaceId', 'ownerUid', 'active', 'createdByUid', 'createdAt', 'updatedAt', 'role'])
         && isValidId(data.code)
         && data.code == inviteCode
         && data.code.size() <= 64
         && isValidId(data.workspaceId)
         && data.workspaceId == workspaceId
         && isValidId(data.ownerUid)
+        && (!('role' in data) || (data.role is string && (data.role == 'operator' || data.role == 'scm')))
         && data.active is bool
         && isValidId(data.createdByUid)
         && data.createdAt is timestamp
@@ -422,6 +423,7 @@ service cloud.firestore {
           && isValidId(workspaceId)
           && isValidId(inviteCode)
           && isValidWorkspaceInvite(incoming(), workspaceId, inviteCode)
+          && 'role' in incoming()
           && incoming().createdByUid == request.auth.uid
           && incoming().createdAt == request.time
           && exists(/databases/$(database)/documents/workspaces/$(workspaceId))
@@ -433,6 +435,7 @@ service cloud.firestore {
           && incoming().ownerUid == existing().ownerUid
           && incoming().createdByUid == existing().createdByUid
           && incoming().createdAt == existing().createdAt
+          && (!('role' in existing()) ? !('role' in incoming()) : ('role' in incoming() && incoming().role == existing().role))
           && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']);
         allow delete: if isWorkspaceAdmin(workspaceId) && isValidId(workspaceId) && isValidId(inviteCode);
       }
@@ -500,10 +503,20 @@ service cloud.firestore {
             || isWorkspaceAdmin(workspaceId)
             || (
               request.auth.uid == memberUid
-              && incoming().role == 'operator'
+              && (incoming().role == 'operator' || incoming().role == 'scm')
               && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteCode))
               && get(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteCode)).data.active == true
               && get(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteCode)).data.ownerUid == incoming().ownerUid
+              && (
+                (
+                  !('role' in get(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteCode)).data)
+                  && incoming().role == 'operator'
+                )
+                || (
+                  'role' in get(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteCode)).data
+                  && incoming().role == get(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteCode)).data.role
+                )
+              )
             )
             || (
               request.auth.uid == memberUid

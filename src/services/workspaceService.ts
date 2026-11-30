@@ -62,10 +62,13 @@ export interface WorkspaceMemberInfo {
   updatedAt?: Timestamp | null;
 }
 
+export type InviteRole = 'operator' | 'scm';
+
 export interface WorkspaceInviteInfo {
   code: string;
   workspaceId: string;
   ownerUid: string;
+  role: InviteRole;
   active: boolean;
   createdByUid: string;
 }
@@ -98,6 +101,7 @@ export interface SyncActor {
 }
 
 const DEFAULT_INVITE_CODE = 'KAI-IPHAULING';
+export const DEFAULT_SCM_INVITE_CODE = 'KAI-SCM';
 
 function toActor(user: User): SyncActor {
   return {
@@ -335,7 +339,7 @@ export async function ensureWorkspaceForBootstrappedAdmin(
     handleFirestoreError(err, OperationType.WRITE, memberPath);
   }
 
-  // Ensure default invite code exists if user is owner (direct getDoc avoids list permission edge cases)
+  // Ensure default Operator and SCM invite codes exist if user is owner
   if (ownerUid === user.uid) {
     try {
       const inviteRef = doc(db, 'workspaces', workspaceId, 'invites', DEFAULT_INVITE_CODE);
@@ -345,6 +349,7 @@ export async function ensureWorkspaceForBootstrappedAdmin(
           code: DEFAULT_INVITE_CODE,
           workspaceId,
           ownerUid,
+          role: 'operator',
           active: true,
           createdByUid: user.uid,
           createdAt: serverTimestamp(),
@@ -353,6 +358,25 @@ export async function ensureWorkspaceForBootstrappedAdmin(
       }
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `workspaces/${workspaceId}/invites/${DEFAULT_INVITE_CODE}`);
+    }
+
+    try {
+      const scmInviteRef = doc(db, 'workspaces', workspaceId, 'invites', DEFAULT_SCM_INVITE_CODE);
+      const scmInviteSnap = await getDoc(scmInviteRef);
+      if (!scmInviteSnap.exists()) {
+        await setDoc(scmInviteRef, {
+          code: DEFAULT_SCM_INVITE_CODE,
+          workspaceId,
+          ownerUid,
+          role: 'scm',
+          active: true,
+          createdByUid: user.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `workspaces/${workspaceId}/invites/${DEFAULT_SCM_INVITE_CODE}`);
     }
   }
 
@@ -530,6 +554,7 @@ export async function joinWorkspaceWithInvite(
     }
 
     const ownerUid = String(inviteData.ownerUid ?? '');
+    const assignedRole: InviteRole = inviteData.role === 'scm' ? 'scm' : 'operator';
     const displayName = sanitizeDisplayName(user.displayName, user.email);
     const memberRef = doc(db, 'workspaces', workspaceId, 'members', user.uid);
 
@@ -538,7 +563,7 @@ export async function joinWorkspaceWithInvite(
       workspaceId,
       ownerUid,
       displayName,
-      role: 'operator',
+      role: assignedRole,
       inviteCode,
       joinedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -551,7 +576,7 @@ export async function joinWorkspaceWithInvite(
         workspaceId,
         ownerUid,
         displayName,
-        role: 'operator',
+        role: assignedRole,
         inviteCode,
       },
     };
@@ -650,10 +675,12 @@ export async function listWorkspaceInvites(
     const snap = await getDocs(q);
     return snap.docs.map((d) => {
       const data = d.data();
+      const role: InviteRole = data.role === 'scm' ? 'scm' : 'operator';
       return {
         code: String(data.code ?? d.id),
         workspaceId: String(data.workspaceId ?? workspaceId),
         ownerUid: String(data.ownerUid ?? ownerUid),
+        role,
         active: Boolean(data.active),
         createdByUid: String(data.createdByUid ?? ''),
       };
@@ -666,16 +693,29 @@ export async function listWorkspaceInvites(
 export async function createNewInviteCode(
   workspaceId: string,
   ownerUid: string,
-  user: User
+  user: User,
+  role: InviteRole = 'operator'
 ): Promise<WorkspaceInviteInfo> {
   const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
-  const code = `KAI-${suffix}`;
+  let code = role === 'scm' ? `SCM-${suffix}` : `KAI-${suffix}`;
+  if (role === 'scm') {
+    try {
+      const defaultScmRef = doc(db, 'workspaces', workspaceId, 'invites', DEFAULT_SCM_INVITE_CODE);
+      const defaultScmSnap = await getDoc(defaultScmRef);
+      if (!defaultScmSnap.exists()) {
+        code = DEFAULT_SCM_INVITE_CODE;
+      }
+    } catch {
+      // Fallback to generated SCM-XXXX code
+    }
+  }
   const path = `workspaces/${workspaceId}/invites/${code}`;
   try {
     await setDoc(doc(db, 'workspaces', workspaceId, 'invites', code), {
       code,
       workspaceId,
       ownerUid,
+      role,
       active: true,
       createdByUid: user.uid,
       createdAt: serverTimestamp(),
@@ -685,6 +725,7 @@ export async function createNewInviteCode(
       code,
       workspaceId,
       ownerUid,
+      role,
       active: true,
       createdByUid: user.uid,
     };
