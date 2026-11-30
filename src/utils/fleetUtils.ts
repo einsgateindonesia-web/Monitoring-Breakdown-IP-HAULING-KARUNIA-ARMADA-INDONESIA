@@ -629,9 +629,11 @@ export function buildWhatsappReport(
       estimasiReadyRecords.forEach((rec, idx) => {
         const etr = rec.etr?.trim() ? rec.etr.trim() : '-';
         const etrKet = rec.etrNote?.trim() ? ` | Ket: ${rec.etrNote.trim()}` : '';
+        const bdKet = rec.keterangan?.trim() ? rec.keterangan.trim() : '-';
         lines.push(
           `${idx + 1}. *${rec.unitCode}* [${rec.status}] | Estimasi Ready: ${etr}${etrKet}`
         );
+        lines.push(`   • Breakdown: ${bdKet}`);
         if (idx < estimasiReadyRecords.length - 1) {
           lines.push('');
         }

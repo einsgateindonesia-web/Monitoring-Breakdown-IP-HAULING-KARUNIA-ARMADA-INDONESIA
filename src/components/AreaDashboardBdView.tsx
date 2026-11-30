@@ -399,34 +399,51 @@ export function AreaDashboardBdView({
                     Troubleshooting / Recommended Part
                   </span>
                 </div>
-                <div className="space-y-1.5 max-h-44 overflow-y-auto ops-scroll pr-0.5">
-                  {estimasiReadyRecords.map((rec) => (
-                    <div
-                      key={rec.id}
-                      className="grid grid-cols-[78px_72px_minmax(0,1fr)] gap-1.5 items-center text-[11px]"
-                    >
-                      <span className="font-mono font-bold text-slate-900 dark:text-slate-100 truncate">
-                        {rec.unitCode}
-                      </span>
-                      <Time24Input
-                        value={rec.etr ?? ''}
-                        allowEmpty
-                        ariaLabel={`Estimasi Ready ${rec.unitCode}`}
-                        placeholder="HH:mm"
-                        onChange={(val) => onUpdateBd(rec.id, { etr: val })}
-                        className="w-full px-1.5 py-1 text-[11px] font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-600"
-                      />
-                      <input
-                        type="text"
-                        list="wa-etr-note-suggestions"
-                        value={rec.etrNote ?? ''}
-                        aria-label={`Keterangan Estimasi Ready ${rec.unitCode}`}
-                        placeholder="Troubleshooting / Recommended Part..."
-                        onChange={(e) => onUpdateBd(rec.id, { etrNote: e.target.value })}
-                        className="w-full px-2 py-1 text-[11px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-600"
-                      />
-                    </div>
-                  ))}
+                <div className="space-y-2 max-h-64 overflow-y-auto ops-scroll pr-0.5">
+                  {estimasiReadyRecords.map((rec) => {
+                    const stStyle = BD_STATUS_STYLES[rec.status];
+                    const ketBd = rec.keterangan?.trim() || '—';
+                    return (
+                      <div
+                        key={rec.id}
+                        className="p-2 rounded border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900/70 space-y-1.5"
+                      >
+                        <div className="grid grid-cols-[minmax(0,1fr)_72px] sm:grid-cols-[114px_72px_minmax(0,1fr)] gap-1.5 items-center text-[11px]">
+                          <div className="flex items-center gap-1 min-w-0">
+                            <span className="font-mono font-bold text-slate-900 dark:text-slate-100 truncate">
+                              {rec.unitCode}
+                            </span>
+                            <span
+                              className={`px-1 py-0.5 text-[9.5px] font-mono font-semibold rounded border shrink-0 ${stStyle.bg} ${stStyle.text} ${stStyle.border}`}
+                            >
+                              {rec.status}
+                            </span>
+                          </div>
+                          <Time24Input
+                            value={rec.etr ?? ''}
+                            allowEmpty
+                            ariaLabel={`Estimasi Ready ${rec.unitCode}`}
+                            placeholder="HH:mm"
+                            onChange={(val) => onUpdateBd(rec.id, { etr: val })}
+                            className="w-full px-1.5 py-1 text-[11px] font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-600"
+                          />
+                          <input
+                            type="text"
+                            list="wa-etr-note-suggestions"
+                            value={rec.etrNote ?? ''}
+                            aria-label={`Keterangan Estimasi Ready ${rec.unitCode}`}
+                            placeholder="Troubleshooting / Recommended Part..."
+                            onChange={(e) => onUpdateBd(rec.id, { etrNote: e.target.value })}
+                            className="col-span-2 sm:col-span-1 w-full px-2 py-1 text-[11px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-600"
+                          />
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug break-words">
+                          <span className="font-semibold text-slate-700 dark:text-slate-300">Ket. BD:</span>{' '}
+                          {ketBd}
+                        </p>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
