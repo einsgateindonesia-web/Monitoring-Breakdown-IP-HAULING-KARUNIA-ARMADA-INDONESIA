@@ -1,4 +1,5 @@
-import { Plus } from 'lucide-react';
+import { Moon, Plus, Sun } from 'lucide-react';
+import { ThemeMode } from '../hooks/useTheme';
 import { ActiveTab } from '../types/fleet';
 
 interface TopBarProps {
@@ -10,6 +11,8 @@ interface TopBarProps {
   waitingPartCount: number;
   scmB1Count: number;
   isScmOnly: boolean;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
 }
 
 export function TopBar({
@@ -21,16 +24,20 @@ export function TopBar({
   waitingPartCount,
   scmB1Count,
   isScmOnly,
+  theme,
+  onToggleTheme,
 }: TopBarProps) {
+  const isDark = theme === 'dark';
+
   return (
     <header className="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 no-print">
-      <div className="max-w-[1680px] mx-auto px-3 sm:px-5 h-12 md:h-14 flex items-center justify-between gap-3 md:gap-6">
+      <div className="max-w-[1680px] mx-auto px-3 sm:px-5 h-12 md:h-14 flex items-center justify-between gap-2.5 md:gap-6">
         {/* Zone 1: Single text element wordmark */}
         <button
           type="button"
           onClick={() => onChangeTab(isScmOnly ? 'scm_role' : 'board')}
           title="Monitoring Breakdown IP HAULING KARUNIA ARMADA INDONESIA"
-          className="text-xs sm:text-sm lg:text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 truncate max-w-[205px] sm:max-w-[240px] lg:max-w-[280px] xl:max-w-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
+          className="text-xs sm:text-sm lg:text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 truncate max-w-[170px] sm:max-w-[240px] lg:max-w-[280px] xl:max-w-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
         >
           Monitoring Breakdown IP HAULING KARUNIA ARMADA INDONESIA
         </button>
@@ -115,22 +122,42 @@ export function TopBar({
           )}
         </nav>
 
-        {/* Zone 3: 1 primary action (hidden for SCM-only users) */}
-        <div className="flex items-center shrink-0">
+        {/* Zone 3: Theme Toggle + Primary Action */}
+        <div className="flex items-center gap-2 shrink-0">
           {!isScmOnly ? (
             <button
               type="button"
               onClick={onOpenInputModal}
-              className="inline-flex items-center gap-1.5 px-3 md:px-4 py-1.5 md:py-2 min-h-[36px] md:min-h-0 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 md:px-4 py-1.5 md:py-2 min-h-[36px] md:min-h-0 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Input BD Unit</span>
             </button>
           ) : (
-            <span className="px-2.5 py-1 text-xs font-semibold text-blue-800 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/80 rounded">
+            <span className="px-2.5 py-1 text-xs font-semibold text-blue-800 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/80 rounded whitespace-nowrap">
               Akses Khusus SCM
             </span>
           )}
+
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={isDark ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
+            title={isDark ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[36px] min-w-[36px] px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md transition-colors cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          >
+            {isDark ? (
+              <>
+                <Sun className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+                <span className="hidden xl:inline">Terang</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-4 h-4 text-slate-600 shrink-0" aria-hidden="true" />
+                <span className="hidden xl:inline">Gelap</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
     </header>

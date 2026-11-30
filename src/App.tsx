@@ -139,6 +139,7 @@ import {
   buildRfuDedupKey,
   convertHistoricalImportRowToRfu,
 } from './utils/historicalImportUtils';
+import { useTheme } from './hooks/useTheme';
 import { getCurrentOperationalShiftDate } from './utils/hourlyShiftUtils';
 
 const STORAGE_KEYS = {
@@ -179,6 +180,7 @@ function getInviteParamsFromUrl(): { workspaceId: string; inviteCode: string } {
 }
 
 export default function App() {
+  const { theme, toggleTheme } = useTheme();
   const initialUrlParams = useMemo(() => getInviteParamsFromUrl(), []);
   const [workspaceId] = useState<string>(initialUrlParams.workspaceId);
   const [pendingInviteCode, setPendingInviteCode] = useState<string>(
@@ -2263,6 +2265,8 @@ export default function App() {
         onSignInGoogle={handleSignInGoogle}
         onSignOut={handleSignOut}
         onJoinWithCode={handleJoinWithCode}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
     );
   }
@@ -2282,6 +2286,8 @@ export default function App() {
         onSignOut={handleSignOut}
         onJoinWithCode={handleJoinWithCode}
         onRecheckEmailAccess={handleRecheckEmailAccess}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
     );
   }
@@ -2299,6 +2305,8 @@ export default function App() {
         waitingPartCount={partTrackCount}
         scmB1Count={scmB1Count}
         isScmOnly={isScmOnly}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
 
       <main className="no-print flex-1 max-w-[1680px] w-full mx-auto px-3 sm:px-5 pt-3 pb-20 sm:py-4 md:pb-5 space-y-3 sm:space-y-4">
