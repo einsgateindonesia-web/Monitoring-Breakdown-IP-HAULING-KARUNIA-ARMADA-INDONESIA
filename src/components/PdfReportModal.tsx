@@ -1940,6 +1940,11 @@ export function PdfReportModal({
                                       {etrEval?.isOverdue ? ' (LEWAT)' : ''}
                                     </div>
                                   )}
+                                  {rec.etrNote?.trim() && (
+                                    <div className="text-[8.5px] text-slate-600">
+                                      Ket: {rec.etrNote.trim()}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="py-1.5 px-1.5 text-slate-800 break-words">
                                   {rec.keterangan?.trim() || '—'}

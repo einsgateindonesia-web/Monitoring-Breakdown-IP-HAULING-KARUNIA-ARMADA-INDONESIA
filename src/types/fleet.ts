@@ -54,6 +54,7 @@ export interface BreakdownRecord {
   status: BdStatus;
   picMekanik?: string;
   etr?: string; // HH:mm estimasi ready
+  etrNote?: string; // Keterangan estimasi ready (Troubleshooting, Recommended Part, dll.)
   partStatus?: PartStatus;
   partNote?: string;
   waitingPartStartedAt?: string; // ISO timestamp when waiting part started (B1 / waiting part status)
@@ -83,6 +84,7 @@ export interface RfuHistoryRecord {
   lastStatus: BdStatus;
   picMekanik?: string;
   etr?: string;
+  etrNote?: string;
   partStatus?: PartStatus;
   waitingPartMinutes?: number;
 }

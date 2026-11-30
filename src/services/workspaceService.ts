@@ -132,6 +132,7 @@ export function cleanBreakdownRecord(rec: BreakdownRecord): BreakdownRecord {
     status: rec.status,
     picMekanik: String(rec.picMekanik ?? '').slice(0, 80),
     etr: String(rec.etr ?? '').slice(0, 10),
+    etrNote: String(rec.etrNote ?? '').trim().slice(0, 160),
     partStatus: normalizePartStatus(rec.partStatus),
     partNote: String(rec.partNote ?? '').slice(0, 300),
     waitingPartStartedAt: String(rec.waitingPartStartedAt ?? '').slice(0, 40),
@@ -170,6 +171,7 @@ export function cleanRfuRecord(rec: RfuHistoryRecord): RfuHistoryRecord {
     lastStatus: rec.lastStatus,
     picMekanik: String(rec.picMekanik ?? '').slice(0, 80),
     etr: String(rec.etr ?? '').slice(0, 10),
+    etrNote: String(rec.etrNote ?? '').trim().slice(0, 160),
     partStatus: normalizePartStatus(rec.partStatus),
     waitingPartMinutes: waitMins,
   };

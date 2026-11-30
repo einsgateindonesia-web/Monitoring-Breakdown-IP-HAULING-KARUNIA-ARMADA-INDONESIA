@@ -340,6 +340,15 @@ export const PART_STATUS_STYLES: Record<
   },
 };
 
+export const ETR_NOTE_SUGGESTIONS: string[] = [
+  'Troubleshooting',
+  'Recommended Part',
+  'Repair On Progress',
+  'Pemasangan Part',
+  'Test Run / Commissioning',
+  'Waiting Manpower',
+];
+
 export const PART_LINE_STATUS_SUGGESTIONS: string[] = [
   'WAIT PR',
   'WAIT PO',

@@ -18,6 +18,7 @@ import {
   BD_STATUS_CATALOG,
   BD_STATUS_LABELS,
   BD_STATUS_STYLES,
+  ETR_NOTE_SUGGESTIONS,
   PART_STATUS_CATALOG,
   PART_STATUS_LABELS,
   PART_STATUS_STYLES,
@@ -58,6 +59,7 @@ interface InputBdPanelDraft {
   status: BdStatus;
   picMekanik: string;
   etr: string;
+  etrNote: string;
 }
 
 function loadPanelDraft(): InputBdPanelDraft | null {
@@ -81,6 +83,7 @@ function loadPanelDraft(): InputBdPanelDraft | null {
       status: (parsed.status as BdStatus) || 'B0',
       picMekanik: String(parsed.picMekanik ?? ''),
       etr: String(parsed.etr ?? ''),
+      etrNote: String(parsed.etrNote ?? ''),
     };
     const hasContent = Boolean(
       draft.unitInput.trim() ||
@@ -93,6 +96,7 @@ function loadPanelDraft(): InputBdPanelDraft | null {
         draft.keterangan.trim() ||
         draft.picMekanik.trim() ||
         draft.etr.trim() ||
+        draft.etrNote.trim() ||
         draft.status !== 'B0'
     );
     return hasContent ? draft : null;
@@ -133,6 +137,7 @@ interface InputBdPanelProps {
     status: BdStatus;
     picMekanik?: string;
     etr?: string;
+    etrNote?: string;
   }) => { ok: boolean; message?: string };
   onUpdateBd: (
     id: string,
@@ -150,6 +155,7 @@ interface InputBdPanelProps {
         | 'status'
         | 'picMekanik'
         | 'etr'
+        | 'etrNote'
         | 'partStatus'
         | 'partNote'
       >
@@ -190,6 +196,7 @@ export function InputBdPanel({
   const [status, setStatus] = useState<BdStatus>(() => initialDraft?.status ?? 'B0');
   const [picMekanik, setPicMekanik] = useState(() => initialDraft?.picMekanik ?? '');
   const [etr, setEtr] = useState(() => initialDraft?.etr ?? '');
+  const [etrNote, setEtrNote] = useState(() => initialDraft?.etrNote ?? '');
   const [restoredDraft, setRestoredDraft] = useState(() => Boolean(initialDraft));
   const [formError, setFormError] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -208,6 +215,7 @@ export function InputBdPanel({
         keterangan.trim() ||
         picMekanik.trim() ||
         etr.trim() ||
+        etrNote.trim() ||
         status !== 'B0'
     );
     if (hasContent) {
@@ -224,6 +232,7 @@ export function InputBdPanel({
         status,
         picMekanik,
         etr,
+        etrNote,
       });
     } else {
       clearPanelDraft();
@@ -241,6 +250,7 @@ export function InputBdPanel({
     status,
     picMekanik,
     etr,
+    etrNote,
   ]);
 
   const [bdSearch, setBdSearch] = useState('');
@@ -413,6 +423,7 @@ export function InputBdPanel({
       status,
       picMekanik,
       etr,
+      etrNote,
     });
     if (!res.ok) {
       setFormError(res.message ?? 'Gagal menginput unit BD.');
@@ -431,6 +442,7 @@ export function InputBdPanel({
     setKeterangan('');
     setPicMekanik('');
     setEtr('');
+    setEtrNote('');
     setJamBd(getCurrentTimeHHMM());
     setStatus('B0');
     setFormError('');
@@ -456,6 +468,7 @@ export function InputBdPanel({
     setKeterangan('');
     setPicMekanik('');
     setEtr('');
+    setEtrNote('');
     setJamBd(getCurrentTimeHHMM());
     setStatus('B0');
     setFormError('');
@@ -553,6 +566,11 @@ export function InputBdPanel({
         <datalist id="bd-location-suggestions">
           {BD_LOCATION_SUGGESTIONS.map((loc) => (
             <option key={loc} value={loc} />
+          ))}
+        </datalist>
+        <datalist id="etr-note-suggestions">
+          {ETR_NOTE_SUGGESTIONS.map((note) => (
+            <option key={note} value={note} />
           ))}
         </datalist>
 
@@ -714,8 +732,8 @@ export function InputBdPanel({
           </div>
         </div>
 
-        {/* Row 2: Wide Keterangan, PIC Mekanik, ETR & Submit */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,2.4fr)_1fr_0.75fr_auto] gap-2 items-end">
+        {/* Row 2: Wide Keterangan, PIC Mekanik, ETR, Ket. Estimasi Ready & Submit */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,2.1fr)_0.9fr_0.65fr_1fr_auto] gap-2 items-end">
           {/* KETERANGAN (Luas & Nyaman dibaca) */}
           <div className="sm:col-span-2 lg:col-span-1">
             <label
@@ -766,6 +784,25 @@ export function InputBdPanel({
               placeholder="HH:mm"
               ariaLabel="Estimasi Ready ETR"
               className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs font-mono tabular-nums bg-white border border-slate-300 rounded-md text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="quick-etr-note"
+              className="block text-[11px] font-semibold text-slate-600 mb-1"
+            >
+              KET. ESTIMASI READY
+            </label>
+            <input
+              id="quick-etr-note"
+              type="text"
+              list="etr-note-suggestions"
+              value={etrNote}
+              onChange={(e) => setEtrNote(e.target.value)}
+              placeholder="Troubleshooting / Rec. Part..."
+              aria-label="Keterangan Estimasi Ready"
+              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
           </div>
 
@@ -1083,31 +1120,47 @@ export function InputBdPanel({
                   </div>
                 </div>
 
-                {/* PIC Mekanik & ETR */}
-                <div className="grid grid-cols-[1fr_100px] gap-2 items-center">
-                  <div>
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                      PIC MEKANIK
-                    </label>
-                    <input
-                      type="text"
-                      value={rec.picMekanik ?? ''}
-                      aria-label={`PIC mekanik ${rec.unitCode}`}
-                      placeholder="Nama mekanik..."
-                      onChange={(e) => onUpdateBd(rec.id, { picMekanik: e.target.value })}
-                      className="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:text-slate-400"
-                    />
+                {/* PIC Mekanik, ETR & Ket. Estimasi Ready */}
+                <div className="space-y-2">
+                  <div className="grid grid-cols-[1fr_100px] gap-2 items-center">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        PIC MEKANIK
+                      </label>
+                      <input
+                        type="text"
+                        value={rec.picMekanik ?? ''}
+                        aria-label={`PIC mekanik ${rec.unitCode}`}
+                        placeholder="Nama mekanik..."
+                        onChange={(e) => onUpdateBd(rec.id, { picMekanik: e.target.value })}
+                        className="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:text-slate-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        ETR (24:00)
+                      </label>
+                      <Time24Input
+                        value={rec.etr ?? ''}
+                        ariaLabel={`ETR ${rec.unitCode}`}
+                        placeholder="HH:mm"
+                        onChange={(val) => onUpdateBd(rec.id, { etr: val })}
+                        className="w-full px-2.5 py-2 text-sm font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
                   </div>
                   <div>
                     <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                      ETR (24:00)
+                      KET. ESTIMASI READY
                     </label>
-                    <Time24Input
-                      value={rec.etr ?? ''}
-                      ariaLabel={`ETR ${rec.unitCode}`}
-                      placeholder="HH:mm"
-                      onChange={(val) => onUpdateBd(rec.id, { etr: val })}
-                      className="w-full px-2.5 py-2 text-sm font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none"
+                    <input
+                      type="text"
+                      list="etr-note-suggestions"
+                      value={rec.etrNote ?? ''}
+                      aria-label={`Keterangan Estimasi Ready ${rec.unitCode}`}
+                      placeholder="Troubleshooting / Recommended Part..."
+                      onChange={(e) => onUpdateBd(rec.id, { etrNote: e.target.value })}
+                      className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:text-slate-400"
                     />
                   </div>
                 </div>
@@ -1529,6 +1582,15 @@ export function InputBdPanel({
                             +{formatDurationId(etrStatus.deltaMinutes)} lewat ETR
                           </div>
                         )}
+                        <input
+                          type="text"
+                          list="etr-note-suggestions"
+                          value={rec.etrNote ?? ''}
+                          aria-label={`Keterangan Estimasi Ready ${rec.unitCode}`}
+                          placeholder="Ket. ETR (Troubleshoot / Rec. Part)..."
+                          onChange={(e) => onUpdateBd(rec.id, { etrNote: e.target.value })}
+                          className="w-full px-1.5 py-0.5 text-[11px] bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-700 placeholder:text-slate-400"
+                        />
                       </div>
                     </td>
 

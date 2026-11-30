@@ -563,7 +563,13 @@ export function buildWhatsappReport(
 
         const timeAndPic: string[] = [`Jam BD: ${rec.jamBd || '-'} (Dur: ${durText})`];
         if (rec.picMekanik?.trim()) timeAndPic.push(`PIC: ${rec.picMekanik.trim()}`);
-        if (rec.etr?.trim()) timeAndPic.push(`ETR: ${rec.etr.trim()}`);
+        if (rec.etr?.trim()) {
+          timeAndPic.push(
+            `ETR: ${rec.etr.trim()}${rec.etrNote?.trim() ? ` (${rec.etrNote.trim()})` : ''}`
+          );
+        } else if (rec.etrNote?.trim()) {
+          timeAndPic.push(`Ket. Ready: ${rec.etrNote.trim()}`);
+        }
 
         const partLines = getNonEmptyPartLines(rec);
 
@@ -614,8 +620,9 @@ export function buildWhatsappReport(
     } else {
       estimasiReadyRecords.forEach((rec, idx) => {
         const etr = rec.etr?.trim() ? rec.etr.trim() : '-';
+        const etrKet = rec.etrNote?.trim() ? ` | Ket: ${rec.etrNote.trim()}` : '';
         lines.push(
-          `${idx + 1}. *${rec.unitCode}* [${rec.status}] | Estimasi Ready: ${etr}`
+          `${idx + 1}. *${rec.unitCode}* [${rec.status}] | Estimasi Ready: ${etr}${etrKet}`
         );
       });
     }

@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, Download, FileText } from 'lucide-react';
-import { BD_STATUS_CATALOG, BD_STATUS_STYLES } from '../data/initialUnits';
+import {
+  BD_STATUS_CATALOG,
+  BD_STATUS_STYLES,
+  ETR_NOTE_SUGGESTIONS,
+} from '../data/initialUnits';
 import {
   BreakdownRecord,
   FleetGroup,
@@ -11,6 +15,7 @@ import {
 import { buildWhatsappReport, getEstimasiReadyBdRecords } from '../utils/fleetUtils';
 import { AnalyticsParetoSection } from './AnalyticsParetoSection';
 import { HourlyPaMonitoringSection } from './HourlyPaMonitoringSection';
+import { Time24Input } from './Time24Input';
 
 interface AreaDashboardBdViewProps {
   runningUnits: FleetUnit[];
@@ -34,6 +39,10 @@ interface AreaDashboardBdViewProps {
   onExportCsv: () => void;
   onOpenPdfReport: () => void;
   copiedWa: boolean;
+  onUpdateBd?: (
+    id: string,
+    patch: Partial<Pick<BreakdownRecord, 'etr' | 'etrNote'>>
+  ) => void;
   onBackToBoard: () => void;
   onOpenHistoricalTab?: () => void;
 }
@@ -55,6 +64,7 @@ export function AreaDashboardBdView({
   onExportCsv,
   onOpenPdfReport,
   copiedWa,
+  onUpdateBd,
   onBackToBoard,
   onOpenHistoricalTab,
 }: AreaDashboardBdViewProps) {
@@ -108,7 +118,8 @@ export function AreaDashboardBdView({
   }, []);
 
   void waClockTick;
-  const estimasiReadyCount = getEstimasiReadyBdRecords(bdRecords).length;
+  const estimasiReadyRecords = getEstimasiReadyBdRecords(bdRecords);
+  const estimasiReadyCount = estimasiReadyRecords.length;
   const waReportText = buildWhatsappReport(runningUnits, bdRecords, totalFleetCount, {
     includeReadyUnits: includeReadyInWa,
     includePicEtr: includePicEtrInWa,
@@ -373,6 +384,52 @@ export function AreaDashboardBdView({
             </div>
           </div>
           <div className="p-4 space-y-3">
+            {includePicEtrInWa && estimasiReadyRecords.length > 0 && onUpdateBd && (
+              <div className="border border-slate-200 rounded-md bg-slate-50/70 p-2.5 space-y-2">
+                <datalist id="wa-etr-note-suggestions">
+                  {ETR_NOTE_SUGGESTIONS.map((note) => (
+                    <option key={note} value={note} />
+                  ))}
+                </datalist>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-slate-700">
+                    Edit Cepat Estimasi Ready &amp; Keterangan
+                  </span>
+                  <span className="text-[10px] text-slate-500">
+                    Troubleshooting / Recommended Part
+                  </span>
+                </div>
+                <div className="space-y-1.5 max-h-44 overflow-y-auto ops-scroll pr-0.5">
+                  {estimasiReadyRecords.map((rec) => (
+                    <div
+                      key={rec.id}
+                      className="grid grid-cols-[78px_72px_minmax(0,1fr)] gap-1.5 items-center text-[11px]"
+                    >
+                      <span className="font-mono font-bold text-slate-900 truncate">
+                        {rec.unitCode}
+                      </span>
+                      <Time24Input
+                        value={rec.etr ?? ''}
+                        ariaLabel={`Estimasi Ready ${rec.unitCode}`}
+                        placeholder="HH:mm"
+                        onChange={(val) => onUpdateBd(rec.id, { etr: val })}
+                        className="w-full px-1.5 py-1 text-[11px] font-mono tabular-nums bg-white border border-slate-200 rounded focus:outline-none focus:border-blue-600"
+                      />
+                      <input
+                        type="text"
+                        list="wa-etr-note-suggestions"
+                        value={rec.etrNote ?? ''}
+                        aria-label={`Keterangan Estimasi Ready ${rec.unitCode}`}
+                        placeholder="Troubleshooting / Recommended Part..."
+                        onChange={(e) => onUpdateBd(rec.id, { etrNote: e.target.value })}
+                        className="w-full px-2 py-1 text-[11px] bg-white border border-slate-200 rounded text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <pre className="p-3.5 bg-slate-50 border border-slate-200 rounded-md text-xs font-mono text-slate-800 whitespace-pre-wrap leading-relaxed max-h-[520px] overflow-auto ops-scroll">
               {waReportText}
             </pre>

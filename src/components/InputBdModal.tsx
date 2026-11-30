@@ -3,6 +3,7 @@ import { RotateCcw, X } from 'lucide-react';
 import {
   BD_LOCATION_SUGGESTIONS,
   BD_STATUS_CATALOG,
+  ETR_NOTE_SUGGESTIONS,
   PART_STATUS_CATALOG,
 } from '../data/initialUnits';
 import { BdStatus, FleetUnit, PartStatus } from '../types/fleet';
@@ -25,6 +26,7 @@ interface InputBdDraft {
   status: BdStatus;
   picMekanik: string;
   etr: string;
+  etrNote: string;
 }
 
 function loadModalDraft(): InputBdDraft | null {
@@ -48,6 +50,7 @@ function loadModalDraft(): InputBdDraft | null {
       status: (parsed.status as BdStatus) || 'B0',
       picMekanik: String(parsed.picMekanik ?? ''),
       etr: String(parsed.etr ?? ''),
+      etrNote: String(parsed.etrNote ?? ''),
     };
   } catch {
     return null;
@@ -88,6 +91,7 @@ interface InputBdModalProps {
     status: BdStatus;
     picMekanik?: string;
     etr?: string;
+    etrNote?: string;
   }) => { ok: boolean; message?: string };
 }
 
@@ -110,6 +114,7 @@ export function InputBdModal({
   const [status, setStatus] = useState<BdStatus>('B0');
   const [picMekanik, setPicMekanik] = useState('');
   const [etr, setEtr] = useState('');
+  const [etrNote, setEtrNote] = useState('');
   const [error, setError] = useState('');
   const [restoredDraftNotice, setRestoredDraftNotice] = useState(false);
   const [otherUnitDraft, setOtherUnitDraft] = useState<InputBdDraft | null>(null);
@@ -128,6 +133,7 @@ export function InputBdModal({
           saved.mrNumbers.length > 0 ||
           saved.picMekanik.trim() ||
           saved.etr.trim() ||
+          saved.etrNote.trim() ||
           saved.status !== 'B0')
     );
 
@@ -145,6 +151,7 @@ export function InputBdModal({
       setStatus(saved.status);
       setPicMekanik(saved.picMekanik);
       setEtr(saved.etr);
+      setEtrNote(saved.etrNote);
       setError('');
       setRestoredDraftNotice(true);
       setOtherUnitDraft(null);
@@ -163,6 +170,7 @@ export function InputBdModal({
     setStatus('B0');
     setPicMekanik('');
     setEtr('');
+    setEtrNote('');
     setError('');
     setRestoredDraftNotice(false);
     setOtherUnitDraft(
@@ -184,6 +192,7 @@ export function InputBdModal({
         mrNumbers.length > 0 ||
         picMekanik.trim() ||
         etr.trim() ||
+        etrNote.trim() ||
         status !== 'B0'
     );
     if (!hasMeaningfulContent) return;
@@ -200,8 +209,9 @@ export function InputBdModal({
       status,
       picMekanik,
       etr,
+      etrNote,
     });
-  }, [isOpen, unitCode, jamBd, lokasi, mrNumbers, prNumber, poNumber, partName, partStatus, keterangan, status, picMekanik, etr]);
+  }, [isOpen, unitCode, jamBd, lokasi, mrNumbers, prNumber, poNumber, partName, partStatus, keterangan, status, picMekanik, etr, etrNote]);
 
   if (!isOpen) return null;
 
@@ -219,6 +229,7 @@ export function InputBdModal({
     setStatus('B0');
     setPicMekanik('');
     setEtr('');
+    setEtrNote('');
     setRestoredDraftNotice(false);
     setOtherUnitDraft(null);
   };
@@ -238,6 +249,7 @@ export function InputBdModal({
     setStatus(otherUnitDraft.status);
     setPicMekanik(otherUnitDraft.picMekanik);
     setEtr(otherUnitDraft.etr);
+    setEtrNote(otherUnitDraft.etrNote);
     setRestoredDraftNotice(true);
     setOtherUnitDraft(null);
   };
@@ -257,6 +269,7 @@ export function InputBdModal({
       status,
       picMekanik,
       etr,
+      etrNote,
     });
     if (!res.ok) {
       setError(res.message ?? 'Gagal memindahkan unit ke BD.');
@@ -451,6 +464,29 @@ export function InputBdModal({
                 className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
+          </div>
+
+          <div>
+            <datalist id="modal-etr-note-suggestions">
+              {ETR_NOTE_SUGGESTIONS.map((note) => (
+                <option key={note} value={note} />
+              ))}
+            </datalist>
+            <label
+              htmlFor="modal-etr-note"
+              className="block text-xs font-semibold text-slate-700 mb-1"
+            >
+              KETERANGAN ESTIMASI READY (Opsional)
+            </label>
+            <input
+              id="modal-etr-note"
+              type="text"
+              list="modal-etr-note-suggestions"
+              value={etrNote}
+              onChange={(e) => setEtrNote(e.target.value)}
+              placeholder="Contoh: Troubleshooting, Recommended Part..."
+              className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            />
           </div>
 
           <div>

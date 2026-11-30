@@ -877,6 +877,7 @@ export default function App() {
     status: BdStatus;
     picMekanik?: string;
     etr?: string;
+    etrNote?: string;
   }): { ok: boolean; message?: string } => {
     if (!currentUser) return { ok: false, message: 'Sesi login tidak aktif.' };
 
@@ -950,6 +951,7 @@ export default function App() {
       status: payload.status,
       picMekanik: (payload.picMekanik ?? '').trim(),
       etr: (payload.etr ?? '').trim(),
+      etrNote: (payload.etrNote ?? '').trim(),
       partStatus: nextPartStatus,
       partNote: '',
       waitingPartStartedAt: startsWaiting ? nowIso : '',
@@ -984,6 +986,7 @@ export default function App() {
         | 'status'
         | 'picMekanik'
         | 'etr'
+        | 'etrNote'
         | 'partStatus'
         | 'partNote'
       >
@@ -1153,6 +1156,12 @@ export default function App() {
         unitCode: existing.unitCode,
         summary: `Update ETR menjadi ${patch.etr || 'kosong'}`,
       });
+    } else if (patch.etrNote !== undefined && patch.etrNote !== (existing.etrNote ?? '')) {
+      logAuditDebounced(`bd-etrnote-${id}`, {
+        actionType: 'UPDATE_BD',
+        unitCode: existing.unitCode,
+        summary: `Update ket. estimasi ready: ${patch.etrNote.trim() || 'kosong'}`,
+      });
     } else if (patch.partNote !== undefined) {
       logAuditDebounced(`bd-partnote-${id}`, {
         actionType: 'UPDATE_PART',
@@ -1206,6 +1215,7 @@ export default function App() {
       lastStatus: target.status,
       picMekanik: target.picMekanik ?? '',
       etr: target.etr ?? '',
+      etrNote: target.etrNote ?? '',
       partStatus: normalizePartStatus(target.partStatus),
       waitingPartMinutes: split.waitingPartMinutes,
     };
@@ -2452,6 +2462,7 @@ export default function App() {
               setPdfModalOpen(true);
             }}
             copiedWa={copiedWa}
+            onUpdateBd={handleUpdateBd}
             onBackToBoard={() => setActiveTab('board')}
             onOpenHistoricalTab={() => setActiveTab('historical')}
           />
