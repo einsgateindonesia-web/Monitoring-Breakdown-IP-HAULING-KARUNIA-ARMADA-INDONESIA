@@ -2241,10 +2241,10 @@ export default function App() {
   // Show loading spinner while checking initial auth or setting up workspace after sign-in
   if (!authReady || (currentUser && workspaceLoading)) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 flex items-center justify-center p-4">
         <div className="text-center space-y-2">
-          <div className="w-6 h-6 border-2 border-blue-700 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-xs font-medium text-slate-600">
+          <div className="w-6 h-6 border-2 border-blue-700 dark:border-blue-500 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
             Menghubungkan sinkronisasi tim online...
           </p>
         </div>
@@ -2289,7 +2289,7 @@ export default function App() {
   const effectiveOwnerUid = workspaceInfo?.ownerUid || membership.ownerUid || currentUser.uid;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-slate-950 text-[#0F172A] dark:text-slate-100">
       <TopBar
         activeTab={activeTab}
         onChangeTab={handleTabChange}
@@ -2306,37 +2306,37 @@ export default function App() {
         <div
           className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3 sm:px-3.5 py-2.5 sm:py-2 border rounded-md text-xs ${
             !isBrowserOnline
-              ? 'bg-red-50/70 border-red-200'
+              ? 'bg-red-50/70 dark:bg-red-950/40 border-red-200 dark:border-red-900'
               : hasPendingCloudWrites
-              ? 'bg-amber-50/70 border-amber-200'
-              : 'bg-white border-slate-200'
+              ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
           }`}
         >
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-slate-600">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-slate-600 dark:text-slate-400">
             {!isBrowserOnline ? (
               <>
-                <WifiOff className="w-3.5 h-3.5 text-red-600 shrink-0" aria-hidden="true" />
-                <span className="font-semibold text-red-800">
+                <WifiOff className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0" aria-hidden="true" />
+                <span className="font-semibold text-red-800 dark:text-red-300">
                   Mode Offline · Disimpan Lokal
                 </span>
               </>
             ) : hasPendingCloudWrites ? (
               <>
-                <RefreshCw className="w-3.5 h-3.5 text-amber-700 animate-spin shrink-0" aria-hidden="true" />
-                <span className="font-semibold text-amber-900">
+                <RefreshCw className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 animate-spin shrink-0" aria-hidden="true" />
+                <span className="font-semibold text-amber-900 dark:text-amber-300">
                   Menyinkronkan Perubahan Lokal ke Cloud...
                 </span>
               </>
             ) : (
               <>
-                <Cloud className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
-                <span className="font-semibold text-slate-900">Mode Online Aktif</span>
+                <Cloud className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                <span className="font-semibold text-slate-900 dark:text-slate-100">Mode Online Aktif</span>
               </>
             )}
             <span aria-hidden="true">·</span>
             <span>
               Masuk sebagai{' '}
-              <strong className="font-semibold text-slate-800">
+              <strong className="font-semibold text-slate-800 dark:text-slate-200">
                 {membership.displayName}
               </strong>{' '}
               ({isOwnerOrAdmin ? 'Admin' : membership.role === 'scm' ? 'Role SCM' : 'Operator'})
@@ -2344,7 +2344,7 @@ export default function App() {
             {lastEditorName && (
               <>
                 <span className="hidden sm:inline" aria-hidden="true">·</span>
-                <span className="text-slate-500 w-full sm:w-auto">
+                <span className="text-slate-500 dark:text-slate-400 w-full sm:w-auto">
                   Update terakhir oleh {lastEditorName}
                 </span>
               </>
@@ -2356,7 +2356,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => void handleMigrateLocalToCloud()}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-2.5 py-1 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-950 border border-amber-300 dark:border-amber-800 rounded cursor-pointer whitespace-nowrap shrink-0"
               >
                 <CloudUpload className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Unggah Data Lokal</span>
@@ -2370,9 +2370,9 @@ export default function App() {
                     setSheetModalInitialTab('PULL');
                     setSheetModalOpen(true);
                   }}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-950 border border-emerald-200 dark:border-emerald-800 rounded cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
                   <span>{sheetConfig ? 'Link Spreadsheet (1)' : 'Siapkan Spreadsheet'}</span>
                   {sheetPullPreview && sheetPullPreview.totalChanges > 0 && (
                     <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded tabular-nums">
@@ -2383,15 +2383,15 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setAuditModalOpen(true)}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <History className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+                  <History className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
                   <span>Log Tim</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setTeamModalOpen(true)}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-950 border border-blue-200 dark:border-blue-800 rounded cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Users className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Tim &amp; Undangan</span>
@@ -2401,7 +2401,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => void handleSignOut()}
-              className="inline-flex items-center justify-center gap-1 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-1 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded cursor-pointer whitespace-nowrap shrink-0"
             >
               <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Keluar</span>
@@ -2413,10 +2413,10 @@ export default function App() {
         {!isBrowserOnline && !offlineBannerDismissed && (
           <div
             role="status"
-            className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-red-50 border border-red-200 rounded-md text-xs text-red-950"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-md text-xs text-red-950 dark:text-red-200"
           >
             <div className="flex items-start sm:items-center gap-2 min-w-0">
-              <WifiOff className="w-4 h-4 text-red-600 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+              <WifiOff className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
               <p className="min-w-0 leading-relaxed">
                 <strong>Koneksi internet sedang terputus.</strong> Anda tetap bisa menginput dan memperbarui data — semua perubahan disimpan aman di perangkat dan otomatis terkirim ke tim saat internet kembali.
               </p>
@@ -2424,7 +2424,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setOfflineBannerDismissed(true)}
-              className="self-end sm:self-center px-2.5 py-1 text-xs font-medium text-red-800 bg-white hover:bg-red-100 border border-red-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+              className="self-end sm:self-center px-2.5 py-1 text-xs font-medium text-red-800 dark:text-red-200 bg-white dark:bg-slate-900 hover:bg-red-100 dark:hover:bg-red-950 border border-red-200 dark:border-red-800 rounded cursor-pointer whitespace-nowrap shrink-0"
             >
               Mengerti
             </button>
@@ -2433,9 +2433,9 @@ export default function App() {
 
         {/* Non-intrusive banner when periodic Spreadsheet inspection detects changes */}
         {!isScmOnly && sheetConfig && sheetPullPreview && sheetPullPreview.totalChanges > 0 && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-amber-50 border border-amber-300 rounded-md text-xs text-amber-950">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-md text-xs text-amber-950 dark:text-amber-200">
             <div className="flex items-start sm:items-center gap-2 min-w-0">
-              <ArrowDownToLine className="w-4 h-4 text-amber-700 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+              <ArrowDownToLine className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
               <div className="min-w-0">
                 <span className="font-semibold">
                   Terdeteksi pembaruan di Google Spreadsheet:
@@ -2458,7 +2458,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSheetPullPreview(null)}
-                className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                className="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded cursor-pointer whitespace-nowrap"
               >
                 Tutup
               </button>
@@ -2478,7 +2478,7 @@ export default function App() {
 
             {/* Mobile Board Panel Switcher (< lg) */}
             <div
-              className="lg:hidden grid grid-cols-2 gap-1 p-1 bg-slate-200/80 rounded-lg"
+              className="lg:hidden grid grid-cols-2 gap-1 p-1 bg-slate-200/80 dark:bg-slate-800 rounded-lg"
               role="tablist"
               aria-label="Pilih Panel Board"
             >
@@ -2489,8 +2489,8 @@ export default function App() {
                 onClick={() => setMobileBoardPanel('bd')}
                 className={`min-h-[42px] px-2 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
                   mobileBoardPanel === 'bd'
-                    ? 'bg-white text-red-700 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-slate-900 text-red-700 dark:text-red-400 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
                 Unit BD ({bdRecords.length})
@@ -2502,8 +2502,8 @@ export default function App() {
                 onClick={() => setMobileBoardPanel('running')}
                 className={`min-h-[42px] px-2 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
                   mobileBoardPanel === 'running'
-                    ? 'bg-white text-emerald-700 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
                 Running ({runningUnits.length})
@@ -2849,7 +2849,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="no-print fixed bottom-20 md:bottom-5 left-3 right-3 sm:left-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-md shadow-lg border border-slate-700 text-center sm:text-left"
+          className="no-print fixed bottom-20 md:bottom-5 left-3 right-3 sm:left-auto sm:right-5 z-50 bg-slate-900 dark:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-md shadow-lg border border-slate-700 dark:border-slate-600 text-center sm:text-left"
         >
           {toastMsg}
         </div>

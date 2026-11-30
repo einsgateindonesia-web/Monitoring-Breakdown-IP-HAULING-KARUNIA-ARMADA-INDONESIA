@@ -361,26 +361,26 @@ export function SpreadsheetLinkModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-4 no-print"
+      className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-4 no-print"
       role="dialog"
       aria-modal="true"
       aria-labelledby="spreadsheet-modal-title"
     >
-      <div className="bg-white border border-slate-200 rounded-lg shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-start justify-between gap-3">
+        <div className="px-4 sm:px-5 py-3.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
+            <div className="w-8 h-8 rounded-md bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
               <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <h2
                 id="spreadsheet-modal-title"
-                className="text-sm sm:text-base font-bold text-slate-900"
+                className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100"
               >
                 1 Link Spreadsheet Resmi (Sinkronisasi 2 Arah)
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Seluruh data Board BD, Riwayat RFU, Historical BD, PA Per Jam, dan Populasi Armada terhubung dalam 1 file Google Spreadsheet yang sama.
               </p>
             </div>
@@ -390,7 +390,7 @@ export function SpreadsheetLinkModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup modal spreadsheet"
-            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 rounded-md cursor-pointer shrink-0"
+            className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700 rounded-md cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -399,29 +399,29 @@ export function SpreadsheetLinkModal({
         {/* Body */}
         <div className="p-4 sm:p-5 overflow-y-auto ops-scroll space-y-4 text-xs">
           {errorMsg && (
-            <div className="p-3 rounded-md bg-red-50 border border-red-200 text-red-900 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="p-3 rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-900 dark:text-red-200 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {successMsg && (
-            <div className="p-3 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-2">
-              <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="p-3 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex items-start gap-2">
+              <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{successMsg}</span>
             </div>
           )}
 
           {/* Mandatory Confirmation Dialog Before Mutating Spreadsheet */}
           {pendingAction && (
-            <div className="p-4 rounded-md bg-amber-50 border-2 border-amber-300 space-y-3">
+            <div className="p-4 rounded-md bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-700 space-y-3">
               <div className="flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="space-y-1">
-                  <p className="font-bold text-slate-900 text-xs sm:text-sm">
+                  <p className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm">
                     Konfirmasi Perubahan Data Google Sheets
                   </p>
-                  <p className="text-slate-700 leading-relaxed">
+                  <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
                     {pendingAction.type === 'CREATE_NEW'
                       ? 'Aplikasi akan membuat 1 Google Spreadsheet resmi baru dan mengisi seluruh data operasional saat ini ke dalam 5 sheet:'
                       : pendingAction.type === 'LINK_EXISTING'
@@ -431,7 +431,7 @@ export function SpreadsheetLinkModal({
                 </div>
               </div>
 
-              <ul className="pl-6 list-disc text-[11px] text-slate-800 space-y-0.5 font-mono">
+              <ul className="pl-6 list-disc text-[11px] text-slate-800 dark:text-slate-200 space-y-0.5 font-mono">
                 <li>Ringkasan (KPI Live, Target PA {targetPaPct.toFixed(1)}%, PMSC/PMVV)</li>
                 <li>Unit_BD_Aktif ({bdRecords.length} baris)</li>
                 <li>Riwayat_RFU ({rfuHistory.length} baris riwayat &amp; histori)</li>
@@ -440,7 +440,7 @@ export function SpreadsheetLinkModal({
               </ul>
 
               {sheetConfig && (
-                <p className="text-[11px] font-mono text-slate-600 break-all bg-white/80 px-2.5 py-1.5 rounded border border-amber-200">
+                <p className="text-[11px] font-mono text-slate-600 dark:text-slate-300 break-all bg-white/80 dark:bg-slate-900/80 px-2.5 py-1.5 rounded border border-amber-200 dark:border-amber-800">
                   Target: {sheetConfig.spreadsheetUrl}
                 </p>
               )}
@@ -450,7 +450,7 @@ export function SpreadsheetLinkModal({
                   type="button"
                   disabled={syncing}
                   onClick={() => setPendingAction(null)}
-                  className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded cursor-pointer"
                 >
                   Batal
                 </button>
@@ -458,7 +458,7 @@ export function SpreadsheetLinkModal({
                   type="button"
                   disabled={syncing}
                   onClick={() => void executeConfirmedAction()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700 disabled:opacity-60 rounded cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
                   <span>{syncing ? 'Menyinkronkan...' : 'Konfirmasi & Sinkronkan'}</span>
@@ -469,14 +469,14 @@ export function SpreadsheetLinkModal({
 
           {/* Google Sheets OAuth Connection Box when in-memory token missing */}
           {!currentTokenAvailable && (
-            <div className="p-3.5 rounded-md bg-slate-50 border border-slate-200 space-y-2.5">
+            <div className="p-3.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
               <div className="flex items-start gap-2">
-                <ShieldCheck className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <ShieldCheck className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
-                  <p className="font-semibold text-slate-900">
+                  <p className="font-semibold text-slate-900 dark:text-slate-100">
                     Hubungkan Izin Google Sheets untuk Sinkronisasi 2 Arah
                   </p>
-                  <p className="text-[11px] text-slate-600 mt-0.5">
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
                     Klik tombol Google di bawah untuk memberikan izin sementara sesi ini agar aplikasi dapat memeriksa pembaruan maupun menulis data ke Google Sheets Anda.
                   </p>
                 </div>
@@ -486,7 +486,7 @@ export function SpreadsheetLinkModal({
                 type="button"
                 disabled={connectingGoogle}
                 onClick={() => void handleConnectGoogleSheets()}
-                className="inline-flex items-center gap-2.5 px-4 py-2 bg-white hover:bg-slate-50 border border-slate-300 rounded-md shadow-xs text-xs font-semibold text-slate-800 cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-2.5 px-4 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-md shadow-xs text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer disabled:opacity-60"
               >
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 48 48" aria-hidden="true">
                   <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
@@ -505,9 +505,9 @@ export function SpreadsheetLinkModal({
           {sheetConfig ? (
             <div className="space-y-3.5">
               {/* Locked Single Link Card */}
-              <div className="p-3.5 rounded-md bg-emerald-50/70 border border-emerald-200 space-y-2.5">
+              <div className="p-3.5 rounded-md bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
                     <Lock className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Link Spreadsheet Tunggal Terkunci</span>
                   </span>
@@ -515,7 +515,7 @@ export function SpreadsheetLinkModal({
                     href={sheetConfig.spreadsheetUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded whitespace-nowrap"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700 rounded whitespace-nowrap"
                   >
                     <ExternalLink className="w-3 h-3" aria-hidden="true" />
                     <span>Buka Spreadsheet</span>
@@ -523,7 +523,7 @@ export function SpreadsheetLinkModal({
                 </div>
 
                 <div>
-                  <p className="text-xs font-semibold text-slate-900">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                     {sheetConfig.spreadsheetTitle}
                   </p>
                   <div className="mt-1.5 flex items-center gap-1.5">
@@ -533,12 +533,12 @@ export function SpreadsheetLinkModal({
                       value={sheetConfig.spreadsheetUrl}
                       aria-label="Link satu-satunya Google Spreadsheet"
                       onClick={(e) => (e.target as HTMLInputElement).select()}
-                      className="flex-1 min-w-0 px-2.5 py-1.5 text-[11px] font-mono bg-white border border-emerald-300 rounded text-slate-800"
+                      className="flex-1 min-w-0 px-2.5 py-1.5 text-[11px] font-mono bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 rounded text-slate-800 dark:text-slate-100"
                     />
                     <button
                       type="button"
                       onClick={() => void handleCopySingleLink()}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded cursor-pointer whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold bg-white dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 rounded cursor-pointer whitespace-nowrap shrink-0"
                     >
                       {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{copiedLink ? 'Tersalin' : 'Salin Link'}</span>
@@ -546,21 +546,21 @@ export function SpreadsheetLinkModal({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-600">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
                   <div>
                     {sheetConfig.lastSyncedAt ? (
                       <span>
                         Sinkronisasi terakhir:{' '}
-                        <strong className="text-slate-800">
+                        <strong className="text-slate-800 dark:text-slate-200">
                           {new Date(sheetConfig.lastSyncedAt).toLocaleString('id-ID')}
                         </strong>{' '}
-                        oleh <strong className="text-slate-800">{sheetConfig.lastSyncedByName}</strong>
+                        oleh <strong className="text-slate-800 dark:text-slate-200">{sheetConfig.lastSyncedByName}</strong>
                       </span>
                     ) : (
                       <span>Belum ada riwayat sinkronisasi</span>
                     )}
                     {sheetConfig.lastRowSummary && (
-                      <p className="font-mono text-[10px] text-slate-500 mt-0.5">
+                      <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
                         {sheetConfig.lastRowSummary}
                       </p>
                     )}
@@ -570,7 +570,7 @@ export function SpreadsheetLinkModal({
 
               {/* 2-Way Sync Mode Switcher */}
               <div
-                className="grid grid-cols-2 gap-1 p-1 bg-slate-100 border border-slate-200 rounded-md"
+                className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                 role="tablist"
                 aria-label="Arah Sinkronisasi Spreadsheet"
               >
@@ -584,8 +584,8 @@ export function SpreadsheetLinkModal({
                   }}
                   className={`flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded transition-colors cursor-pointer whitespace-nowrap ${
                     activeMode === 'PULL'
-                      ? 'bg-white text-blue-800 shadow-xs border border-slate-200/80'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-slate-900 text-blue-800 dark:text-blue-300 shadow-xs border border-slate-200/80 dark:border-slate-700'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -603,8 +603,8 @@ export function SpreadsheetLinkModal({
                   onClick={() => setActiveMode('PUSH')}
                   className={`flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded transition-colors cursor-pointer whitespace-nowrap ${
                     activeMode === 'PUSH'
-                      ? 'bg-white text-emerald-800 shadow-xs border border-slate-200/80'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-slate-900 text-emerald-800 dark:text-emerald-300 shadow-xs border border-slate-200/80 dark:border-slate-700'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   <ArrowUpFromLine className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -614,13 +614,13 @@ export function SpreadsheetLinkModal({
 
               {/* TAB 1: PULL (Spreadsheet -> Web with Diff Preview & Mandatory Confirmation) */}
               {activeMode === 'PULL' && (
-                <div className="p-3.5 rounded-md border border-slate-200 bg-white space-y-3">
+                <div className="p-3.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="font-bold text-slate-900">
+                      <p className="font-bold text-slate-900 dark:text-slate-100">
                         Periksa &amp; Tarik Editan dari Spreadsheet ke Aplikasi Web
                       </p>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                         Edit langsung di tab <span className="font-mono">Unit_BD_Aktif</span> (ubah kolom <span className="font-mono">Aksi</span> ke <span className="font-mono font-semibold">RFU</span> / <span className="font-mono font-semibold">BATAL</span> atau tambah baris unit baru), <span className="font-mono">Riwayat_RFU</span>, atau <span className="font-mono">PA_Per_Jam</span>.
                       </p>
                     </div>
@@ -628,7 +628,7 @@ export function SpreadsheetLinkModal({
                       type="button"
                       disabled={!currentTokenAvailable || inspecting || applyingPull}
                       onClick={() => void runInspectChanges()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 disabled:opacity-50 rounded cursor-pointer whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-800 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 disabled:opacity-50 rounded cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${inspecting ? 'animate-spin' : ''}`} aria-hidden="true" />
                       <span>{inspecting ? 'Memeriksa...' : 'Cek Ulang Sekarang'}</span>
@@ -637,19 +637,19 @@ export function SpreadsheetLinkModal({
 
                   {/* Auto-check status bar */}
                   {externalPreview && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded text-[11px]">
-                      <span className="text-slate-600">
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded text-[11px]">
+                      <span className="text-slate-600 dark:text-slate-400">
                         Dicek pada:{' '}
-                        <strong className="text-slate-800">
+                        <strong className="text-slate-800 dark:text-slate-200">
                           {new Date(externalPreview.checkedAt).toLocaleTimeString('id-ID')}
                         </strong>
                       </span>
                       {externalPreview.totalChanges > 0 ? (
-                        <span className="px-2 py-0.5 rounded font-semibold bg-amber-100 text-amber-900 border border-amber-300">
+                        <span className="px-2 py-0.5 rounded font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
                           Ada {externalPreview.totalChanges} Perubahan Siap Diterapkan
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        <span className="px-2 py-0.5 rounded font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                           Sudah Sinkron
                         </span>
                       )}
@@ -657,14 +657,14 @@ export function SpreadsheetLinkModal({
                   )}
 
                   {!externalPreview && currentTokenAvailable && !inspecting && (
-                    <p className="text-[11px] text-slate-500 italic">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 italic">
                       Klik &quot;Cek Ulang Sekarang&quot; untuk membandingkan isi Google Spreadsheet dengan aplikasi web saat ini.
                     </p>
                   )}
 
                   {/* Warnings from sheet inspection */}
                   {externalPreview && externalPreview.warnings.length > 0 && (
-                    <div className="p-2.5 rounded bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1">
+                    <div className="p-2.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] text-amber-900 dark:text-amber-200 space-y-1">
                       <p className="font-semibold">Catatan Pemeriksaan:</p>
                       <ul className="list-disc pl-4 space-y-0.5">
                         {externalPreview.warnings.map((w, idx) => (
@@ -676,27 +676,27 @@ export function SpreadsheetLinkModal({
 
                   {/* Detailed Categorized Diff Preview & Confirmation */}
                   {externalPreview && externalPreview.totalChanges > 0 && (
-                    <div className="p-3.5 rounded-md bg-blue-50/60 border-2 border-blue-200 space-y-3">
+                    <div className="p-3.5 rounded-md bg-blue-50/60 dark:bg-blue-950/30 border-2 border-blue-200 dark:border-blue-800 space-y-3">
                       <div>
-                        <p className="font-bold text-slate-900">
+                        <p className="font-bold text-slate-900 dark:text-slate-100">
                           Preview Perubahan dari Spreadsheet ({externalPreview.summaryText})
                         </p>
-                        <p className="text-[11px] text-slate-600 mt-0.5">
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
                           Periksa daftar berikut sebelum diterapkan ke database tim (Web):
                         </p>
                       </div>
 
                       <div className="max-h-56 overflow-y-auto ops-scroll space-y-2 pr-1">
                         {externalPreview.newUnits.length > 0 && (
-                          <div className="p-2 bg-white border border-slate-200 rounded space-y-1">
-                            <p className="text-[11px] font-bold text-emerald-800">
+                          <div className="p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded space-y-1">
+                            <p className="text-[11px] font-bold text-emerald-800 dark:text-emerald-400">
                               + Populasi Unit Baru ({externalPreview.newUnits.length})
                             </p>
                             <div className="flex flex-wrap gap-1">
                               {externalPreview.newUnits.map((u) => (
                                 <span
                                   key={u.id}
-                                  className="px-1.5 py-0.5 text-[10px] font-mono bg-emerald-50 border border-emerald-200 text-emerald-900 rounded"
+                                  className="px-1.5 py-0.5 text-[10px] font-mono bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 rounded"
                                 >
                                   {u.code} ({u.fleetGroup})
                                 </span>
@@ -706,11 +706,11 @@ export function SpreadsheetLinkModal({
                         )}
 
                         {externalPreview.newBdRecords.length > 0 && (
-                          <div className="p-2 bg-white border border-slate-200 rounded space-y-1">
-                            <p className="text-[11px] font-bold text-red-800">
+                          <div className="p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded space-y-1">
+                            <p className="text-[11px] font-bold text-red-800 dark:text-red-400">
                               + Unit BD Baru ({externalPreview.newBdRecords.length})
                             </p>
-                            <ul className="space-y-0.5 text-[11px] font-mono text-slate-700">
+                            <ul className="space-y-0.5 text-[11px] font-mono text-slate-700 dark:text-slate-300">
                               {externalPreview.newBdRecords.map((rec) => (
                                 <li key={rec.id}>
                                   {rec.unitCode} · {rec.status} · {rec.tanggalBd} {rec.jamBd}
@@ -722,21 +722,21 @@ export function SpreadsheetLinkModal({
                         )}
 
                         {externalPreview.updatedBdRecords.length > 0 && (
-                          <div className="p-2 bg-white border border-slate-200 rounded space-y-1.5">
-                            <p className="text-[11px] font-bold text-blue-800">
+                          <div className="p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded space-y-1.5">
+                            <p className="text-[11px] font-bold text-blue-800 dark:text-blue-400">
                               Update Unit BD Aktif ({externalPreview.updatedBdRecords.length})
                             </p>
                             <ul className="space-y-1 text-[11px]">
                               {externalPreview.updatedBdRecords.map((item) => (
                                 <li
                                   key={item.record.id}
-                                  className="flex flex-wrap items-center gap-1.5 text-slate-800"
+                                  className="flex flex-wrap items-center gap-1.5 text-slate-800 dark:text-slate-200"
                                 >
                                   <span className="font-mono font-bold">{item.record.unitCode}</span>
                                   {item.changedFields.map((field) => (
                                     <span
                                       key={field}
-                                      className="px-1.5 py-0.5 text-[10px] bg-blue-50 text-blue-800 border border-blue-200 rounded"
+                                      className="px-1.5 py-0.5 text-[10px] bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800 rounded"
                                     >
                                       {field}
                                     </span>
@@ -748,15 +748,15 @@ export function SpreadsheetLinkModal({
                         )}
 
                         {externalPreview.rfuFromActiveBd.length > 0 && (
-                          <div className="p-2 bg-white border border-slate-200 rounded space-y-1">
-                            <p className="text-[11px] font-bold text-emerald-800">
+                          <div className="p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded space-y-1">
+                            <p className="text-[11px] font-bold text-emerald-800 dark:text-emerald-400">
                               Unit Selesai / RFU dari Kolom Aksi ({externalPreview.rfuFromActiveBd.length})
                             </p>
                             <div className="flex flex-wrap gap-1">
                               {externalPreview.rfuFromActiveBd.map((item) => (
                                 <span
                                   key={item.bdId}
-                                  className="px-1.5 py-0.5 text-[10px] font-mono bg-emerald-50 border border-emerald-200 text-emerald-900 rounded"
+                                  className="px-1.5 py-0.5 text-[10px] font-mono bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 rounded"
                                 >
                                   {item.unitCode} → RFU
                                 </span>
@@ -766,15 +766,15 @@ export function SpreadsheetLinkModal({
                         )}
 
                         {externalPreview.cancelFromActiveBd.length > 0 && (
-                          <div className="p-2 bg-white border border-slate-200 rounded space-y-1">
-                            <p className="text-[11px] font-bold text-slate-700">
+                          <div className="p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded space-y-1">
+                            <p className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
                               Batal BD dari Kolom Aksi ({externalPreview.cancelFromActiveBd.length})
                             </p>
                             <div className="flex flex-wrap gap-1">
                               {externalPreview.cancelFromActiveBd.map((item) => (
                                 <span
                                   key={item.bdId}
-                                  className="px-1.5 py-0.5 text-[10px] font-mono bg-slate-100 border border-slate-300 text-slate-800 rounded"
+                                  className="px-1.5 py-0.5 text-[10px] font-mono bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-200 rounded"
                                 >
                                   {item.unitCode} → Batal BD
                                 </span>
@@ -785,12 +785,12 @@ export function SpreadsheetLinkModal({
 
                         {(externalPreview.newRfuRecords.length > 0 ||
                           externalPreview.updatedRfuRecords.length > 0) && (
-                          <div className="p-2 bg-white border border-slate-200 rounded space-y-1">
-                            <p className="text-[11px] font-bold text-indigo-800">
+                          <div className="p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded space-y-1">
+                            <p className="text-[11px] font-bold text-indigo-800 dark:text-indigo-400">
                               Riwayat RFU ({externalPreview.newRfuRecords.length} baru,{' '}
                               {externalPreview.updatedRfuRecords.length} diupdate)
                             </p>
-                            <ul className="space-y-0.5 text-[11px] text-slate-700">
+                            <ul className="space-y-0.5 text-[11px] text-slate-700 dark:text-slate-300">
                               {externalPreview.newRfuRecords.slice(0, 6).map((r) => (
                                 <li key={r.id} className="font-mono">
                                   + {r.unitCode} ({r.tanggalRfu} {r.jamRfu})
@@ -807,11 +807,11 @@ export function SpreadsheetLinkModal({
                         )}
 
                         {externalPreview.hourlyOverridesToSave.length > 0 && (
-                          <div className="p-2 bg-white border border-slate-200 rounded space-y-1">
-                            <p className="text-[11px] font-bold text-amber-800">
+                          <div className="p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded space-y-1">
+                            <p className="text-[11px] font-bold text-amber-800 dark:text-amber-400">
                               Koreksi PA Per Jam ({externalPreview.hourlyOverridesToSave.length} slot)
                             </p>
-                            <ul className="space-y-0.5 text-[11px] font-mono text-slate-700">
+                            <ul className="space-y-0.5 text-[11px] font-mono text-slate-700 dark:text-slate-300">
                               {externalPreview.hourlyOverridesToSave.slice(0, 6).map((ov) => (
                                 <li key={ov.key}>
                                   {ov.shiftDate} slot #{ov.slotIndex + 1}: Pop {ov.totalPopulasi}, BD{' '}
@@ -823,12 +823,12 @@ export function SpreadsheetLinkModal({
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1 border-t border-blue-200">
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1 border-t border-blue-200 dark:border-blue-800">
                         <button
                           type="button"
                           disabled={applyingPull}
                           onClick={() => onUpdateExternalPreview(null)}
-                          className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer"
+                          className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded cursor-pointer"
                         >
                           Batal / Abaikan
                         </button>
@@ -836,7 +836,7 @@ export function SpreadsheetLinkModal({
                           type="button"
                           disabled={applyingPull}
                           onClick={() => void handleConfirmApplyPull()}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-60 rounded cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:opacity-60 rounded cursor-pointer"
                         >
                           <ArrowDownToLine className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>
@@ -850,12 +850,12 @@ export function SpreadsheetLinkModal({
                   )}
 
                   {/* Periodic auto-check toggle */}
-                  <label className="flex items-center gap-2 pt-1 text-[11px] text-slate-700 cursor-pointer select-none">
+                  <label className="flex items-center gap-2 pt-1 text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={autoCheckEnabled}
                       onChange={(e) => onToggleAutoCheck(e.target.checked)}
-                      className="rounded border-slate-300 text-blue-700 focus:ring-blue-600 cursor-pointer"
+                      className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-blue-700 focus:ring-blue-600 cursor-pointer"
                     />
                     <span>
                       Cek pembaruan Spreadsheet otomatis saat web/modal dibuka (tiap 3 menit)
@@ -866,12 +866,12 @@ export function SpreadsheetLinkModal({
 
               {/* TAB 2: PUSH (Web -> Spreadsheet) */}
               {activeMode === 'PUSH' && (
-                <div className="p-3.5 rounded-md border border-slate-200 bg-white space-y-3">
+                <div className="p-3.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60 space-y-3">
                   <div>
-                    <p className="font-bold text-slate-900">
+                    <p className="font-bold text-slate-900 dark:text-slate-100">
                       Kirim Data Terbaru dari Aplikasi Web ke Google Spreadsheet
                     </p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                       Memperbarui seluruh 5 sheet (<span className="font-mono">Ringkasan</span>,{' '}
                       <span className="font-mono">Unit_BD_Aktif</span>,{' '}
                       <span className="font-mono">Riwayat_RFU</span>,{' '}
@@ -884,7 +884,7 @@ export function SpreadsheetLinkModal({
                     type="button"
                     disabled={!currentTokenAvailable || syncing}
                     onClick={handleRequestSyncExisting}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-md cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700 disabled:opacity-50 rounded-md cursor-pointer whitespace-nowrap"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
                     <span>Kirim &amp; Sinkronkan Web → Spreadsheet</span>
@@ -892,8 +892,8 @@ export function SpreadsheetLinkModal({
                 </div>
               )}
 
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                Sesuai kebijakan tim, hanya tersedia <strong>1 Link Spreadsheet</strong> ini untuk seluruh inputan. Tidak ada link tambahan lain agar semua laporan mengacu ke satu dokumen yang sama.
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                Sesuai kebijakan tim, hanya tersedia <strong className="text-slate-700 dark:text-slate-200">1 Link Spreadsheet</strong> ini untuk seluruh inputan. Tidak ada link tambahan lain agar semua laporan mengacu ke satu dokumen yang sama.
               </p>
             </div>
           ) : (
@@ -901,18 +901,18 @@ export function SpreadsheetLinkModal({
             <div className="space-y-3">
               {isOwnerOrAdmin ? (
                 <>
-                  <div className="p-3.5 rounded-md bg-blue-50/70 border border-blue-200 space-y-2.5">
-                    <p className="font-semibold text-slate-900">
+                  <div className="p-3.5 rounded-md bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 space-y-2.5">
+                    <p className="font-semibold text-slate-900 dark:text-slate-100">
                       Siapkan 1 Link Spreadsheet Resmi untuk Workspace Ini
                     </p>
-                    <p className="text-[11px] text-slate-600 leading-relaxed">
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
                       Setelah dibuat, link ini dikunci menjadi satu-satunya spreadsheet resmi untuk seluruh anggota tim (berisi tab: <span className="font-mono">Ringkasan</span>, <span className="font-mono">Unit_BD_Aktif</span>, <span className="font-mono">Riwayat_RFU</span>, <span className="font-mono">PA_Per_Jam</span>, dan <span className="font-mono">Populasi_Unit</span>).
                     </p>
                     <button
                       type="button"
                       disabled={!currentTokenAvailable || syncing}
                       onClick={handleRequestCreateNew}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-md cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700 disabled:opacity-50 rounded-md cursor-pointer whitespace-nowrap"
                     >
                       <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Buat 1 Link Spreadsheet &amp; Isi Semua Data</span>
@@ -923,7 +923,7 @@ export function SpreadsheetLinkModal({
                     <button
                       type="button"
                       onClick={() => setShowAttachExisting((v) => !v)}
-                      className="text-[11px] font-semibold text-slate-600 hover:text-slate-900 underline cursor-pointer"
+                      className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 underline cursor-pointer"
                     >
                       {showAttachExisting
                         ? 'Tutup opsi tautkan spreadsheet yang sudah ada'
@@ -931,10 +931,10 @@ export function SpreadsheetLinkModal({
                     </button>
 
                     {showAttachExisting && (
-                      <div className="mt-2 p-3 bg-slate-50 border border-slate-200 rounded-md space-y-2">
+                      <div className="mt-2 p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md space-y-2">
                         <label
                           htmlFor="existing-sheet-url"
-                          className="block text-[11px] font-semibold text-slate-700"
+                          className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                         >
                           Tempel URL Google Spreadsheet (hanya 1 link ini yang akan dipakai)
                         </label>
@@ -945,13 +945,13 @@ export function SpreadsheetLinkModal({
                             value={existingUrlInput}
                             onChange={(e) => setExistingUrlInput(e.target.value)}
                             placeholder="https://docs.google.com/spreadsheets/d/..."
-                            className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-600"
+                            className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded focus:outline-none focus:ring-2 focus:ring-blue-600"
                           />
                           <button
                             type="button"
                             disabled={!currentTokenAvailable || syncing || !existingUrlInput.trim()}
                             onClick={handleRequestAttachExisting}
-                            className="px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded cursor-pointer whitespace-nowrap shrink-0"
+                            className="px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:opacity-50 rounded cursor-pointer whitespace-nowrap shrink-0"
                           >
                             Kunci &amp; Sinkronkan
                           </button>
@@ -961,8 +961,8 @@ export function SpreadsheetLinkModal({
                   </div>
                 </>
               ) : (
-                <div className="p-4 rounded-md bg-slate-50 border border-slate-200 text-slate-600 leading-relaxed">
-                  Admin tim belum menyiapkan <strong>1 Link Spreadsheet resmi</strong> untuk workspace ini. Hubungi Admin agar menyiapkan link tersebut terlebih dahulu.
+                <div className="p-4 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Admin tim belum menyiapkan <strong className="text-slate-800 dark:text-slate-100">1 Link Spreadsheet resmi</strong> untuk workspace ini. Hubungi Admin agar menyiapkan link tersebut terlebih dahulu.
                 </div>
               )}
             </div>
@@ -970,11 +970,11 @@ export function SpreadsheetLinkModal({
         </div>
 
         {/* Footer */}
-        <div className="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end">
+        <div className="px-4 sm:px-5 py-3 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+            className="px-4 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer"
           >
             Tutup
           </button>

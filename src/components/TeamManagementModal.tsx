@@ -246,16 +246,16 @@ export function TeamManagementModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-slate-950/75 flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="team-modal-title"
     >
-      <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-t-2xl sm:rounded-lg shadow-xl overflow-hidden max-h-[92vh] sm:max-h-[90vh] flex flex-col">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+      <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-lg shadow-xl overflow-hidden max-h-[92vh] sm:max-h-[90vh] flex flex-col">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <Users className="w-4 h-4 text-blue-700 shrink-0" aria-hidden="true" />
-            <h2 id="team-modal-title" className="text-sm font-bold text-slate-900 truncate">
+            <Users className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" aria-hidden="true" />
+            <h2 id="team-modal-title" className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
               Tim Online &amp; Akses Rekan Kerja
             </h2>
           </div>
@@ -263,7 +263,7 @@ export function TeamManagementModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup"
-            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center text-slate-500 hover:text-slate-800 rounded cursor-pointer"
+            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 rounded cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -271,16 +271,16 @@ export function TeamManagementModal({
 
         <div className="p-4 sm:p-5 space-y-5 overflow-y-auto ops-scroll">
           {/* Workspace & Current User Summary */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-slate-50 border border-slate-200 rounded-md text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md text-xs">
             <div>
-              <span className="text-slate-500 block">Workspace Aktif</span>
-              <span className="font-semibold text-slate-900">
+              <span className="text-slate-500 dark:text-slate-400 block">Workspace Aktif</span>
+              <span className="font-semibold text-slate-900 dark:text-slate-100">
                 {workspace?.name || 'IP HAULING KARUNIA ARMADA INDONESIA'}
               </span>
             </div>
             <div>
-              <span className="text-slate-500 block">Peran Anda</span>
-              <span className="font-semibold text-slate-900">
+              <span className="text-slate-500 dark:text-slate-400 block">Peran Anda</span>
+              <span className="font-semibold text-slate-900 dark:text-slate-100">
                 {membership?.displayName || 'Anggota Tim'} ·{' '}
                 {isOwnerOrAdmin ? 'Admin Tim' : formatRoleLabel(membership?.role ?? 'operator')}
               </span>
@@ -288,15 +288,15 @@ export function TeamManagementModal({
           </div>
 
           {/* Share Link & Invite Code Section: Operator */}
-          <div className="border border-slate-200 rounded-md p-4 space-y-3">
+          <div className="border border-slate-200 dark:border-slate-800 rounded-md p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Link2 className="w-4 h-4 text-blue-700" aria-hidden="true" />
+                <Link2 className="w-4 h-4 text-blue-700 dark:text-blue-400" aria-hidden="true" />
                 <div>
-                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
+                  <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wide">
                     Undangan Tim Operasional (Operator)
                   </h3>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Untuk mekanik / pengawas lapangan — akses seluruh tab monitoring operasional.
                   </p>
                 </div>
@@ -306,7 +306,7 @@ export function TeamManagementModal({
                   type="button"
                   disabled={busyAction === 'create-invite-operator'}
                   onClick={() => void handleGenerateInvite('operator')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-950 border border-blue-200 dark:border-blue-800 rounded cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>
@@ -319,7 +319,7 @@ export function TeamManagementModal({
             {shareCode ? (
               <div className="space-y-2.5">
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                  <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                     Link Masuk Otomatis Operator (tinggal buka link &amp; login Google)
                   </label>
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2">
@@ -327,7 +327,7 @@ export function TeamManagementModal({
                       type="text"
                       readOnly
                       value={inviteLink}
-                      className="w-full sm:flex-1 min-w-0 text-xs font-mono bg-slate-50 border border-slate-300 rounded px-2.5 py-2 sm:py-1.5 text-slate-700"
+                      className="w-full sm:flex-1 min-w-0 text-xs font-mono bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded px-2.5 py-2 sm:py-1.5 text-slate-700 dark:text-slate-200"
                     />
                     <button
                       type="button"
@@ -345,17 +345,17 @@ export function TeamManagementModal({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div className="text-xs text-slate-600">
+                  <div className="text-xs text-slate-600 dark:text-slate-400">
                     Kode Operator Aktif:{' '}
-                    <span className="font-mono font-bold text-slate-900">{shareCode}</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-slate-100">{shareCode}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => void handleCopy(shareCode, 'code')}
-                    className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1 px-3 py-1.5 sm:py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded cursor-pointer whitespace-nowrap shrink-0"
+                    className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1 px-3 py-1.5 sm:py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded cursor-pointer whitespace-nowrap shrink-0"
                   >
                     {copiedKey === 'code' ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
@@ -364,7 +364,7 @@ export function TeamManagementModal({
                 </div>
               </div>
             ) : (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Belum ada kode undangan Operator aktif. Admin dapat membuat kode baru di atas.
               </p>
             )}
@@ -372,15 +372,15 @@ export function TeamManagementModal({
 
           {/* Dedicated Share Link & Invite Code Section: Team SCM */}
           {isOwnerOrAdmin && (
-            <div className="border border-indigo-200 bg-indigo-50/40 rounded-md p-4 space-y-3">
+            <div className="border border-indigo-200 dark:border-indigo-900 bg-indigo-50/40 dark:bg-indigo-950/30 rounded-md p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <KeyRound className="w-4 h-4 text-indigo-700" aria-hidden="true" />
+                  <KeyRound className="w-4 h-4 text-indigo-700 dark:text-indigo-400" aria-hidden="true" />
                   <div>
-                    <h3 className="text-xs font-bold text-indigo-950 uppercase tracking-wide">
+                    <h3 className="text-xs font-bold text-indigo-950 dark:text-indigo-200 uppercase tracking-wide">
                       Undangan Khusus Team SCM (Hanya Tab ROLE SCM)
                     </h3>
-                    <p className="text-[11px] text-indigo-900/80">
+                    <p className="text-[11px] text-indigo-900/80 dark:text-indigo-300/90">
                       Anggota yang masuk lewat link/kode ini otomatis mendapat peran <strong>SCM</strong> dan terkunci hanya pada tab <strong>ROLE SCM</strong>.
                     </p>
                   </div>
@@ -389,7 +389,7 @@ export function TeamManagementModal({
                   type="button"
                   disabled={busyAction === 'create-invite-scm'}
                   onClick={() => void handleGenerateInvite('scm')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-indigo-800 bg-white hover:bg-indigo-100 border border-indigo-300 rounded cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-indigo-800 dark:text-indigo-200 bg-white dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900 border border-indigo-300 dark:border-indigo-800 rounded cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>
@@ -405,7 +405,7 @@ export function TeamManagementModal({
               {scmShareCode ? (
                 <div className="space-y-2.5">
                   <div>
-                    <label className="block text-[11px] font-medium text-indigo-950 mb-1">
+                    <label className="block text-[11px] font-medium text-indigo-950 dark:text-indigo-200 mb-1">
                       Link Masuk Otomatis Team SCM
                     </label>
                     <div className="flex flex-col sm:flex-row sm:items-center gap-2">
@@ -413,7 +413,7 @@ export function TeamManagementModal({
                         type="text"
                         readOnly
                         value={scmInviteLink}
-                        className="w-full sm:flex-1 min-w-0 text-xs font-mono bg-white border border-indigo-200 rounded px-2.5 py-2 sm:py-1.5 text-slate-800"
+                        className="w-full sm:flex-1 min-w-0 text-xs font-mono bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800 rounded px-2.5 py-2 sm:py-1.5 text-slate-800 dark:text-slate-100"
                       />
                       <button
                         type="button"
@@ -431,18 +431,18 @@ export function TeamManagementModal({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <div className="text-xs text-indigo-950">
+                    <div className="text-xs text-indigo-950 dark:text-indigo-200">
                       Kode Undangan SCM Aktif:{' '}
-                      <span className="font-mono font-bold text-indigo-900">{scmShareCode}</span>
+                      <span className="font-mono font-bold text-indigo-900 dark:text-indigo-100">{scmShareCode}</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => void handleCopy(scmShareCode, 'scm-code')}
-                        className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1 px-3 py-1.5 sm:py-1 text-xs font-medium text-indigo-900 bg-white border border-indigo-300 hover:bg-indigo-50 rounded cursor-pointer whitespace-nowrap shrink-0"
+                        className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1 px-3 py-1.5 sm:py-1 text-xs font-medium text-indigo-900 dark:text-indigo-200 bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-800 hover:bg-indigo-50 dark:hover:bg-indigo-950 rounded cursor-pointer whitespace-nowrap shrink-0"
                       >
                         {copiedKey === 'scm-code' ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                         ) : (
                           <Copy className="w-3.5 h-3.5" />
                         )}
@@ -451,10 +451,10 @@ export function TeamManagementModal({
                       <button
                         type="button"
                         onClick={() => void handleCopy(scmWhatsappText, 'scm-wa')}
-                        className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1 px-3 py-1.5 sm:py-1 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 rounded cursor-pointer whitespace-nowrap shrink-0"
+                        className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1 px-3 py-1.5 sm:py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-950 rounded cursor-pointer whitespace-nowrap shrink-0"
                       >
                         {copiedKey === 'scm-wa' ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-700" />
+                          <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                         ) : (
                           <Copy className="w-3.5 h-3.5" />
                         )}
@@ -465,7 +465,7 @@ export function TeamManagementModal({
                 </div>
               ) : (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-                  <p className="text-xs text-indigo-900/80">
+                  <p className="text-xs text-indigo-900/80 dark:text-indigo-300">
                     Belum ada kode undangan khusus Team SCM yang aktif.
                   </p>
                   <button
@@ -484,12 +484,12 @@ export function TeamManagementModal({
 
           {/* Local Migration Utility */}
           {hasLocalMigrationData && (
-            <div className="border border-amber-200 bg-amber-50/70 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/40 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <p className="text-xs font-bold text-amber-950">
+                <p className="text-xs font-bold text-amber-950 dark:text-amber-200">
                   Data Lokal Browser Terdeteksi
                 </p>
-                <p className="text-xs text-amber-800">{localSummaryText}</p>
+                <p className="text-xs text-amber-800 dark:text-amber-300">{localSummaryText}</p>
               </div>
               <button
                 type="button"
@@ -509,21 +509,21 @@ export function TeamManagementModal({
           {isOwnerOrAdmin && (
             <div className="space-y-4">
               {errorMsg && (
-                <div className="p-2.5 rounded bg-red-50 border border-red-200 text-xs text-red-800">
+                <div className="p-2.5 rounded bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-xs text-red-800 dark:text-red-300">
                   {errorMsg}
                 </div>
               )}
 
               {/* Direct Personal Email Allowlist */}
-              <div className="border border-slate-200 rounded-md p-4 space-y-3 bg-slate-50/40">
+              <div className="border border-slate-200 dark:border-slate-800 rounded-md p-4 space-y-3 bg-slate-50/40 dark:bg-slate-800/30">
                 <div>
                   <div className="flex items-center gap-2">
-                    <Mail className="w-4 h-4 text-blue-700" aria-hidden="true" />
-                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
+                    <Mail className="w-4 h-4 text-blue-700 dark:text-blue-400" aria-hidden="true" />
+                    <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wide">
                       Daftarkan Email Pribadi Rekan Kerja (Masuk Otomatis)
                     </h3>
                   </div>
-                  <p className="mt-1 text-[11px] text-slate-600 leading-relaxed">
+                  <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
                     Rekan kerja yang email Google/Gmail pribadinya didaftarkan di sini bisa langsung masuk tanpa perlu mengetik kode undangan.
                   </p>
                 </div>
@@ -539,17 +539,17 @@ export function TeamManagementModal({
                     placeholder="contoh: temankerja@gmail.com"
                     required
                     maxLength={160}
-                    className="w-full sm:flex-1 min-w-0 text-xs bg-white border border-slate-300 rounded px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    className="w-full sm:flex-1 min-w-0 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded px-2.5 py-2 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
                   <select
                     aria-label="Peran default email"
                     value={emailRole}
                     onChange={(e) => setEmailRole(e.target.value as WorkspaceRole)}
-                    className="px-2.5 py-2 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
+                    className="px-2.5 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
                   >
-                    <option value="operator">Operator</option>
-                    <option value="scm">SCM (Khusus Tab ROLE SCM)</option>
-                    <option value="admin">Admin</option>
+                    <option value="operator" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Operator</option>
+                    <option value="scm" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">SCM (Khusus Tab ROLE SCM)</option>
+                    <option value="admin" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Admin</option>
                   </select>
                   <button
                     type="submit"
@@ -562,22 +562,22 @@ export function TeamManagementModal({
                 </form>
 
                 {allowedEmails.length > 0 && (
-                  <div className="border border-slate-200 bg-white rounded-md overflow-x-auto">
+                  <div className="border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-md overflow-x-auto">
                     <table className="w-full text-xs text-left">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                      <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
                         <tr>
                           <th className="px-3 py-2 font-semibold">Email Terdaftar</th>
                           <th className="px-3 py-2 font-semibold">Peran</th>
                           <th className="px-3 py-2 font-semibold text-right">Aksi</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-200">
+                      <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                         {allowedEmails.map((item) => (
                           <tr key={item.emailHash}>
-                            <td className="px-3 py-2 font-mono text-slate-900 break-all">
+                            <td className="px-3 py-2 font-mono text-slate-900 dark:text-slate-100 break-all">
                               {item.email}
                             </td>
-                            <td className="px-3 py-2 text-slate-700">
+                            <td className="px-3 py-2 text-slate-700 dark:text-slate-300">
                               {formatRoleLabel(item.role)}
                             </td>
                             <td className="px-3 py-2 text-right">
@@ -585,7 +585,7 @@ export function TeamManagementModal({
                                 type="button"
                                 disabled={busyAction === `del-email-${item.emailHash}`}
                                 onClick={() => void handleDeleteAllowedEmail(item.emailHash)}
-                                className="inline-flex items-center gap-1 text-xs font-medium text-red-700 hover:underline cursor-pointer py-1"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-red-700 dark:text-red-400 hover:underline cursor-pointer py-1"
                               >
                                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                                 <span>Hapus</span>
@@ -602,22 +602,22 @@ export function TeamManagementModal({
               {/* Invite Codes Table */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
+                  <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wide">
                     Daftar Kode Undangan
                   </h3>
                   <button
                     type="button"
                     onClick={() => void refreshDetails()}
                     disabled={loading}
-                    className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                     <span>Muat Ulang</span>
                   </button>
                 </div>
-                <div className="border border-slate-200 rounded-md overflow-x-auto">
+                <div className="border border-slate-200 dark:border-slate-800 rounded-md overflow-x-auto">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
                       <tr>
                         <th className="px-3 py-2 font-semibold">Kode</th>
                         <th className="px-3 py-2 font-semibold">Peran Undangan</th>
@@ -625,33 +625,33 @@ export function TeamManagementModal({
                         <th className="px-3 py-2 font-semibold text-right">Aksi</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                       {invites.length === 0 ? (
                         <tr>
-                          <td colSpan={4} className="px-3 py-3 text-slate-500 text-center">
+                          <td colSpan={4} className="px-3 py-3 text-slate-500 dark:text-slate-400 text-center">
                             Belum ada kode undangan.
                           </td>
                         </tr>
                       ) : (
                         invites.map((inv) => (
                           <tr key={inv.code}>
-                            <td className="px-3 py-2.5 font-mono font-semibold text-slate-900">
+                            <td className="px-3 py-2.5 font-mono font-semibold text-slate-900 dark:text-slate-100">
                               {inv.code}
                             </td>
-                            <td className="px-3 py-2.5 text-slate-700">
+                            <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">
                               {inv.role === 'scm' ? (
-                                <span className="font-semibold text-indigo-800">
+                                <span className="font-semibold text-indigo-800 dark:text-indigo-300">
                                   SCM (Khusus ROLE SCM)
                                 </span>
                               ) : (
                                 <span>Operator</span>
                               )}
                             </td>
-                            <td className="px-3 py-2.5 text-slate-700">
+                            <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">
                               {inv.active ? (
-                                <span className="text-emerald-700 font-medium">Aktif</span>
+                                <span className="text-emerald-700 dark:text-emerald-400 font-medium">Aktif</span>
                               ) : (
-                                <span className="text-slate-400">Nonaktif</span>
+                                <span className="text-slate-400 dark:text-slate-500">Nonaktif</span>
                               )}
                             </td>
                             <td className="px-3 py-2.5 text-right whitespace-nowrap space-x-3">
@@ -664,7 +664,7 @@ export function TeamManagementModal({
                                       `row-link-${inv.code}`
                                     )
                                   }
-                                  className="text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline cursor-pointer py-1"
+                                  className="text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:underline cursor-pointer py-1"
                                 >
                                   {copiedKey === `row-link-${inv.code}` ? 'Link Tersalin' : 'Salin Link'}
                                 </button>
@@ -673,7 +673,7 @@ export function TeamManagementModal({
                                 type="button"
                                 disabled={busyAction === `toggle-${inv.code}`}
                                 onClick={() => void handleToggleInvite(inv.code, !inv.active)}
-                                className="text-xs font-medium text-blue-700 hover:underline cursor-pointer py-1"
+                                className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer py-1"
                               >
                                 {inv.active ? 'Nonaktifkan' : 'Aktifkan'}
                               </button>
@@ -688,22 +688,22 @@ export function TeamManagementModal({
 
               {/* Members Table */}
               <div>
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide mb-2">
+                <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wide mb-2">
                   Anggota Tim Terdaftar ({members.length})
                 </h3>
-                <div className="border border-slate-200 rounded-md overflow-x-auto">
+                <div className="border border-slate-200 dark:border-slate-800 rounded-md overflow-x-auto">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
                       <tr>
                         <th className="px-3 py-2 font-semibold">Nama Anggota</th>
                         <th className="px-3 py-2 font-semibold">Peran</th>
                         <th className="px-3 py-2 font-semibold text-right">Aksi</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                       {members.length === 0 ? (
                         <tr>
-                          <td colSpan={3} className="px-3 py-3 text-slate-500 text-center">
+                          <td colSpan={3} className="px-3 py-3 text-slate-500 dark:text-slate-400 text-center">
                             Memuat anggota...
                           </td>
                         </tr>
@@ -714,13 +714,13 @@ export function TeamManagementModal({
                           const canManageTarget = m.uid !== currentUserUid && !isTargetOwner;
                           return (
                             <tr key={m.uid}>
-                              <td className="px-3 py-2.5 font-medium text-slate-900">
+                              <td className="px-3 py-2.5 font-medium text-slate-900 dark:text-slate-100">
                                 {m.displayName}
                                 {m.uid === currentUserUid && (
-                                  <span className="ml-1.5 text-[11px] text-slate-500">(Anda)</span>
+                                  <span className="ml-1.5 text-[11px] text-slate-500 dark:text-slate-400">(Anda)</span>
                                 )}
                               </td>
-                              <td className="px-3 py-2.5 text-slate-700">
+                              <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">
                                 {canManageTarget && onUpdateMemberRole ? (
                                   <select
                                     aria-label={`Peran ${m.displayName}`}
@@ -732,11 +732,11 @@ export function TeamManagementModal({
                                         e.target.value as WorkspaceRole
                                       )
                                     }
-                                    className="px-2 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
+                                    className="px-2 py-1 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
                                   >
-                                    <option value="operator">Operator</option>
-                                    <option value="scm">SCM (Khusus Tab ROLE SCM)</option>
-                                    <option value="admin">Admin</option>
+                                    <option value="operator" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Operator</option>
+                                    <option value="scm" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">SCM (Khusus Tab ROLE SCM)</option>
+                                    <option value="admin" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Admin</option>
                                   </select>
                                 ) : (
                                   <span>
@@ -750,13 +750,13 @@ export function TeamManagementModal({
                                     type="button"
                                     disabled={busyAction === `remove-${m.uid}`}
                                     onClick={() => void handleDeleteMember(m.uid)}
-                                    className="inline-flex items-center gap-1 text-xs font-medium text-red-700 hover:underline cursor-pointer py-1"
+                                    className="inline-flex items-center gap-1 text-xs font-medium text-red-700 dark:text-red-400 hover:underline cursor-pointer py-1"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                                     <span>Keluarkan</span>
                                   </button>
                                 ) : (
-                                  <span className="text-[11px] text-slate-400">
+                                  <span className="text-[11px] text-slate-400 dark:text-slate-500">
                                     {isTargetOwner ? 'Owner' : 'Anda'}
                                   </span>
                                 )}
@@ -773,11 +773,11 @@ export function TeamManagementModal({
           )}
         </div>
 
-        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-end pb-safe">
+        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-end pb-safe">
           <button
             type="button"
             onClick={onClose}
-            className="w-full sm:w-auto min-h-[42px] sm:min-h-0 px-4 py-2 sm:py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-md cursor-pointer"
+            className="w-full sm:w-auto min-h-[42px] sm:min-h-0 px-4 py-2 sm:py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md cursor-pointer"
           >
             Tutup
           </button>

@@ -316,12 +316,12 @@ export function HistoricalBdView({
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg sm:text-xl font-bold text-slate-900">
+          <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">
             Historical Breakdown &amp; Rekam Medis Unit
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Gabungan histori BD aktif &amp; RFU, deteksi otomatis{' '}
-            <strong className="text-slate-700">
+            <strong className="text-slate-700 dark:text-slate-200">
               Repeat Breakdown ≤ {REPEAT_BD_THRESHOLD_HOURS} jam
             </strong>{' '}
             pasca RFU, serta import Excel histori lama.
@@ -332,7 +332,7 @@ export function HistoricalBdView({
           <button
             type="button"
             onClick={onBackToBoard}
-            className="min-h-[40px] sm:min-h-0 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap shrink-0 text-center"
+            className="min-h-[40px] sm:min-h-0 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer whitespace-nowrap shrink-0 text-center"
           >
             Kembali ke Board
           </button>
@@ -340,7 +340,7 @@ export function HistoricalBdView({
           <button
             type="button"
             onClick={onOpenUploadHistorical}
-            className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-950/80 border border-blue-200 dark:border-blue-800 rounded-md cursor-pointer whitespace-nowrap shrink-0"
           >
             <Upload className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Import Excel Histori</span>
@@ -355,18 +355,18 @@ export function HistoricalBdView({
               )
             }
             disabled={filteredEvents.length === 0}
-            className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Download className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+            <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
             <span>Export CSV</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenPdfReport}
-            className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer whitespace-nowrap shrink-0"
           >
-            <FileText className="w-3.5 h-3.5 text-red-600" aria-hidden="true" />
+            <FileText className="w-3.5 h-3.5 text-red-600 dark:text-red-400" aria-hidden="true" />
             <span>Unduh PDF</span>
           </button>
         </div>
@@ -375,33 +375,33 @@ export function HistoricalBdView({
       {/* 4 KPI Strip */}
       <section
         aria-label="Ringkasan Historical Breakdown"
-        className="bg-white border border-slate-200 rounded-lg grid grid-cols-2 lg:grid-cols-4 gap-px bg-slate-200 overflow-hidden"
+        className="border border-slate-200 dark:border-slate-800 rounded-lg grid grid-cols-2 lg:grid-cols-4 gap-px bg-slate-200 dark:bg-slate-800 overflow-hidden"
       >
-        <div className="bg-white px-4 py-3">
-          <p className="text-xs font-medium text-slate-500">Total Kejadian BD</p>
+        <div className="bg-white dark:bg-slate-900 px-4 py-3">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Kejadian BD</p>
           <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-2xl font-bold font-mono tabular-nums text-slate-900">
+            <span className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
               {filteredKpis.totalEvents}
             </span>
-            <span className="text-xs text-slate-500">kejadian</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">kejadian</span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-            <span className="text-red-700 font-medium">{filteredKpis.activeCount} Aktif</span>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+            <span className="text-red-700 dark:text-red-400 font-medium">{filteredKpis.activeCount} Aktif</span>
             {' · '}
-            <span className="text-emerald-700 font-medium">{filteredKpis.rfuCount} RFU</span>
+            <span className="text-emerald-700 dark:text-emerald-400 font-medium">{filteredKpis.rfuCount} RFU</span>
           </p>
         </div>
 
-        <div className="bg-white px-4 py-3">
+        <div className="bg-white dark:bg-slate-900 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-slate-500">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Repeat BD (≤ {REPEAT_BD_THRESHOLD_HOURS} Jam)
             </p>
             {filteredKpis.repeatCount > 0 && (
               <button
                 type="button"
                 onClick={() => setOnlyRepeatBd((prev) => !prev)}
-                className="text-[11px] font-semibold text-rose-700 hover:underline cursor-pointer whitespace-nowrap"
+                className="text-[11px] font-semibold text-rose-700 dark:text-rose-400 hover:underline cursor-pointer whitespace-nowrap"
               >
                 {onlyRepeatBd ? 'Tampilkan semua' : 'Filter repeat'}
               </button>
@@ -410,43 +410,43 @@ export function HistoricalBdView({
           <div className="mt-1 flex items-baseline gap-2">
             <span
               className={`text-2xl font-bold font-mono tabular-nums ${
-                filteredKpis.repeatCount > 0 ? 'text-rose-700' : 'text-emerald-700'
+                filteredKpis.repeatCount > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'
               }`}
             >
               {filteredKpis.repeatCount}
             </span>
-            <span className="text-xs text-slate-500">kejadian berulang</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">kejadian berulang</span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
             {filteredKpis.sameCompRepeatCount > 0
               ? `${filteredKpis.sameCompRepeatCount}x komponen sama persis`
               : `Batas jeda ≤ ${REPEAT_BD_THRESHOLD_HOURS} jam pasca RFU`}
           </p>
         </div>
 
-        <div className="bg-white px-4 py-3">
-          <p className="text-xs font-medium text-slate-500">Total Downtime &amp; MTTR</p>
+        <div className="bg-white dark:bg-slate-900 px-4 py-3">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Downtime &amp; MTTR</p>
           <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-2xl font-bold font-mono tabular-nums text-slate-900">
+            <span className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
               {formatDurationId(filteredKpis.totalDowntimeMinutes)}
             </span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
             MTTR rata-rata:{' '}
-            <strong className="font-mono text-slate-800">
+            <strong className="font-mono text-slate-800 dark:text-slate-200">
               {formatDurationId(filteredKpis.mttrMinutes)}
             </strong>
           </p>
         </div>
 
-        <div className="bg-white px-4 py-3">
-          <p className="text-xs font-medium text-slate-500">MTBF Rata-rata Unit</p>
+        <div className="bg-white dark:bg-slate-900 px-4 py-3">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">MTBF Rata-rata Unit</p>
           <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-2xl font-bold font-mono tabular-nums text-blue-700">
+            <span className="text-2xl font-bold font-mono tabular-nums text-blue-700 dark:text-blue-400">
               {formatDurationId(filteredKpis.mtbfMinutes)}
             </span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-0.5">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
             Rata-rata jeda antar BD unit yang sama
           </p>
         </div>
@@ -454,15 +454,15 @@ export function HistoricalBdView({
 
       {/* Top Repeat / Frequent BD Units Quick Selector Strip */}
       {topRepeatAndBdUnits.length > 0 && (
-        <section className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-2.5">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
-              <h2 className="text-xs font-bold uppercase tracking-wide text-slate-900">
+              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+              <h2 className="text-xs font-bold uppercase tracking-wide text-slate-900 dark:text-slate-100">
                 Unit Prioritas (Repeat ≤ 72 Jam &amp; Frekuensi BD Tertinggi)
               </h2>
             </div>
-            <span className="text-[11px] text-slate-500">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
               Ketuk kartu unit untuk membuka Rekam Medis Unit
             </span>
           </div>
@@ -479,35 +479,35 @@ export function HistoricalBdView({
                   }
                   className={`text-left p-2.5 rounded-md border transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-blue-50 border-blue-500 ring-1 ring-blue-500'
+                      ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-500 dark:border-blue-500 ring-1 ring-blue-500'
                       : u.repeatBdCount > 0
-                      ? 'bg-rose-50/50 hover:bg-rose-50 border-rose-200'
-                      : 'bg-slate-50/70 hover:bg-slate-100 border-slate-200'
+                      ? 'bg-rose-50/50 dark:bg-rose-950/30 hover:bg-rose-50 dark:hover:bg-rose-950/50 border-rose-200 dark:border-rose-900/70'
+                      : 'bg-slate-50/70 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-xs font-mono font-bold text-slate-900 truncate">
+                    <span className="text-xs font-mono font-bold text-slate-900 dark:text-slate-100 truncate">
                       {u.unitCode}
                     </span>
                     {u.isCurrentlyBd && (
                       <span
                         title="Sedang BD saat ini"
-                        className="w-2 h-2 rounded-full bg-red-600 shrink-0"
+                        className="w-2 h-2 rounded-full bg-red-600 dark:bg-red-500 shrink-0"
                       />
                     )}
                   </div>
-                  <div className="mt-1 text-[11px] font-mono tabular-nums text-slate-700">
+                  <div className="mt-1 text-[11px] font-mono tabular-nums text-slate-700 dark:text-slate-300">
                     <span className="font-semibold">{u.totalEvents}x BD</span>
-                    <span className="text-slate-400"> · </span>
+                    <span className="text-slate-400 dark:text-slate-500"> · </span>
                     <span>{formatDurationId(u.totalDowntimeMinutes)}</span>
                   </div>
                   <div className="mt-1 text-[10px] font-mono tabular-nums">
                     {u.repeatBdCount > 0 ? (
-                      <span className="font-bold text-rose-700">
+                      <span className="font-bold text-rose-700 dark:text-rose-400">
                         {u.repeatBdCount}x Repeat ≤72j
                       </span>
                     ) : (
-                      <span className="text-slate-400">0 Repeat ≤72j</span>
+                      <span className="text-slate-400 dark:text-slate-500">0 Repeat ≤72j</span>
                     )}
                   </div>
                 </button>
@@ -520,11 +520,11 @@ export function HistoricalBdView({
       {/* Multi-Dimensional Filter Panel */}
       <section
         aria-label="Filter Historical Breakdown"
-        className="bg-white border border-slate-200 rounded-lg p-3.5 sm:p-4 space-y-3"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5 sm:p-4 space-y-3"
       >
         {/* Row 1: Date Presets & Explicit Date Range */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-md">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
             {(
               [
                 { id: 'TODAY', label: 'Hari Ini' },
@@ -541,8 +541,8 @@ export function HistoricalBdView({
                 onClick={() => handleSelectDatePreset(preset.id)}
                 className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
                   datePreset === preset.id
-                    ? 'bg-white text-slate-900 shadow-xs font-semibold'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
                 {preset.label}
@@ -552,7 +552,7 @@ export function HistoricalBdView({
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <div className="flex items-center gap-1.5">
-              <label htmlFor="hist-start-date" className="text-[11px] font-semibold text-slate-500">
+              <label htmlFor="hist-start-date" className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 Dari
               </label>
               <input
@@ -563,11 +563,11 @@ export function HistoricalBdView({
                   setDatePreset('CUSTOM');
                   setStartDate(e.target.value);
                 }}
-                className="px-2 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="px-2 py-1.5 text-xs font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
             <div className="flex items-center gap-1.5">
-              <label htmlFor="hist-end-date" className="text-[11px] font-semibold text-slate-500">
+              <label htmlFor="hist-end-date" className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 Sampai
               </label>
               <input
@@ -578,7 +578,7 @@ export function HistoricalBdView({
                   setDatePreset('CUSTOM');
                   setEndDate(e.target.value);
                 }}
-                className="px-2 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="px-2 py-1.5 text-xs font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
           </div>
@@ -588,7 +588,7 @@ export function HistoricalBdView({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-center">
           <div className="relative sm:col-span-2 lg:col-span-1">
             <Search
-              className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -597,14 +597,14 @@ export function HistoricalBdView({
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari MR, PIC, problem, activity..."
               aria-label="Cari di historical breakdown"
-              className="w-full pl-8 pr-7 py-2 sm:py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full pl-8 pr-7 py-2 sm:py-1.5 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
                 aria-label="Hapus pencarian"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -615,11 +615,11 @@ export function HistoricalBdView({
             aria-label="Filter unit spesifik"
             value={selectedUnit}
             onChange={(e) => setSelectedUnit(e.target.value)}
-            className="w-full px-2.5 py-2 sm:py-1.5 text-xs font-mono font-medium bg-white border border-slate-200 rounded-md text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="w-full px-2.5 py-2 sm:py-1.5 text-xs font-mono font-medium bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
           >
-            <option value="ALL">Semua Unit ({availableUnits.length})</option>
+            <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Semua Unit ({availableUnits.length})</option>
             {availableUnits.map((u) => (
-              <option key={u.code} value={u.code}>
+              <option key={u.code} value={u.code} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
                 {u.code} ({u.count} BD{u.repeat > 0 ? ` · ${u.repeat} Repeat` : ''})
               </option>
             ))}
@@ -629,34 +629,34 @@ export function HistoricalBdView({
             aria-label="Filter grup unit"
             value={groupFilter}
             onChange={(e) => setGroupFilter(e.target.value as 'ALL' | FleetGroup)}
-            className="w-full px-2.5 py-2 sm:py-1.5 text-xs bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="w-full px-2.5 py-2 sm:py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600"
           >
-            <option value="ALL">Grup: Semua</option>
-            <option value="PMSC">Grup: PMSC</option>
-            <option value="PMVV">Grup: PMVV</option>
-            <option value="LAINNYA">Grup: LAINNYA</option>
+            <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Grup: Semua</option>
+            <option value="PMSC" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Grup: PMSC</option>
+            <option value="PMVV" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Grup: PMVV</option>
+            <option value="LAINNYA" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Grup: LAINNYA</option>
           </select>
 
           <select
             aria-label="Filter kondisi BD"
             value={conditionFilter}
             onChange={(e) => setConditionFilter(e.target.value as ConditionFilter)}
-            className="w-full px-2.5 py-2 sm:py-1.5 text-xs bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="w-full px-2.5 py-2 sm:py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600"
           >
-            <option value="ALL">Kondisi: Semua</option>
-            <option value="ACTIVE_BD">Masih BD Aktif</option>
-            <option value="RFU">Sudah Selesai (RFU)</option>
+            <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Kondisi: Semua</option>
+            <option value="ACTIVE_BD" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Masih BD Aktif</option>
+            <option value="RFU" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Sudah Selesai (RFU)</option>
           </select>
 
           <select
             aria-label="Filter status kode BD"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'ALL' | BdStatus)}
-            className="w-full px-2.5 py-2 sm:py-1.5 text-xs bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="w-full px-2.5 py-2 sm:py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600"
           >
-            <option value="ALL">Status: Semua (BS–B10)</option>
+            <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Status: Semua (BS–B10)</option>
             {BD_STATUS_CATALOG.map((item) => (
-              <option key={item.code} value={item.code}>
+              <option key={item.code} value={item.code} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
                 {item.code} - {item.label}
               </option>
             ))}
@@ -666,11 +666,11 @@ export function HistoricalBdView({
             aria-label="Filter komponen"
             value={componentFilter}
             onChange={(e) => setComponentFilter(e.target.value)}
-            className="w-full px-2.5 py-2 sm:py-1.5 text-xs bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="w-full px-2.5 py-2 sm:py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600"
           >
-            <option value="ALL">Komponen: Semua</option>
+            <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Komponen: Semua</option>
             {availableComponents.map((comp) => (
-              <option key={comp} value={comp}>
+              <option key={comp} value={comp} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
                 {comp}
               </option>
             ))}
@@ -678,19 +678,19 @@ export function HistoricalBdView({
         </div>
 
         {/* Row 3: Repeat Toggle + Result Count + Reset */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setOnlyRepeatBd((prev) => !prev)}
               className={`min-h-[34px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md border transition-colors cursor-pointer ${
                 onlyRepeatBd
-                  ? 'bg-rose-50 text-rose-800 border-rose-300 font-semibold'
-                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800 font-semibold'
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
               }`}
             >
               <AlertTriangle
-                className={`w-3.5 h-3.5 ${onlyRepeatBd ? 'text-rose-600' : 'text-slate-400'}`}
+                className={`w-3.5 h-3.5 ${onlyRepeatBd ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400 dark:text-slate-500'}`}
                 aria-hidden="true"
               />
               <span>
@@ -702,7 +702,7 @@ export function HistoricalBdView({
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="min-h-[34px] sm:min-h-0 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md cursor-pointer"
+                className="min-h-[34px] sm:min-h-0 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-md cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" aria-hidden="true" />
                 <span>Reset Filter</span>
@@ -710,7 +710,7 @@ export function HistoricalBdView({
             )}
           </div>
 
-          <span className="font-mono tabular-nums text-[11px] text-slate-500">
+          <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
             Menampilkan {filteredEvents.length} dari {allEvents.length} total kejadian
           </span>
         </div>
@@ -720,25 +720,25 @@ export function HistoricalBdView({
       {selectedUnit !== 'ALL' && (
         <section
           aria-label={`Rekam Medis Unit ${selectedUnit}`}
-          className="bg-white border-2 border-blue-200 rounded-lg overflow-hidden"
+          className="bg-white dark:bg-slate-900 border-2 border-blue-200 dark:border-blue-800 rounded-lg overflow-hidden"
         >
-          <div className="px-4 py-3 bg-blue-50/70 border-b border-blue-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="px-4 py-3 bg-blue-50/70 dark:bg-blue-950/50 border-b border-blue-200 dark:border-blue-800 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-md bg-blue-700 text-white flex items-center justify-center font-mono text-xs font-bold shrink-0">
                 <Wrench className="w-4 h-4" aria-hidden="true" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-sm sm:text-base font-bold font-mono text-slate-900">
+                  <h2 className="text-sm sm:text-base font-bold font-mono text-slate-900 dark:text-slate-100">
                     Rekam Medis Unit: {selectedUnit}
                   </h2>
                   {selectedUnitProfile?.summary?.isCurrentlyBd && (
-                    <span className="px-2 py-0.5 text-[10px] font-semibold bg-red-100 text-red-800 border border-red-200 rounded">
+                    <span className="px-2 py-0.5 text-[10px] font-semibold bg-red-100 dark:bg-red-950/70 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-900 rounded">
                       SEDANG BD AKTIF
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-600">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
                   Kronologi breakdown, riwayat komponen &amp; MR, serta jejak Repeat BD ≤{' '}
                   {REPEAT_BD_THRESHOLD_HOURS} jam pasca RFU.
                 </p>
@@ -748,7 +748,7 @@ export function HistoricalBdView({
             <button
               type="button"
               onClick={() => setSelectedUnit('ALL')}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-md cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Tutup Profil Unit</span>
@@ -756,56 +756,56 @@ export function HistoricalBdView({
           </div>
 
           {!selectedUnitProfile?.summary ? (
-            <div className="p-6 text-center text-xs text-slate-500">
-              Unit <strong className="font-mono text-slate-800">{selectedUnit}</strong> tidak memiliki kejadian BD pada rentang filter saat ini.
+            <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+              Unit <strong className="font-mono text-slate-800 dark:text-slate-200">{selectedUnit}</strong> tidak memiliki kejadian BD pada rentang filter saat ini.
             </div>
           ) : (
             <div className="p-4 space-y-4">
               {/* Unit KPIs */}
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md">
-                  <span className="block text-[10px] font-semibold uppercase text-slate-500">
+                <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md">
+                  <span className="block text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">
                     Frekuensi BD
                   </span>
-                  <span className="block text-base font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                  <span className="block text-base font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">
                     {selectedUnitProfile.summary.totalEvents} Kali
                   </span>
                 </div>
-                <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md">
-                  <span className="block text-[10px] font-semibold uppercase text-slate-500">
+                <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md">
+                  <span className="block text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">
                     Repeat ≤ 72 Jam
                   </span>
                   <span
                     className={`block text-base font-bold font-mono tabular-nums mt-0.5 ${
                       selectedUnitProfile.summary.repeatBdCount > 0
-                        ? 'text-rose-700'
-                        : 'text-emerald-700'
+                        ? 'text-rose-700 dark:text-rose-400'
+                        : 'text-emerald-700 dark:text-emerald-400'
                     }`}
                   >
                     {selectedUnitProfile.summary.repeatBdCount} Kali
                   </span>
                 </div>
-                <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md">
-                  <span className="block text-[10px] font-semibold uppercase text-slate-500">
+                <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md">
+                  <span className="block text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">
                     Total Downtime
                   </span>
-                  <span className="block text-base font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                  <span className="block text-base font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">
                     {formatDurationId(selectedUnitProfile.summary.totalDowntimeMinutes)}
                   </span>
                 </div>
-                <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md">
-                  <span className="block text-[10px] font-semibold uppercase text-slate-500">
+                <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md">
+                  <span className="block text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">
                     MTTR Unit
                   </span>
-                  <span className="block text-base font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                  <span className="block text-base font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">
                     {formatDurationId(selectedUnitProfile.summary.mttrMinutes)}
                   </span>
                 </div>
-                <div className="col-span-2 sm:col-span-1 p-2.5 bg-slate-50 border border-slate-200 rounded-md">
-                  <span className="block text-[10px] font-semibold uppercase text-slate-500">
+                <div className="col-span-2 sm:col-span-1 p-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md">
+                  <span className="block text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">
                     MTBF Unit
                   </span>
-                  <span className="block text-base font-bold font-mono tabular-nums text-blue-700 mt-0.5">
+                  <span className="block text-base font-bold font-mono tabular-nums text-blue-700 dark:text-blue-400 mt-0.5">
                     {formatDurationId(selectedUnitProfile.summary.mtbfMinutes)}
                   </span>
                 </div>
@@ -813,35 +813,35 @@ export function HistoricalBdView({
 
               {/* Top Components & MR numbers used on this unit */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                <div className="p-3 bg-slate-50/70 border border-slate-200 rounded-md space-y-1.5">
-                  <span className="block text-[11px] font-semibold text-slate-700">
+                <div className="p-3 bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-md space-y-1.5">
+                  <span className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                     Komponen Paling Sering Bermasalah
                   </span>
                   {selectedUnitProfile.summary.topComponents.length === 0 ? (
-                    <p className="text-slate-500">Belum ada komponen yang terklasifikasi.</p>
+                    <p className="text-slate-500 dark:text-slate-400">Belum ada komponen yang terklasifikasi.</p>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       {selectedUnitProfile.summary.topComponents.map((c) => (
                         <span
                           key={c.name}
-                          className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-slate-200 rounded text-[11px] font-medium text-slate-800"
+                          className="inline-flex items-center gap-1 px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-[11px] font-medium text-slate-800 dark:text-slate-200"
                         >
                           <span>{c.name}</span>
-                          <span className="font-mono font-bold text-blue-700">{c.count}x</span>
+                          <span className="font-mono font-bold text-blue-700 dark:text-blue-400">{c.count}x</span>
                         </span>
                       ))}
                     </div>
                   )}
                 </div>
 
-                <div className="p-3 bg-slate-50/70 border border-slate-200 rounded-md space-y-1.5">
-                  <span className="block text-[11px] font-semibold text-slate-700">
+                <div className="p-3 bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-md space-y-1.5">
+                  <span className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                     Riwayat Nomor MR Terkait ({selectedUnitProfile.summary.mrList.length})
                   </span>
                   {selectedUnitProfile.summary.mrList.length === 0 ? (
-                    <p className="text-slate-500">Belum ada nomor MR tercatat.</p>
+                    <p className="text-slate-500 dark:text-slate-400">Belum ada nomor MR tercatat.</p>
                   ) : (
-                    <p className="font-mono text-[11px] text-slate-800 leading-relaxed">
+                    <p className="font-mono text-[11px] text-slate-800 dark:text-slate-200 leading-relaxed">
                       {selectedUnitProfile.summary.mrList.join(', ')}
                     </p>
                   )}
@@ -850,7 +850,7 @@ export function HistoricalBdView({
 
               {/* Chronological Timeline */}
               <div className="space-y-2">
-                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">
                   Kronologi Breakdown ({selectedUnitProfile.timeline.length} Kejadian)
                 </h3>
                 <div className="space-y-2.5 max-h-[380px] overflow-y-auto ops-scroll pr-1">
@@ -865,35 +865,35 @@ export function HistoricalBdView({
                         key={`tl-${ev.id}`}
                         className={`p-3 rounded-md border text-xs space-y-1.5 ${
                           ev.isRepeatBd
-                            ? 'bg-rose-50/40 border-rose-200'
+                            ? 'bg-rose-50/40 dark:bg-rose-950/25 border-rose-200 dark:border-rose-900/70'
                             : ev.isActiveBd
-                            ? 'bg-amber-50/40 border-amber-200'
-                            : 'bg-white border-slate-200'
+                            ? 'bg-amber-50/40 dark:bg-amber-950/25 border-amber-200 dark:border-amber-900/70'
+                            : 'bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-700'
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums">
                             {ev.isActiveBd ? (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold bg-red-100 text-red-800 border border-red-200 rounded">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold bg-red-100 dark:bg-red-950/70 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-900 rounded">
                                 <Clock className="w-3 h-3" aria-hidden="true" />
                                 MASIH BD
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900 rounded">
                                 <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                                 RFU
                               </span>
                             )}
-                            <span className="font-semibold text-slate-900">
+                            <span className="font-semibold text-slate-900 dark:text-slate-100">
                               BD {formatReadableDateId(ev.tanggalBd)} {ev.jamBd}
                             </span>
-                            <span className="text-slate-400">→</span>
-                            <span className="font-semibold text-emerald-700">
+                            <span className="text-slate-400 dark:text-slate-500">→</span>
+                            <span className="font-semibold text-emerald-700 dark:text-emerald-400">
                               {ev.tanggalRfu
                                 ? `RFU ${formatReadableDateId(ev.tanggalRfu)} ${ev.jamRfu}`
                                 : 'Belum RFU'}
                             </span>
-                            <span className="px-1.5 py-0.5 bg-slate-100 border border-slate-200 rounded text-[11px] font-semibold text-slate-800">
+                            <span className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-[11px] font-semibold text-slate-800 dark:text-slate-200">
                               Durasi: {formatDurationId(ev.durationMinutes)}
                             </span>
                           </div>
@@ -906,8 +906,8 @@ export function HistoricalBdView({
                         </div>
 
                         {ev.isRepeatBd && (
-                          <div className="px-2.5 py-1.5 bg-rose-100/80 border border-rose-200 rounded text-[11px] text-rose-900 flex flex-wrap items-center gap-1.5">
-                            <AlertTriangle className="w-3.5 h-3.5 text-rose-700 shrink-0" aria-hidden="true" />
+                          <div className="px-2.5 py-1.5 bg-rose-100/80 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 rounded text-[11px] text-rose-900 dark:text-rose-200 flex flex-wrap items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5 text-rose-700 dark:text-rose-400 shrink-0" aria-hidden="true" />
                             <span className="font-bold">REPEAT BREAKDOWN:</span>
                             <span>
                               Kembali BD{' '}
@@ -923,37 +923,37 @@ export function HistoricalBdView({
                           </div>
                         )}
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-slate-700">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-slate-700 dark:text-slate-300">
                           <div>
-                            <span className="text-slate-400">Lokasi:</span>{' '}
+                            <span className="text-slate-400 dark:text-slate-500">Lokasi:</span>{' '}
                             <span className="font-medium">{ev.lokasi || '—'}</span>
                           </div>
                           <div className="font-mono">
-                            <span className="font-sans text-slate-400">MR:</span>{' '}
+                            <span className="font-sans text-slate-400 dark:text-slate-500">MR:</span>{' '}
                             <span className="font-medium">
                               {formatMrNumbers(ev.mrNumbers, '—')}
                             </span>
                           </div>
                           <div>
-                            <span className="text-slate-400">PIC Mekanik:</span>{' '}
+                            <span className="text-slate-400 dark:text-slate-500">PIC Mekanik:</span>{' '}
                             <span className="font-medium">{ev.picMekanik || '—'}</span>
                           </div>
                         </div>
 
                         {ev.keterangan && (
-                          <p className="text-slate-800">
-                            <span className="text-slate-400">Problem:</span> {ev.keterangan}
+                          <p className="text-slate-800 dark:text-slate-200">
+                            <span className="text-slate-400 dark:text-slate-500">Problem:</span> {ev.keterangan}
                           </p>
                         )}
                         {compPath && (
-                          <p className="text-slate-700">
-                            <span className="text-slate-400">Komponen:</span>{' '}
+                          <p className="text-slate-700 dark:text-slate-300">
+                            <span className="text-slate-400 dark:text-slate-500">Komponen:</span>{' '}
                             <span className="font-medium">{compPath}</span>
                           </p>
                         )}
                         {ev.activityPerbaikan && (
-                          <p className="text-slate-700">
-                            <span className="text-slate-400">Activity:</span>{' '}
+                          <p className="text-slate-700 dark:text-slate-300">
+                            <span className="text-slate-400 dark:text-slate-500">Activity:</span>{' '}
                             {ev.activityPerbaikan}
                           </p>
                         )}
@@ -968,27 +968,27 @@ export function HistoricalBdView({
       )}
 
       {/* Historical Breakdown Table (Desktop) & Cards (Mobile) */}
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-3.5 sm:px-4 py-2.5 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-900">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+        <div className="px-3.5 sm:px-4 py-2.5 bg-slate-50/70 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             Log Historical Breakdown ({filteredEvents.length})
           </h2>
-          <span className="text-[11px] text-slate-500">
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">
             Klik kode unit untuk melihat Rekam Medis Unit
           </span>
         </div>
 
         {/* Mobile Card View (< md) */}
-        <div className="md:hidden divide-y divide-slate-200">
+        <div className="md:hidden divide-y divide-slate-200 dark:divide-slate-800">
           {filteredEvents.length === 0 ? (
             <div className="py-12 px-4 text-center space-y-2">
-              <div className="w-9 h-9 mx-auto rounded-md bg-slate-100 flex items-center justify-center text-slate-500">
+              <div className="w-9 h-9 mx-auto rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
                 <History className="w-4 h-4" aria-hidden="true" />
               </div>
-              <p className="text-sm font-medium text-slate-800">
+              <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
                 Tidak ada data historical breakdown
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Ubah filter tanggal di atas atau gunakan tombol Import Excel Histori untuk mengisi data lampau.
               </p>
             </div>
@@ -1002,55 +1002,55 @@ export function HistoricalBdView({
               return (
                 <article
                   key={`m-${ev.id}`}
-                  className={`p-3.5 space-y-2 ${ev.isRepeatBd ? 'bg-rose-50/30' : 'bg-white'}`}
+                  className={`p-3.5 space-y-2 ${ev.isRepeatBd ? 'bg-rose-50/30 dark:bg-rose-950/20' : 'bg-white dark:bg-slate-900'}`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                      <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                      <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums">
                         #{idx + 1}
                       </span>
                       <button
                         type="button"
                         onClick={() => setSelectedUnit(ev.unitCode)}
-                        className="text-sm font-mono font-bold text-blue-700 hover:underline cursor-pointer"
+                        className="text-sm font-mono font-bold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
                       >
                         {ev.unitCode}
                       </button>
                       {ev.isActiveBd ? (
-                        <span className="px-1.5 py-0.5 text-[10px] font-bold bg-red-50 text-red-700 border border-red-200 rounded">
+                        <span className="px-1.5 py-0.5 text-[10px] font-bold bg-red-50 dark:bg-red-950/70 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900 rounded">
                           MASIH BD
                         </span>
                       ) : (
-                        <span className="px-1.5 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded">
+                        <span className="px-1.5 py-0.5 text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900 rounded">
                           RFU
                         </span>
                       )}
                       {ev.isRepeatBd && (
-                        <span className="px-1.5 py-0.5 text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300 rounded font-mono">
+                        <span className="px-1.5 py-0.5 text-[10px] font-bold bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800 rounded font-mono">
                           REPEAT {formatDurationId(ev.repeatGapMinutes)}
                         </span>
                       )}
                     </div>
 
-                    <span className="text-xs font-mono font-bold text-slate-900 tabular-nums shrink-0">
+                    <span className="text-xs font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums shrink-0">
                       {formatDurationId(ev.durationMinutes)}
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 p-2 bg-slate-50 border border-slate-200/80 rounded text-[11px] font-mono tabular-nums">
+                  <div className="grid grid-cols-2 gap-2 p-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 rounded text-[11px] font-mono tabular-nums">
                     <div>
-                      <span className="block font-sans text-[10px] font-semibold text-slate-500">
+                      <span className="block font-sans text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                         MULAI BD
                       </span>
-                      <span className="text-slate-900">
+                      <span className="text-slate-900 dark:text-slate-100">
                         {formatReadableDateId(ev.tanggalBd)} · {ev.jamBd}
                       </span>
                     </div>
                     <div>
-                      <span className="block font-sans text-[10px] font-semibold text-slate-500">
+                      <span className="block font-sans text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                         SELESAI RFU
                       </span>
-                      <span className={ev.tanggalRfu ? 'text-emerald-700 font-semibold' : 'text-red-700 font-semibold'}>
+                      <span className={ev.tanggalRfu ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-red-700 dark:text-red-400 font-semibold'}>
                         {ev.tanggalRfu
                           ? `${formatReadableDateId(ev.tanggalRfu)} · ${ev.jamRfu}`
                           : 'Sedang BD'}
@@ -1059,33 +1059,33 @@ export function HistoricalBdView({
                   </div>
 
                   <div className="text-xs space-y-1">
-                    <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-600">
+                    <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-400">
                       <span>
-                        Lokasi: <strong className="text-slate-800">{ev.lokasi || '—'}</strong>
+                        Lokasi: <strong className="text-slate-800 dark:text-slate-200">{ev.lokasi || '—'}</strong>
                       </span>
                       <span className="font-mono">
-                        MR: <strong className="text-slate-800">{formatMrNumbers(ev.mrNumbers, '—')}</strong>
+                        MR: <strong className="text-slate-800 dark:text-slate-200">{formatMrNumbers(ev.mrNumbers, '—')}</strong>
                       </span>
                       {ev.picMekanik && (
                         <span>
-                          PIC: <strong className="text-slate-800">{ev.picMekanik}</strong>
+                          PIC: <strong className="text-slate-800 dark:text-slate-200">{ev.picMekanik}</strong>
                         </span>
                       )}
                     </div>
 
                     {ev.keterangan && (
-                      <p className="text-slate-800">
-                        <span className="text-slate-400">Problem:</span> {ev.keterangan}
+                      <p className="text-slate-800 dark:text-slate-200">
+                        <span className="text-slate-400 dark:text-slate-500">Problem:</span> {ev.keterangan}
                       </p>
                     )}
                     {compPath && (
-                      <p className="text-slate-700">
-                        <span className="text-slate-400">Komponen:</span> {compPath}
+                      <p className="text-slate-700 dark:text-slate-300">
+                        <span className="text-slate-400 dark:text-slate-500">Komponen:</span> {compPath}
                       </p>
                     )}
                     {ev.activityPerbaikan && (
-                      <p className="text-slate-700">
-                        <span className="text-slate-400">Activity:</span> {ev.activityPerbaikan}
+                      <p className="text-slate-700 dark:text-slate-300">
+                        <span className="text-slate-400 dark:text-slate-500">Activity:</span> {ev.activityPerbaikan}
                       </p>
                     )}
 
@@ -1106,7 +1106,7 @@ export function HistoricalBdView({
         {/* Desktop Table View (md+) */}
         <div className="hidden md:block overflow-x-auto ops-scroll">
           <table className="w-full text-left border-collapse text-xs">
-            <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
+            <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
               <tr>
                 <th className="py-2.5 pl-4 pr-2 w-10 font-mono">NO</th>
                 <th className="py-2.5 px-2 w-28">UNIT &amp; KONDISI</th>
@@ -1119,18 +1119,18 @@ export function HistoricalBdView({
                 <th className="py-2.5 pl-2 pr-4 w-44">STATUS &amp; PIC</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {filteredEvents.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-16 px-4 text-center">
                     <div className="max-w-sm mx-auto space-y-2">
-                      <div className="w-9 h-9 mx-auto rounded-md bg-slate-100 flex items-center justify-center text-slate-500">
+                      <div className="w-9 h-9 mx-auto rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
                         <History className="w-4 h-4" aria-hidden="true" />
                       </div>
-                      <p className="text-sm font-medium text-slate-800">
+                      <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
                         Tidak ada catatan historical breakdown yang cocok
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         Sesuaikan filter tanggal atau klik Import Excel Histori untuk memasukkan riwayat lama.
                       </p>
                     </div>
@@ -1148,11 +1148,11 @@ export function HistoricalBdView({
                       key={`d-${ev.id}`}
                       className={`align-top transition-colors ${
                         ev.isRepeatBd
-                          ? 'bg-rose-50/35 hover:bg-rose-50/70'
-                          : 'hover:bg-slate-50/80'
+                          ? 'bg-rose-50/35 dark:bg-rose-950/20 hover:bg-rose-50/70 dark:hover:bg-rose-950/35'
+                          : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/50'
                       }`}
                     >
-                      <td className="py-2.5 pl-4 pr-2 font-mono tabular-nums text-slate-400">
+                      <td className="py-2.5 pl-4 pr-2 font-mono tabular-nums text-slate-400 dark:text-slate-500">
                         {idx + 1}
                       </td>
 
@@ -1161,51 +1161,51 @@ export function HistoricalBdView({
                           type="button"
                           onClick={() => setSelectedUnit(ev.unitCode)}
                           title={`Buka Rekam Medis Unit ${ev.unitCode}`}
-                          className="font-mono font-bold text-blue-700 hover:underline cursor-pointer block"
+                          className="font-mono font-bold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer block"
                         >
                           {ev.unitCode}
                         </button>
                         <div className="mt-1 flex items-center gap-1">
                           {ev.isActiveBd ? (
-                            <span className="px-1.5 py-px text-[10px] font-bold bg-red-50 text-red-700 border border-red-200 rounded">
+                            <span className="px-1.5 py-px text-[10px] font-bold bg-red-50 dark:bg-red-950/70 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900 rounded">
                               MASIH BD
                             </span>
                           ) : (
-                            <span className="px-1.5 py-px text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded">
+                            <span className="px-1.5 py-px text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900 rounded">
                               RFU
                             </span>
                           )}
-                          <span className="text-[10px] text-slate-400">{ev.fleetGroup}</span>
+                          <span className="text-[10px] text-slate-400 dark:text-slate-500">{ev.fleetGroup}</span>
                         </div>
                       </td>
 
                       <td className="py-2.5 px-2">
                         {ev.isRepeatBd ? (
                           <div className="space-y-0.5">
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300 rounded font-mono whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800 rounded font-mono whitespace-nowrap">
                               <AlertTriangle className="w-3 h-3" aria-hidden="true" />
                               REPEAT · {formatDurationId(ev.repeatGapMinutes)}
                             </span>
-                            <div className="text-[10px] text-rose-700 leading-tight">
+                            <div className="text-[10px] text-rose-700 dark:text-rose-400 leading-tight">
                               Pasca RFU {formatReadableDateId(ev.prevRfuTanggal).slice(0, 5)}{' '}
                               {ev.prevRfuJam}
                               {ev.isSameComponentRepeat && ' · Komponen Sama'}
                             </div>
                           </div>
                         ) : (
-                          <span className="text-[11px] text-slate-400">—</span>
+                          <span className="text-[11px] text-slate-400 dark:text-slate-500">—</span>
                         )}
                       </td>
 
                       <td className="py-2.5 px-2 font-mono tabular-nums whitespace-nowrap">
-                        <div className="text-slate-800">
+                        <div className="text-slate-800 dark:text-slate-200">
                           BD: {formatReadableDateId(ev.tanggalBd)} · {ev.jamBd}
                         </div>
                         <div
                           className={
                             ev.tanggalRfu
-                              ? 'text-emerald-700 font-medium mt-0.5'
-                              : 'text-red-700 font-medium mt-0.5'
+                              ? 'text-emerald-700 dark:text-emerald-400 font-medium mt-0.5'
+                              : 'text-red-700 dark:text-red-400 font-medium mt-0.5'
                           }
                         >
                           {ev.tanggalRfu
@@ -1214,33 +1214,33 @@ export function HistoricalBdView({
                         </div>
                       </td>
 
-                      <td className="py-2.5 px-2 font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">
+                      <td className="py-2.5 px-2 font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                         {formatDurationId(ev.durationMinutes)}
                       </td>
 
                       <td className="py-2.5 px-2">
-                        <div className="text-slate-800 font-medium">
+                        <div className="text-slate-800 dark:text-slate-200 font-medium">
                           {ev.lokasi || '—'}
                         </div>
-                        <div className="text-[11px] font-mono text-slate-500 mt-0.5 break-words">
+                        <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5 break-words">
                           MR: {formatMrNumbers(ev.mrNumbers, '—')}
                         </div>
                       </td>
 
                       <td className="py-2.5 px-2">
-                        <div className="text-slate-900 leading-snug">
+                        <div className="text-slate-900 dark:text-slate-100 leading-snug">
                           {ev.keterangan || '—'}
                         </div>
                         {ev.activityPerbaikan && (
-                          <div className="text-[11px] text-slate-600 mt-1 leading-snug">
-                            <span className="font-semibold text-slate-700">Activity:</span>{' '}
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-snug">
+                            <span className="font-semibold text-slate-700 dark:text-slate-300">Activity:</span>{' '}
                             {ev.activityPerbaikan}
                           </div>
                         )}
                       </td>
 
-                      <td className="py-2.5 px-2 text-slate-700">
-                        {compPath || <span className="text-slate-400">—</span>}
+                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300">
+                        {compPath || <span className="text-slate-400 dark:text-slate-500">—</span>}
                       </td>
 
                       <td className="py-2.5 pl-2 pr-4">
@@ -1250,7 +1250,7 @@ export function HistoricalBdView({
                           {formatBdStatus(ev.status)}
                         </span>
                         {ev.picMekanik && (
-                          <div className="text-[11px] text-slate-500 mt-1">
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                             PIC: {ev.picMekanik}
                           </div>
                         )}

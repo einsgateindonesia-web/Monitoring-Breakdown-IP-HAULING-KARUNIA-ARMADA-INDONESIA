@@ -131,8 +131,8 @@ export function AreaDashboardBdView({
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-lg sm:text-xl font-bold text-slate-900">Area Dashboard BD</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">Area Dashboard BD</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Rekapitulasi ketersediaan armada per tipe unit, distribusi status BD, dan laporan shift.
           </p>
         </div>
@@ -140,24 +140,24 @@ export function AreaDashboardBdView({
           <button
             type="button"
             onClick={onBackToBoard}
-            className="min-h-[40px] sm:min-h-0 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap shrink-0 text-center"
+            className="min-h-[40px] sm:min-h-0 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer whitespace-nowrap shrink-0 text-center"
           >
             Kembali ke Board
           </button>
           <button
             type="button"
             onClick={onExportCsv}
-            className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Download className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+            <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
             <span>Export CSV</span>
           </button>
           <button
             type="button"
             onClick={onOpenPdfReport}
-            className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer whitespace-nowrap shrink-0"
           >
-            <FileText className="w-3.5 h-3.5 text-red-600" aria-hidden="true" />
+            <FileText className="w-3.5 h-3.5 text-red-600 dark:text-red-400" aria-hidden="true" />
             <span>Unduh PDF</span>
           </button>
           <button
@@ -168,7 +168,7 @@ export function AreaDashboardBdView({
                 includePicEtr: includePicEtrInWa,
               })
             }
-            className="col-span-2 sm:col-span-1 min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+            className="col-span-2 sm:col-span-1 min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 rounded-md cursor-pointer whitespace-nowrap shrink-0"
           >
             {copiedWa ? (
               <>
@@ -190,15 +190,15 @@ export function AreaDashboardBdView({
         {/* Left 7 Cols: Fleet Group & Status Breakdown */}
         <div className="lg:col-span-7 space-y-6">
           {/* Fleet Group Table */}
-          <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70">
-              <h2 className="text-sm font-semibold text-slate-900">
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Ketersediaan Berdasarkan Grup Armada
               </h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs min-w-[460px]">
-                <thead className="border-b border-slate-200 text-[11px] font-semibold text-slate-500 bg-slate-50/40">
+                <thead className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-50/40 dark:bg-slate-800/40">
                   <tr>
                     <th className="py-2.5 pl-4 pr-2">GRUP UNIT</th>
                     <th className="py-2.5 px-2 text-right">TOTAL</th>
@@ -208,26 +208,26 @@ export function AreaDashboardBdView({
                     <th className="py-2.5 pl-2 pr-4 w-32 sm:w-36">PROPORSI</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
                   {groupStats.map((g) => (
-                    <tr key={g.grp} className="hover:bg-slate-50/80">
-                      <td className="py-3 pl-4 pr-2 font-mono font-semibold text-slate-900">
+                    <tr key={g.grp} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                      <td className="py-3 pl-4 pr-2 font-mono font-semibold text-slate-900 dark:text-slate-100">
                         {g.grp}
                       </td>
-                      <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-700">
+                      <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
                         {g.total}
                       </td>
-                      <td className="py-3 px-2 text-right font-mono tabular-nums font-semibold text-emerald-700">
+                      <td className="py-3 px-2 text-right font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
                         {g.run}
                       </td>
-                      <td className="py-3 px-2 text-right font-mono tabular-nums font-semibold text-red-700">
+                      <td className="py-3 px-2 text-right font-mono tabular-nums font-semibold text-red-700 dark:text-red-400">
                         {g.bd}
                       </td>
-                      <td className="py-3 px-2 text-right font-mono tabular-nums font-semibold text-slate-900">
+                      <td className="py-3 px-2 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
                         {g.pa}%
                       </td>
                       <td className="py-3 pl-2 pr-4">
-                        <div className="w-full h-2 bg-slate-100 rounded-sm overflow-hidden flex">
+                        <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-sm overflow-hidden flex">
                           <div
                             className="bg-emerald-600"
                             style={{ width: `${g.total > 0 ? (g.run / g.total) * 100 : 0}%` }}
@@ -246,16 +246,16 @@ export function AreaDashboardBdView({
           </section>
 
           {/* Status BD Breakdown */}
-          <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Distribusi Status Unit BD</h2>
-              <span className="text-xs font-mono tabular-nums text-slate-500">
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Distribusi Status Unit BD</h2>
+              <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
                 Total {bdRecords.length} unit BD
               </span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
-                <thead className="border-b border-slate-200 text-[11px] font-semibold text-slate-500 bg-slate-50/40">
+                <thead className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-50/40 dark:bg-slate-800/40">
                   <tr>
                     <th className="py-2 pl-4 pr-2 w-10 font-mono">NO</th>
                     <th className="py-2 px-2 w-16 font-mono">CODE</th>
@@ -264,30 +264,30 @@ export function AreaDashboardBdView({
                     <th className="py-2 pl-2 pr-4 w-28">PROPORSI</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
                   {statusBreakdown.map((item) => {
                     const st = BD_STATUS_STYLES[item.code];
                     return (
-                      <tr key={item.code} className="hover:bg-slate-50/80">
-                        <td className="py-2 pl-4 pr-2 font-mono tabular-nums text-slate-400">
+                      <tr key={item.code} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                        <td className="py-2 pl-4 pr-2 font-mono tabular-nums text-slate-400 dark:text-slate-500">
                           {item.no}
                         </td>
                         <td className="py-2 px-2 font-mono font-bold">
                           <span className={st.text}>{item.code}</span>
                         </td>
                         <td className="py-2 px-2">
-                          <p className="font-medium text-slate-900">{item.label}</p>
+                          <p className="font-medium text-slate-900 dark:text-slate-100">{item.label}</p>
                           {item.units.length > 0 && (
-                            <p className="text-[11px] font-mono text-slate-500 mt-0.5 leading-relaxed">
+                            <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
                               {item.units.join(' · ')}
                             </p>
                           )}
                         </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums font-semibold text-slate-900">
+                        <td className="py-2 px-2 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
                           {item.count}
                         </td>
                         <td className="py-2 pl-2 pr-4">
-                          <div className="w-full h-1.5 bg-slate-100 rounded-sm overflow-hidden">
+                          <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-sm overflow-hidden">
                             <div
                               className={`h-full ${st.bar} transition-all duration-200`}
                               style={{ width: `${item.pct}%` }}
@@ -303,33 +303,33 @@ export function AreaDashboardBdView({
           </section>
 
           {/* Posisi / Lokasi Unit BD Breakdown */}
-          <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Sebaran Posisi / Lokasi Unit BD
               </h2>
-              <span className="text-xs font-mono tabular-nums text-slate-500">
+              <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
                 {positionBreakdown.length} titik lokasi
               </span>
             </div>
             {positionBreakdown.length === 0 ? (
-              <div className="px-4 py-6 text-center text-xs text-slate-500">
+              <div className="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
                 Belum ada unit BD aktif saat ini.
               </div>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {positionBreakdown.map((loc) => (
                   <div
                     key={loc.posisi}
                     className="px-4 py-2.5 flex items-start justify-between gap-4 text-xs"
                   >
                     <div className="min-w-0">
-                      <p className="font-semibold text-slate-900">{loc.posisi}</p>
-                      <p className="text-[11px] font-mono text-slate-500 mt-0.5 leading-relaxed">
+                      <p className="font-semibold text-slate-900 dark:text-slate-100">{loc.posisi}</p>
+                      <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
                         {loc.units.join(' · ')}
                       </p>
                     </div>
-                    <span className="font-mono tabular-nums font-semibold text-red-700 shrink-0">
+                    <span className="font-mono tabular-nums font-semibold text-red-700 dark:text-red-400 shrink-0">
                       {loc.count} unit
                     </span>
                   </div>
@@ -340,12 +340,12 @@ export function AreaDashboardBdView({
         </div>
 
         {/* Right 5 Cols: Shift Handover / WhatsApp Report */}
-        <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70 space-y-2">
+        <section className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Preview Laporan Shift (WA)</h2>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Preview Laporan Shift (WA)</h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Otomatis terupdate sesuai data Running/Ready &amp; BD terkini
                 </p>
               </div>
@@ -357,27 +357,27 @@ export function AreaDashboardBdView({
                     includePicEtr: includePicEtrInWa,
                   })
                 }
-                className="text-xs font-semibold text-blue-700 hover:text-blue-800 hover:underline cursor-pointer shrink-0"
+                className="text-xs font-semibold text-blue-700 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:underline cursor-pointer shrink-0"
               >
                 {copiedWa ? 'Tersalin' : 'Salin Teks'}
               </button>
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="inline-flex items-center gap-2 text-[11px] font-medium text-slate-700 cursor-pointer select-none">
+              <label className="inline-flex items-center gap-2 text-[11px] font-medium text-slate-700 dark:text-slate-300 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={includePicEtrInWa}
                   onChange={(e) => setIncludePicEtrInWa(e.target.checked)}
-                  className="rounded border-slate-300 text-blue-700 focus:ring-blue-600 cursor-pointer"
+                  className="rounded border-slate-300 dark:border-slate-600 text-blue-700 focus:ring-blue-600 cursor-pointer"
                 />
                 <span>Tampilkan Estimasi Ready Unit ({estimasiReadyCount} unit)</span>
               </label>
-              <label className="inline-flex items-center gap-2 text-[11px] font-medium text-slate-700 cursor-pointer select-none">
+              <label className="inline-flex items-center gap-2 text-[11px] font-medium text-slate-700 dark:text-slate-300 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={includeReadyInWa}
                   onChange={(e) => setIncludeReadyInWa(e.target.checked)}
-                  className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 cursor-pointer"
+                  className="rounded border-slate-300 dark:border-slate-600 text-emerald-700 focus:ring-emerald-600 cursor-pointer"
                 />
                 <span>Tampilkan Daftar Unit Ready / Running ({runningUnits.length} unit)</span>
               </label>
@@ -385,17 +385,17 @@ export function AreaDashboardBdView({
           </div>
           <div className="p-4 space-y-3">
             {includePicEtrInWa && estimasiReadyRecords.length > 0 && onUpdateBd && (
-              <div className="border border-slate-200 rounded-md bg-slate-50/70 p-2.5 space-y-2">
+              <div className="border border-slate-200 dark:border-slate-700 rounded-md bg-slate-50/70 dark:bg-slate-800/60 p-2.5 space-y-2">
                 <datalist id="wa-etr-note-suggestions">
                   {ETR_NOTE_SUGGESTIONS.map((note) => (
                     <option key={note} value={note} />
                   ))}
                 </datalist>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-slate-700">
+                  <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
                     Edit Cepat Estimasi Ready &amp; Keterangan
                   </span>
-                  <span className="text-[10px] text-slate-500">
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">
                     Troubleshooting / Recommended Part
                   </span>
                 </div>
@@ -405,7 +405,7 @@ export function AreaDashboardBdView({
                       key={rec.id}
                       className="grid grid-cols-[78px_72px_minmax(0,1fr)] gap-1.5 items-center text-[11px]"
                     >
-                      <span className="font-mono font-bold text-slate-900 truncate">
+                      <span className="font-mono font-bold text-slate-900 dark:text-slate-100 truncate">
                         {rec.unitCode}
                       </span>
                       <Time24Input
@@ -414,7 +414,7 @@ export function AreaDashboardBdView({
                         ariaLabel={`Estimasi Ready ${rec.unitCode}`}
                         placeholder="HH:mm"
                         onChange={(val) => onUpdateBd(rec.id, { etr: val })}
-                        className="w-full px-1.5 py-1 text-[11px] font-mono tabular-nums bg-white border border-slate-200 rounded focus:outline-none focus:border-blue-600"
+                        className="w-full px-1.5 py-1 text-[11px] font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-600"
                       />
                       <input
                         type="text"
@@ -423,7 +423,7 @@ export function AreaDashboardBdView({
                         aria-label={`Keterangan Estimasi Ready ${rec.unitCode}`}
                         placeholder="Troubleshooting / Recommended Part..."
                         onChange={(e) => onUpdateBd(rec.id, { etrNote: e.target.value })}
-                        className="w-full px-2 py-1 text-[11px] bg-white border border-slate-200 rounded text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
+                        className="w-full px-2 py-1 text-[11px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-600"
                       />
                     </div>
                   ))}
@@ -431,7 +431,7 @@ export function AreaDashboardBdView({
               </div>
             )}
 
-            <pre className="p-3.5 bg-slate-50 border border-slate-200 rounded-md text-xs font-mono text-slate-800 whitespace-pre-wrap leading-relaxed max-h-[520px] overflow-auto ops-scroll">
+            <pre className="p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-xs font-mono text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed max-h-[520px] overflow-auto ops-scroll">
               {waReportText}
             </pre>
           </div>

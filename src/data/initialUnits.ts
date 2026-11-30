@@ -185,76 +185,76 @@ export const BD_STATUS_STYLES: Record<
   { text: string; bg: string; border: string; bar: string }
 > = {
   BS: {
-    text: 'text-teal-800',
-    bg: 'bg-teal-50',
-    border: 'border-teal-200',
-    bar: 'bg-teal-600',
+    text: 'text-teal-800 dark:text-teal-300',
+    bg: 'bg-teal-50 dark:bg-teal-950/60',
+    border: 'border-teal-200 dark:border-teal-800/80',
+    bar: 'bg-teal-600 dark:bg-teal-500',
   },
   B0: {
-    text: 'text-blue-800',
-    bg: 'bg-blue-50',
-    border: 'border-blue-200',
-    bar: 'bg-blue-600',
+    text: 'text-blue-800 dark:text-blue-300',
+    bg: 'bg-blue-50 dark:bg-blue-950/60',
+    border: 'border-blue-200 dark:border-blue-800/80',
+    bar: 'bg-blue-600 dark:bg-blue-500',
   },
   B1: {
-    text: 'text-red-800',
-    bg: 'bg-red-50',
-    border: 'border-red-200',
-    bar: 'bg-red-600',
+    text: 'text-red-800 dark:text-red-300',
+    bg: 'bg-red-50 dark:bg-red-950/60',
+    border: 'border-red-200 dark:border-red-800/80',
+    bar: 'bg-red-600 dark:bg-red-500',
   },
   B2: {
-    text: 'text-orange-800',
-    bg: 'bg-orange-50',
-    border: 'border-orange-200',
+    text: 'text-orange-800 dark:text-orange-300',
+    bg: 'bg-orange-50 dark:bg-orange-950/60',
+    border: 'border-orange-200 dark:border-orange-800/80',
     bar: 'bg-orange-500',
   },
   B3: {
-    text: 'text-indigo-800',
-    bg: 'bg-indigo-50',
-    border: 'border-indigo-200',
-    bar: 'bg-indigo-600',
+    text: 'text-indigo-800 dark:text-indigo-300',
+    bg: 'bg-indigo-50 dark:bg-indigo-950/60',
+    border: 'border-indigo-200 dark:border-indigo-800/80',
+    bar: 'bg-indigo-600 dark:bg-indigo-500',
   },
   B4: {
-    text: 'text-rose-900',
-    bg: 'bg-rose-50',
-    border: 'border-rose-200',
-    bar: 'bg-rose-700',
+    text: 'text-rose-900 dark:text-rose-300',
+    bg: 'bg-rose-50 dark:bg-rose-950/60',
+    border: 'border-rose-200 dark:border-rose-800/80',
+    bar: 'bg-rose-700 dark:bg-rose-500',
   },
   B5: {
-    text: 'text-amber-800',
-    bg: 'bg-amber-50',
-    border: 'border-amber-200',
+    text: 'text-amber-800 dark:text-amber-300',
+    bg: 'bg-amber-50 dark:bg-amber-950/60',
+    border: 'border-amber-200 dark:border-amber-800/80',
     bar: 'bg-amber-500',
   },
   B6: {
-    text: 'text-slate-800',
-    bg: 'bg-slate-100',
-    border: 'border-slate-300',
-    bar: 'bg-slate-600',
+    text: 'text-slate-800 dark:text-slate-200',
+    bg: 'bg-slate-100 dark:bg-slate-800',
+    border: 'border-slate-300 dark:border-slate-700',
+    bar: 'bg-slate-600 dark:bg-slate-400',
   },
   B7: {
-    text: 'text-amber-900',
-    bg: 'bg-amber-50',
-    border: 'border-amber-200',
-    bar: 'bg-amber-600',
+    text: 'text-amber-900 dark:text-amber-300',
+    bg: 'bg-amber-50 dark:bg-amber-950/60',
+    border: 'border-amber-200 dark:border-amber-800/80',
+    bar: 'bg-amber-600 dark:bg-amber-500',
   },
   B8: {
-    text: 'text-cyan-800',
-    bg: 'bg-cyan-50',
-    border: 'border-cyan-200',
-    bar: 'bg-cyan-600',
+    text: 'text-cyan-800 dark:text-cyan-300',
+    bg: 'bg-cyan-50 dark:bg-cyan-950/60',
+    border: 'border-cyan-200 dark:border-cyan-800/80',
+    bar: 'bg-cyan-600 dark:bg-cyan-500',
   },
   B9: {
-    text: 'text-orange-900',
-    bg: 'bg-orange-50',
-    border: 'border-orange-200',
-    bar: 'bg-orange-600',
+    text: 'text-orange-900 dark:text-orange-300',
+    bg: 'bg-orange-50 dark:bg-orange-950/60',
+    border: 'border-orange-200 dark:border-orange-800/80',
+    bar: 'bg-orange-600 dark:bg-orange-500',
   },
   B10: {
-    text: 'text-slate-700',
-    bg: 'bg-slate-100',
-    border: 'border-slate-300',
-    bar: 'bg-slate-500',
+    text: 'text-slate-700 dark:text-slate-300',
+    bg: 'bg-slate-100 dark:bg-slate-800',
+    border: 'border-slate-300 dark:border-slate-700',
+    bar: 'bg-slate-500 dark:bg-slate-400',
   },
 };
 
@@ -304,39 +304,39 @@ export const PART_STATUS_STYLES: Record<
   { text: string; bg: string; border: string }
 > = {
   '': {
-    text: 'text-slate-600',
-    bg: 'bg-slate-50',
-    border: 'border-slate-200',
+    text: 'text-slate-600 dark:text-slate-300',
+    bg: 'bg-slate-50 dark:bg-slate-800/80',
+    border: 'border-slate-200 dark:border-slate-700',
   },
   WAITING_PR_PO: {
-    text: 'text-red-700',
-    bg: 'bg-red-50',
-    border: 'border-red-200',
+    text: 'text-red-700 dark:text-red-300',
+    bg: 'bg-red-50 dark:bg-red-950/60',
+    border: 'border-red-200 dark:border-red-800/80',
   },
   PR_CREATED: {
-    text: 'text-orange-800',
-    bg: 'bg-orange-50',
-    border: 'border-orange-200',
+    text: 'text-orange-800 dark:text-orange-300',
+    bg: 'bg-orange-50 dark:bg-orange-950/60',
+    border: 'border-orange-200 dark:border-orange-800/80',
   },
   ORDERED: {
-    text: 'text-amber-800',
-    bg: 'bg-amber-50',
-    border: 'border-amber-200',
+    text: 'text-amber-800 dark:text-amber-300',
+    bg: 'bg-amber-50 dark:bg-amber-950/60',
+    border: 'border-amber-200 dark:border-amber-800/80',
   },
   IN_TRANSIT: {
-    text: 'text-blue-800',
-    bg: 'bg-blue-50',
-    border: 'border-blue-200',
+    text: 'text-blue-800 dark:text-blue-300',
+    bg: 'bg-blue-50 dark:bg-blue-950/60',
+    border: 'border-blue-200 dark:border-blue-800/80',
   },
   READY_WAREHOUSE: {
-    text: 'text-emerald-800',
-    bg: 'bg-emerald-50',
-    border: 'border-emerald-200',
+    text: 'text-emerald-800 dark:text-emerald-300',
+    bg: 'bg-emerald-50 dark:bg-emerald-950/60',
+    border: 'border-emerald-200 dark:border-emerald-800/80',
   },
   INSTALLED: {
-    text: 'text-teal-800',
-    bg: 'bg-teal-50',
-    border: 'border-teal-200',
+    text: 'text-teal-800 dark:text-teal-300',
+    bg: 'bg-teal-50 dark:bg-teal-950/60',
+    border: 'border-teal-200 dark:border-teal-800/80',
   },
 };
 
@@ -368,7 +368,11 @@ export function getPartLineStatusTone(status?: string): {
 } {
   const s = String(status ?? '').trim().toLowerCase();
   if (!s) {
-    return { text: 'text-slate-600', bg: 'bg-white', border: 'border-slate-200' };
+    return {
+      text: 'text-slate-600 dark:text-slate-300',
+      bg: 'bg-white dark:bg-slate-800',
+      border: 'border-slate-200 dark:border-slate-700',
+    };
   }
   if (
     s.includes('ready') ||
@@ -378,9 +382,9 @@ export function getPartLineStatusTone(status?: string): {
     s.includes('tersedia')
   ) {
     return {
-      text: 'text-emerald-800',
-      bg: 'bg-emerald-50/80',
-      border: 'border-emerald-200',
+      text: 'text-emerald-800 dark:text-emerald-300',
+      bg: 'bg-emerald-50/80 dark:bg-emerald-950/60',
+      border: 'border-emerald-200 dark:border-emerald-800/80',
     };
   }
   if (
@@ -390,9 +394,9 @@ export function getPartLineStatusTone(status?: string): {
     s.includes('belum')
   ) {
     return {
-      text: 'text-red-800',
-      bg: 'bg-red-50/80',
-      border: 'border-red-200',
+      text: 'text-red-800 dark:text-red-300',
+      bg: 'bg-red-50/80 dark:bg-red-950/60',
+      border: 'border-red-200 dark:border-red-800/80',
     };
   }
   if (
@@ -402,15 +406,15 @@ export function getPartLineStatusTone(status?: string): {
     s.includes('proses')
   ) {
     return {
-      text: 'text-amber-800',
-      bg: 'bg-amber-50/80',
-      border: 'border-amber-200',
+      text: 'text-amber-800 dark:text-amber-300',
+      bg: 'bg-amber-50/80 dark:bg-amber-950/60',
+      border: 'border-amber-200 dark:border-amber-800/80',
     };
   }
   return {
-    text: 'text-blue-800',
-    bg: 'bg-blue-50/70',
-    border: 'border-blue-200',
+    text: 'text-blue-800 dark:text-blue-300',
+    bg: 'bg-blue-50/70 dark:bg-blue-950/60',
+    border: 'border-blue-200 dark:border-blue-800/80',
   };
 }
 

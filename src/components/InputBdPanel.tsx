@@ -475,12 +475,12 @@ export function InputBdPanel({
   };
 
   return (
-    <section className="bg-white border border-slate-200 rounded-lg flex flex-col min-h-[420px] xl:min-h-[calc(100vh-245px)]">
+    <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg flex flex-col min-h-[420px] xl:min-h-[calc(100vh-245px)]">
       {/* Header & Export Actions */}
-      <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div>
-          <h2 className="text-sm font-semibold text-slate-900">Input BD Unit</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Input BD Unit</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Unit yang terinput otomatis masuk di baris teratas tabel BD (dilengkapi Durasi BD real-time, PIC &amp; ETR).
           </p>
         </div>
@@ -489,7 +489,7 @@ export function InputBdPanel({
           <button
             type="button"
             onClick={onOpenUploadBd}
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Upload className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">Upload Excel BD</span>
@@ -499,9 +499,9 @@ export function InputBdPanel({
           <button
             type="button"
             onClick={onOpenPdfReport}
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-semibold text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            <FileText className="w-3.5 h-3.5 text-red-600" aria-hidden="true" />
+            <FileText className="w-3.5 h-3.5 text-red-600 dark:text-red-400" aria-hidden="true" />
             <span className="hidden sm:inline">Laporan PDF</span>
             <span className="sm:hidden">PDF</span>
           </button>
@@ -509,16 +509,16 @@ export function InputBdPanel({
           <button
             type="button"
             onClick={onCopyWaReport}
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             {copiedWa ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-                <span className="text-emerald-700">Tersalin</span>
+                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                <span className="text-emerald-700 dark:text-emerald-300">Tersalin</span>
               </>
             ) : (
               <>
-                <Copy className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+                <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
                 <span className="hidden sm:inline">Salin Laporan WA</span>
                 <span className="sm:hidden">Salin WA</span>
               </>
@@ -528,9 +528,9 @@ export function InputBdPanel({
           <button
             type="button"
             onClick={onExportCsv}
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Download className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+            <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
             <span className="hidden sm:inline">Export CSV</span>
             <span className="sm:hidden">CSV</span>
           </button>
@@ -538,20 +538,20 @@ export function InputBdPanel({
       </div>
 
       {/* Mobile Collapsible Quick Form Toggle */}
-      <div className="md:hidden px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+      <div className="md:hidden px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => setMobileFormOpen((prev) => !prev)}
-          className="w-full inline-flex items-center justify-between px-3 py-2 min-h-[42px] text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded-md cursor-pointer"
+          className="w-full inline-flex items-center justify-between px-3 py-2 min-h-[42px] text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer"
         >
           <span className="inline-flex items-center gap-1.5">
-            <Plus className="w-4 h-4 text-blue-700" aria-hidden="true" />
+            <Plus className="w-4 h-4 text-blue-700 dark:text-blue-400" aria-hidden="true" />
             <span>Tambah Unit BD Cepat</span>
           </span>
           {mobileFormOpen ? (
-            <ChevronUp className="w-4 h-4 text-slate-500" aria-hidden="true" />
+            <ChevronUp className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
           ) : (
-            <ChevronDown className="w-4 h-4 text-slate-500" aria-hidden="true" />
+            <ChevronDown className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
           )}
         </button>
       </div>
@@ -561,7 +561,7 @@ export function InputBdPanel({
         onSubmit={handleSubmit}
         className={`${
           mobileFormOpen ? 'block' : 'hidden'
-        } md:block px-3.5 sm:px-4 py-2.5 bg-slate-50 border-b border-slate-200 space-y-1.5`}
+        } md:block px-3.5 sm:px-4 py-2.5 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800 space-y-1.5`}
       >
         <datalist id="bd-location-suggestions">
           {BD_LOCATION_SUGGESTIONS.map((loc) => (
@@ -580,7 +580,7 @@ export function InputBdPanel({
           <div className="relative">
             <label
               htmlFor="quick-unit-bd"
-              className="block text-[11px] font-semibold text-slate-600 mb-1"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
             >
               UNIT BD
             </label>
@@ -598,7 +598,7 @@ export function InputBdPanel({
                 }}
                 placeholder={`Pilih (${runningUnits.length})...`}
                 autoComplete="off"
-                className="w-full pl-2.5 pr-8 py-2 md:py-1.5 text-sm md:text-xs font-mono font-semibold bg-white border border-slate-300 rounded-md text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
+                className="w-full pl-2.5 pr-8 py-2 md:py-1.5 text-sm md:text-xs font-mono font-semibold bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
               />
               <button
                 type="button"
@@ -608,22 +608,22 @@ export function InputBdPanel({
                   e.preventDefault();
                   setShowSuggestions((prev) => !prev);
                 }}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
               >
                 <ChevronDown className="w-4 h-4 md:w-3.5 md:h-3.5" aria-hidden="true" />
               </button>
             </div>
             {showSuggestions && (
-              <div className="absolute left-0 right-0 top-full mt-1 z-20 bg-white border border-slate-200 rounded-md shadow-md overflow-hidden min-w-[210px]">
-                <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-200 text-[11px] font-medium text-slate-500 flex items-center justify-between tabular-nums">
+              <div className="absolute left-0 right-0 top-full mt-1 z-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md shadow-md overflow-hidden min-w-[210px]">
+                <div className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center justify-between tabular-nums">
                   <span>Populasi Running</span>
-                  <span className="font-mono text-slate-700">
+                  <span className="font-mono text-slate-700 dark:text-slate-200">
                     {unitSuggestions.length} / {runningUnits.length}
                   </span>
                 </div>
-                <div className="max-h-64 overflow-auto ops-scroll divide-y divide-slate-100">
+                <div className="max-h-64 overflow-auto ops-scroll divide-y divide-slate-100 dark:divide-slate-800">
                   {unitSuggestions.length === 0 ? (
-                    <div className="px-3 py-2.5 text-xs text-slate-500">
+                    <div className="px-3 py-2.5 text-xs text-slate-500 dark:text-slate-400">
                       Unit tidak ditemukan di daftar Running.
                     </div>
                   ) : (
@@ -637,15 +637,15 @@ export function InputBdPanel({
                           setFormError('');
                           setShowSuggestions(false);
                         }}
-                        className="w-full text-left px-3 py-2 md:py-1.5 text-xs font-mono font-medium text-slate-800 hover:bg-blue-50 hover:text-blue-800 flex items-center justify-between cursor-pointer"
+                        className="w-full text-left px-3 py-2 md:py-1.5 text-xs font-mono font-medium text-slate-800 dark:text-slate-100 hover:bg-blue-50 dark:hover:bg-blue-950/50 hover:text-blue-800 dark:hover:text-blue-300 flex items-center justify-between cursor-pointer"
                       >
                         <span className="flex items-center gap-2">
-                          <span className="text-[10px] text-slate-400 tabular-nums w-5">
+                          <span className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums w-5">
                             {idx + 1}.
                           </span>
                           <span>{u.code}</span>
                         </span>
-                        <span className="text-[11px] font-sans text-slate-400">Running</span>
+                        <span className="text-[11px] font-sans text-slate-400 dark:text-slate-500">Running</span>
                       </button>
                     ))
                   )}
@@ -658,7 +658,7 @@ export function InputBdPanel({
           <div>
             <label
               htmlFor="quick-jam-bd"
-              className="block text-[11px] font-semibold text-slate-600 mb-1"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
             >
               JAM BD
             </label>
@@ -667,7 +667,7 @@ export function InputBdPanel({
               value={jamBd}
               onChange={setJamBd}
               placeholder="00:00"
-              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs font-mono tabular-nums bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
+              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
             />
           </div>
 
@@ -675,7 +675,7 @@ export function InputBdPanel({
           <div>
             <label
               htmlFor="quick-lokasi-bd"
-              className="block text-[11px] font-semibold text-slate-600 mb-1"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
             >
               POSISI / LOKASI
             </label>
@@ -686,7 +686,7 @@ export function InputBdPanel({
               value={lokasi}
               onChange={(e) => setLokasi(e.target.value)}
               placeholder="KM 12 / Pit..."
-              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
+              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
             />
           </div>
 
@@ -694,7 +694,7 @@ export function InputBdPanel({
           <div>
             <label
               htmlFor="quick-part-name"
-              className="block text-[11px] font-semibold text-slate-600 mb-1"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
             >
               NAMA PART UTAMA
             </label>
@@ -705,7 +705,7 @@ export function InputBdPanel({
               onChange={(e) => setPartName(e.target.value)}
               placeholder="Part yang ditunggu (opsional)"
               aria-label="Nama Part Utama"
-              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
+              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
             />
           </div>
 
@@ -713,7 +713,7 @@ export function InputBdPanel({
           <div className="sm:col-span-2 lg:col-span-1">
             <label
               htmlFor="quick-status-bd"
-              className="block text-[11px] font-semibold text-slate-600 mb-1"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
             >
               STATUS
             </label>
@@ -721,10 +721,10 @@ export function InputBdPanel({
               id="quick-status-bd"
               value={status}
               onChange={(e) => setStatus(e.target.value as BdStatus)}
-              className="w-full px-2.5 py-2 md:px-2 md:py-1.5 text-sm md:text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
+              className="w-full px-2.5 py-2 md:px-2 md:py-1.5 text-sm md:text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
             >
               {BD_STATUS_CATALOG.map((item) => (
-                <option key={item.code} value={item.code}>
+                <option key={item.code} value={item.code} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
                   {item.code} - {item.label}
                 </option>
               ))}
@@ -738,7 +738,7 @@ export function InputBdPanel({
           <div className="sm:col-span-2 lg:col-span-1">
             <label
               htmlFor="quick-ket-bd"
-              className="block text-[11px] font-semibold text-slate-600 mb-1"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
             >
               KETERANGAN PROBLEM / KELUHAN
             </label>
@@ -748,14 +748,14 @@ export function InputBdPanel({
               value={keterangan}
               onChange={(e) => setKeterangan(e.target.value)}
               placeholder="Tulis detail keluhan / problem mekanikal secara lengkap..."
-              className="w-full px-3 py-2 md:py-1.5 text-sm md:text-xs bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
+              className="w-full px-3 py-2 md:py-1.5 text-sm md:text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
             />
           </div>
 
           <div>
             <label
               htmlFor="quick-pic-mekanik"
-              className="block text-[11px] font-semibold text-slate-600 mb-1"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
             >
               PIC MEKANIK
             </label>
@@ -766,14 +766,14 @@ export function InputBdPanel({
               onChange={(e) => setPicMekanik(e.target.value)}
               placeholder="Nama mekanik"
               aria-label="PIC Mekanik"
-              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
           </div>
 
           <div>
             <label
               htmlFor="quick-etr-bd"
-              className="block text-[11px] font-semibold text-slate-600 mb-1"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
             >
               ETR SIAP (24:00)
             </label>
@@ -784,14 +784,14 @@ export function InputBdPanel({
               allowEmpty
               placeholder="HH:mm"
               ariaLabel="Estimasi Ready ETR"
-              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs font-mono tabular-nums bg-white border border-slate-300 rounded-md text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
           </div>
 
           <div>
             <label
               htmlFor="quick-etr-note"
-              className="block text-[11px] font-semibold text-slate-600 mb-1"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
             >
               KET. ESTIMASI READY
             </label>
@@ -803,14 +803,14 @@ export function InputBdPanel({
               onChange={(e) => setEtrNote(e.target.value)}
               placeholder="Troubleshooting / Rec. Part..."
               aria-label="Keterangan Estimasi Ready"
-              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
           </div>
 
           <div className="sm:col-span-2 lg:col-span-1">
             <button
               type="submit"
-              className="w-full px-4 py-2.5 md:py-1.5 min-h-[42px] md:min-h-[30px] text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="w-full px-4 py-2.5 md:py-1.5 min-h-[42px] md:min-h-[30px] text-xs font-semibold text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Pindah ke BD
             </button>
@@ -818,11 +818,11 @@ export function InputBdPanel({
         </div>
 
         {/* Row 3: Strict MR -> PR -> PO -> Status Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.15fr_0.9fr_0.9fr_1.15fr] gap-2 items-end pt-1 border-t border-slate-200/70">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.15fr_0.9fr_0.9fr_1.15fr] gap-2 items-end pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
           <div>
             <label
               htmlFor="quick-mr-bd"
-              className="block text-[11px] font-semibold text-slate-600 mb-1"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
             >
               NOMOR MR
             </label>
@@ -838,7 +838,7 @@ export function InputBdPanel({
           <div>
             <label
               htmlFor="quick-pr-number"
-              className="block text-[11px] font-semibold text-slate-600 mb-1"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
             >
               NOMOR PR
             </label>
@@ -849,14 +849,14 @@ export function InputBdPanel({
               onChange={(e) => setPrNumber(e.target.value.toUpperCase())}
               placeholder="PR-..."
               aria-label="Nomor PR Unit BD"
-              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs font-mono uppercase bg-white border border-slate-300 rounded-md text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs font-mono uppercase bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
           </div>
 
           <div>
             <label
               htmlFor="quick-po-number"
-              className="block text-[11px] font-semibold text-slate-600 mb-1"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
             >
               NOMOR PO
             </label>
@@ -867,14 +867,14 @@ export function InputBdPanel({
               onChange={(e) => setPoNumber(e.target.value.toUpperCase())}
               placeholder="PO-..."
               aria-label="Nomor PO Unit BD"
-              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs font-mono uppercase bg-white border border-slate-300 rounded-md text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs font-mono uppercase bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
           </div>
 
           <div>
             <label
               htmlFor="quick-part-status"
-              className="block text-[11px] font-semibold text-slate-600 mb-1"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
             >
               STATUS (MR - PR - PO)
             </label>
@@ -883,11 +883,11 @@ export function InputBdPanel({
               value={partStatus}
               onChange={(e) => setPartStatus(e.target.value as PartStatus)}
               aria-label="Status part MR PR PO"
-              className="w-full px-2 py-2 md:py-1.5 text-sm md:text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full px-2 py-2 md:py-1.5 text-sm md:text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
             >
-              <option value="">-- Status Part --</option>
+              <option value="" className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300">-- Status Part --</option>
               {PART_STATUS_CATALOG.map((item) => (
-                <option key={item.code} value={item.code}>
+                <option key={item.code} value={item.code} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
                   {item.label}
                 </option>
               ))}
@@ -896,16 +896,16 @@ export function InputBdPanel({
         </div>
 
         {formError && (
-          <p className="text-xs text-red-600 font-medium">{formError}</p>
+          <p className="text-xs text-red-600 dark:text-red-400 font-medium">{formError}</p>
         )}
 
         {restoredDraft && (
-          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-amber-50 border border-amber-200 rounded text-[11px] text-amber-900">
+          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded text-[11px] text-amber-900 dark:text-amber-200">
             <span>Draf input BD terakhir dipulihkan otomatis.</span>
             <button
               type="button"
               onClick={handleClearDraft}
-              className="inline-flex items-center gap-1 font-semibold text-amber-950 hover:underline cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 font-semibold text-amber-950 dark:text-amber-100 hover:underline cursor-pointer shrink-0"
             >
               <RotateCcw className="w-3 h-3" aria-hidden="true" />
               <span>Bersihkan Draf</span>
@@ -915,11 +915,11 @@ export function InputBdPanel({
       </form>
 
       {/* Filter Toolbar for BD Table */}
-      <div ref={listTopRef} className="px-3.5 sm:px-4 py-2 border-b border-slate-200 space-y-1.5">
+      <div ref={listTopRef} className="px-3.5 sm:px-4 py-2 border-b border-slate-200 dark:border-slate-800 space-y-1.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="relative flex-1 sm:max-w-xs">
             <Search
-              className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -928,12 +928,12 @@ export function InputBdPanel({
               onChange={(e) => setBdSearch(e.target.value)}
               placeholder="Cari unit, lokasi, MR, PIC, keterangan..."
               aria-label="Filter unit BD"
-              className="w-full pl-8 pr-3 py-2 md:py-1 text-sm md:text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full pl-8 pr-3 py-2 md:py-1 text-sm md:text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <div className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-md">
+            <div className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md">
               {(['ALL', 'PMSC', 'PMVV'] as const).map((grp) => (
                 <button
                   key={grp}
@@ -941,8 +941,8 @@ export function InputBdPanel({
                   onClick={() => setGroupFilter(grp)}
                   className={`min-h-[32px] md:min-h-0 px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
                     groupFilter === grp
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   {grp === 'ALL' ? 'Semua' : grp}
@@ -955,11 +955,11 @@ export function InputBdPanel({
               aria-label="Filter status unit BD"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'ALL' | BdStatus)}
-              className="flex-1 sm:flex-initial px-2.5 py-1.5 md:px-2 md:py-1 text-xs bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600 sm:max-w-[210px]"
+              className="flex-1 sm:flex-initial px-2.5 py-1.5 md:px-2 md:py-1 text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600 sm:max-w-[210px]"
             >
-              <option value="ALL">Status: Semua ({bdRecords.length})</option>
+              <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Status: Semua ({bdRecords.length})</option>
               {BD_STATUS_CATALOG.map((item) => (
-                <option key={item.code} value={item.code}>
+                <option key={item.code} value={item.code} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
                   {item.code} - {item.label} ({bdRecords.filter((r) => r.status === item.code).length})
                 </option>
               ))}
@@ -974,8 +974,8 @@ export function InputBdPanel({
               onClick={() => setOnlyWithMr((prev) => !prev)}
               className={`min-h-[30px] md:min-h-0 px-2.5 py-1 font-medium rounded border transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
                 onlyWithMr
-                  ? 'bg-blue-50 text-blue-800 border-blue-300 font-semibold'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200 border-blue-300 dark:border-blue-800 font-semibold'
+                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
               }`}
             >
               Ada Nomor MR ({withMrCount})
@@ -986,34 +986,34 @@ export function InputBdPanel({
               onClick={() => setOnlyAgingOver6h((prev) => !prev)}
               className={`min-h-[30px] md:min-h-0 px-2.5 py-1 font-medium rounded border transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
                 onlyAgingOver6h
-                  ? 'bg-amber-50 text-amber-800 border-amber-300 font-semibold'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-800 font-semibold'
+                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
               }`}
             >
               Aging ≥ 6 Jam ({agingOver6hCount})
             </button>
           </div>
 
-          <span className="font-mono tabular-nums text-slate-500">
+          <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
             Menampilkan {filteredBdRecords.length} dari {bdRecords.length} unit BD
           </span>
         </div>
       </div>
 
       {/* MOBILE CARD LIST VIEW (< md) */}
-      <div className="md:hidden divide-y divide-slate-200">
+      <div className="md:hidden divide-y divide-slate-200 dark:divide-slate-800">
         {filteredBdRecords.length === 0 ? (
           <div className="py-12 px-4 text-center">
             <div className="max-w-xs mx-auto space-y-2">
-              <div className="w-10 h-10 mx-auto rounded-md bg-slate-100 flex items-center justify-center text-slate-500">
+              <div className="w-10 h-10 mx-auto rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
                 <Wrench className="w-5 h-5" aria-hidden="true" />
               </div>
-              <p className="text-sm font-medium text-slate-800">
+              <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
                 {bdRecords.length === 0
                   ? 'Belum ada unit BD saat ini'
                   : 'Tidak ada data BD yang sesuai filter'}
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 {bdRecords.length === 0
                   ? 'Ketuk Tambah Unit BD Cepat di atas atau tombol Input BD di bawah layar.'
                   : 'Ubah kata kunci pencarian atau reset filter di atas.'}
@@ -1032,16 +1032,16 @@ export function InputBdPanel({
               <div
                 key={rec.id}
                 className={`p-3.5 space-y-3 transition-colors ${
-                  isRecentNew ? 'bg-blue-50/70' : 'bg-white'
+                  isRecentNew ? 'bg-blue-50/70 dark:bg-blue-950/35' : 'bg-white dark:bg-slate-900'
                 }`}
               >
                 {/* Card Top Row: No, Unit, Durasi, & RFU / Delete Actions */}
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center flex-wrap gap-1.5 min-w-0">
-                    <span className="text-xs font-mono tabular-nums text-slate-400">
+                    <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-slate-500">
                       #{idx + 1}
                     </span>
-                    <span className="text-sm font-mono font-bold text-slate-900 truncate">
+                    <span className="text-sm font-mono font-bold text-slate-900 dark:text-slate-100 truncate">
                       {rec.unitCode}
                     </span>
                     {isRecentNew && (
@@ -1052,16 +1052,16 @@ export function InputBdPanel({
                     <span
                       className={`px-1.5 py-0.5 text-[11px] font-mono tabular-nums rounded border shrink-0 ${
                         severity === 'critical'
-                          ? 'bg-red-50 text-red-700 border-red-200 font-semibold'
+                          ? 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900 font-semibold'
                           : severity === 'warning'
-                          ? 'bg-amber-50 text-amber-800 border-amber-200 font-medium'
-                          : 'bg-slate-50 text-slate-600 border-slate-200'
+                          ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-900 font-medium'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                       }`}
                     >
                       {formatDurationId(split.totalMinutes)}
                     </span>
                     {etrStatus?.isOverdue && (
-                      <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-red-50 text-red-700 border border-red-200 rounded shrink-0">
+                      <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900 rounded shrink-0">
                         Lewat ETR +{formatDurationId(etrStatus.deltaMinutes)}
                       </span>
                     )}
@@ -1071,7 +1071,7 @@ export function InputBdPanel({
                     <button
                       type="button"
                       onClick={() => onMarkRfu(rec.id)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[38px] text-xs font-semibold text-emerald-800 bg-emerald-50 active:bg-emerald-100 border border-emerald-200 rounded-md cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[38px] text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 active:bg-emerald-100 dark:active:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-900 rounded-md cursor-pointer whitespace-nowrap"
                     >
                       <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>RFU</span>
@@ -1080,7 +1080,7 @@ export function InputBdPanel({
                       type="button"
                       onClick={() => onCancelBd(rec.id)}
                       aria-label={`Batalkan BD ${rec.unitCode}`}
-                      className="min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 border border-slate-200 rounded-md cursor-pointer"
+                      className="min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -1090,18 +1090,18 @@ export function InputBdPanel({
                 {/* Jam BD & Status Row */}
                 <div className="grid grid-cols-[100px_1fr] gap-2 items-center">
                   <div>
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                    <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
                       JAM BD
                     </label>
                     <Time24Input
                       value={rec.jamBd}
                       ariaLabel={`Jam BD ${rec.unitCode}`}
                       onChange={(val) => onUpdateBd(rec.id, { jamBd: val })}
-                      className="w-full px-2.5 py-2 text-sm font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none"
+                      className="w-full px-2.5 py-2 text-sm font-mono tabular-nums bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                    <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
                       STATUS
                     </label>
                     <select
@@ -1113,7 +1113,7 @@ export function InputBdPanel({
                       className={`w-full px-2.5 py-2 text-sm font-medium rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-600 ${stStyle.bg} ${stStyle.text} ${stStyle.border}`}
                     >
                       {BD_STATUS_CATALOG.map((item) => (
-                        <option key={item.code} value={item.code} className="bg-white text-slate-900">
+                        <option key={item.code} value={item.code} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
                           {item.code} - {item.label}
                         </option>
                       ))}
@@ -1125,7 +1125,7 @@ export function InputBdPanel({
                 <div className="space-y-2">
                   <div className="grid grid-cols-[1fr_100px] gap-2 items-center">
                     <div>
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                      <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
                         PIC MEKANIK
                       </label>
                       <input
@@ -1134,11 +1134,11 @@ export function InputBdPanel({
                         aria-label={`PIC mekanik ${rec.unitCode}`}
                         placeholder="Nama mekanik..."
                         onChange={(e) => onUpdateBd(rec.id, { picMekanik: e.target.value })}
-                        className="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:text-slate-400"
+                        className="w-full px-2.5 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                      <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
                         ETR (24:00)
                       </label>
                       <Time24Input
@@ -1147,12 +1147,12 @@ export function InputBdPanel({
                         ariaLabel={`ETR ${rec.unitCode}`}
                         placeholder="HH:mm"
                         onChange={(val) => onUpdateBd(rec.id, { etr: val })}
-                        className="w-full px-2.5 py-2 text-sm font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none"
+                        className="w-full px-2.5 py-2 text-sm font-mono tabular-nums bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none"
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                    <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
                       KET. ESTIMASI READY
                     </label>
                     <input
@@ -1162,7 +1162,7 @@ export function InputBdPanel({
                       aria-label={`Keterangan Estimasi Ready ${rec.unitCode}`}
                       placeholder="Troubleshooting / Recommended Part..."
                       onChange={(e) => onUpdateBd(rec.id, { etrNote: e.target.value })}
-                      className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:text-slate-400"
+                      className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                     />
                   </div>
                 </div>
@@ -1170,7 +1170,7 @@ export function InputBdPanel({
                 {/* Lokasi & Nomor MR */}
                 <div className="grid grid-cols-1 gap-2">
                   <div>
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                    <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
                       POSISI / LOKASI
                     </label>
                     <input
@@ -1180,36 +1180,36 @@ export function InputBdPanel({
                       aria-label={`Posisi atau lokasi BD ${rec.unitCode}`}
                       placeholder="Isi posisi / lokasi..."
                       onChange={(e) => onUpdateBd(rec.id, { lokasi: e.target.value })}
-                      className="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:text-slate-400"
+                      className="w-full px-2.5 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                     />
                   </div>
 
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-semibold text-slate-500">
+                      <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                         ITEM · MR · PR / PO · STATUS ({getNonEmptyPartLines(rec).length} baris)
                       </span>
                       <button
                         type="button"
                         onClick={() => setEditingPartRecordId(rec.id)}
-                        className="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                        className="text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
                       >
                         Kelola Multi Baris
                       </button>
                     </div>
 
                     {getNonEmptyPartLines(rec).length > 1 ? (
-                      <div className="border border-slate-200 rounded-md divide-y divide-slate-100 bg-slate-50/70">
+                      <div className="border border-slate-200 dark:border-slate-700 rounded-md divide-y divide-slate-100 dark:divide-slate-800 bg-slate-50/70 dark:bg-slate-800/60">
                         {getNonEmptyPartLines(rec).map((pl, plIdx) => (
                           <div key={pl.id || plIdx} className="px-2.5 py-1.5 text-[11px] space-y-0.5">
                             {pl.item?.trim() && (
-                              <div className="font-semibold text-slate-800">{pl.item.trim()}</div>
+                              <div className="font-semibold text-slate-800 dark:text-slate-200">{pl.item.trim()}</div>
                             )}
-                            <div className="font-mono text-slate-700">
+                            <div className="font-mono text-slate-700 dark:text-slate-300">
                               {pl.mr || '-'} · {pl.prPo || '-'}
                             </div>
                             {pl.status && (
-                              <div className="text-slate-600 font-medium">{pl.status}</div>
+                              <div className="text-slate-600 dark:text-slate-400 font-medium">{pl.status}</div>
                             )}
                           </div>
                         ))}
@@ -1217,7 +1217,7 @@ export function InputBdPanel({
                     ) : (
                       <>
                         <div>
-                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                          <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
                             NOMOR MR
                           </label>
                           <InlineTableMrCell
@@ -1229,7 +1229,7 @@ export function InputBdPanel({
 
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                            <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
                               NOMOR PR
                             </label>
                             <input
@@ -1240,11 +1240,11 @@ export function InputBdPanel({
                               onChange={(e) =>
                                 onUpdateBd(rec.id, { prNumber: e.target.value.toUpperCase() })
                               }
-                              className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                              className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500"
                             />
                           </div>
                           <div>
-                            <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                            <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
                               NOMOR PO
                             </label>
                             <input
@@ -1255,13 +1255,13 @@ export function InputBdPanel({
                               onChange={(e) =>
                                 onUpdateBd(rec.id, { poNumber: e.target.value.toUpperCase() })
                               }
-                              className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                              className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500"
                             />
                           </div>
                         </div>
 
                         <div>
-                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                          <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
                             STATUS PART (MR - PR - PO)
                           </label>
                           <select
@@ -1276,11 +1276,11 @@ export function InputBdPanel({
                               PART_STATUS_STYLES[rec.partStatus ?? ''].border
                             }`}
                           >
-                            <option value="" className="bg-white text-slate-700">
+                            <option value="" className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300">
                               -- Pilih Status Part --
                             </option>
                             {PART_STATUS_CATALOG.map((item) => (
-                              <option key={item.code} value={item.code} className="bg-white text-slate-900">
+                              <option key={item.code} value={item.code} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
                                 {item.label}
                               </option>
                             ))}
@@ -1288,7 +1288,7 @@ export function InputBdPanel({
                         </div>
 
                         <div>
-                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                          <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
                             NAMA PART UTAMA
                           </label>
                           <input
@@ -1297,7 +1297,7 @@ export function InputBdPanel({
                             aria-label={`Nama part utama ${rec.unitCode}`}
                             placeholder="Nama part yang dibutuhkan..."
                             onChange={(e) => onUpdateBd(rec.id, { partName: e.target.value })}
-                            className="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:text-slate-400"
+                            className="w-full px-2.5 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                           />
                         </div>
                       </>
@@ -1305,7 +1305,7 @@ export function InputBdPanel({
                   </div>
 
                   {(split.waitingPartMinutes > 0 || split.isWaitingNow) && (
-                    <div className="px-2.5 py-1.5 bg-amber-50/70 border border-amber-200 rounded text-[11px] font-mono tabular-nums text-amber-900">
+                    <div className="px-2.5 py-1.5 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded text-[11px] font-mono tabular-nums text-amber-900 dark:text-amber-200">
                       Tunggu Part: <strong>{formatDurationId(split.waitingPartMinutes)}</strong>
                       {split.isWaitingNow ? ' (aktif)' : ''} · Kerja Mekanik:{' '}
                       <strong>{formatDurationId(split.activeRepairMinutes)}</strong>
@@ -1313,7 +1313,7 @@ export function InputBdPanel({
                   )}
 
                   <div>
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                    <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
                       KETERANGAN
                     </label>
                     <input
@@ -1322,7 +1322,7 @@ export function InputBdPanel({
                       aria-label={`Keterangan BD ${rec.unitCode}`}
                       placeholder="Isi keterangan..."
                       onChange={(e) => onUpdateBd(rec.id, { keterangan: e.target.value })}
-                      className="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:border-blue-600 focus:outline-none text-slate-900 placeholder:text-slate-400"
+                      className="w-full px-2.5 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                     />
                   </div>
                 </div>
@@ -1335,7 +1335,7 @@ export function InputBdPanel({
       {/* DESKTOP INLINE EDITABLE SPREADSHEET TABLE (md+) */}
       <div ref={tableScrollRef} className="hidden md:block overflow-x-auto ops-scroll">
         <table className="w-full text-left border-collapse">
-          <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
+          <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
             <tr>
               <th className="py-2 pl-3.5 pr-1.5 w-9 font-mono">NO</th>
               <th className="py-2 px-1.5 w-[96px]">UNIT BD</th>
@@ -1348,20 +1348,20 @@ export function InputBdPanel({
               <th className="py-2 pl-1.5 pr-3.5 text-right w-[78px]">AKSI</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 text-xs">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
             {filteredBdRecords.length === 0 ? (
               <tr>
                 <td colSpan={9} className="py-16 px-4 text-center">
                   <div className="max-w-sm mx-auto space-y-2">
-                    <div className="w-9 h-9 mx-auto rounded-md bg-slate-100 flex items-center justify-center text-slate-500">
+                    <div className="w-9 h-9 mx-auto rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
                       <Wrench className="w-4 h-4" aria-hidden="true" />
                     </div>
-                    <p className="text-sm font-medium text-slate-800">
+                    <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
                       {bdRecords.length === 0
                         ? 'Belum ada unit BD saat ini'
                         : 'Tidak ada data BD yang sesuai filter'}
                     </p>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
                       {bdRecords.length === 0
                         ? 'Pilih unit dari panel Unit Running atau ketik kode unit pada form di atas untuk memindahkannya ke daftar BD.'
                         : 'Ubah kata kunci pencarian atau reset filter di atas.'}
@@ -1381,16 +1381,18 @@ export function InputBdPanel({
                   <tr
                     key={rec.id}
                     className={`transition-colors align-top ${
-                      isRecentNew ? 'bg-blue-50/70 hover:bg-blue-50' : 'hover:bg-slate-50/80'
+                      isRecentNew
+                        ? 'bg-blue-50/70 dark:bg-blue-950/35 hover:bg-blue-50 dark:hover:bg-blue-950/50'
+                        : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
                     }`}
                   >
-                    <td className="py-2.5 pl-3.5 pr-1.5 font-mono tabular-nums text-slate-400">
+                    <td className="py-2.5 pl-3.5 pr-1.5 font-mono tabular-nums text-slate-400 dark:text-slate-500">
                       {idx + 1}
                     </td>
 
                     <td className="py-2.5 px-1.5 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono font-semibold text-slate-900">
+                        <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
                           {rec.unitCode}
                         </span>
                         {isRecentNew && (
@@ -1399,7 +1401,7 @@ export function InputBdPanel({
                           </span>
                         )}
                       </div>
-                      <div className="text-[10px] font-medium text-slate-400">
+                      <div className="text-[10px] font-medium text-slate-400 dark:text-slate-500">
                         {rec.fleetGroup}
                       </div>
                     </td>
@@ -1410,27 +1412,27 @@ export function InputBdPanel({
                           value={rec.jamBd}
                           ariaLabel={`Jam BD ${rec.unitCode}`}
                           onChange={(val) => onUpdateBd(rec.id, { jamBd: val })}
-                          className="w-full px-1.5 py-0.5 text-xs font-mono tabular-nums bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none"
+                          className="w-full px-1.5 py-0.5 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none"
                         />
                         <span
                           title={`BD sejak ${rec.tanggalBd} ${rec.jamBd}`}
                           className={`inline-block px-1.5 py-0.5 text-[10px] font-mono tabular-nums rounded border whitespace-nowrap ${
                             severity === 'critical'
-                              ? 'bg-red-50 text-red-700 border-red-200 font-semibold'
+                              ? 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900 font-semibold'
                               : severity === 'warning'
-                              ? 'bg-amber-50 text-amber-800 border-amber-200 font-medium'
-                              : 'bg-slate-50 text-slate-600 border-slate-200'
+                              ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-900 font-medium'
+                              : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                           }`}
                         >
                           {formatDurationId(split.totalMinutes)}
                         </span>
                         {(split.waitingPartMinutes > 0 || split.isWaitingNow) && (
                           <div className="text-[10px] font-mono tabular-nums leading-tight space-y-0.5">
-                            <div className="text-amber-700 font-medium">
+                            <div className="text-amber-700 dark:text-amber-400 font-medium">
                               Part: {formatDurationId(split.waitingPartMinutes)}
                               {split.isWaitingNow ? '●' : ''}
                             </div>
-                            <div className="text-slate-500">
+                            <div className="text-slate-500 dark:text-slate-400">
                               Kerja: {formatDurationId(split.activeRepairMinutes)}
                             </div>
                           </div>
@@ -1446,26 +1448,26 @@ export function InputBdPanel({
                         aria-label={`Posisi atau lokasi BD ${rec.unitCode}`}
                         placeholder="Lokasi..."
                         onChange={(e) => onUpdateBd(rec.id, { lokasi: e.target.value })}
-                        className="w-full px-1.5 py-1 text-xs bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-800 placeholder:text-slate-400"
+                        className="w-full px-1.5 py-1 text-xs bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                       />
                     </td>
 
                     <td className="py-2 px-1.5 space-y-1">
                       {getNonEmptyPartLines(rec).length > 1 ? (
                         <div className="space-y-1">
-                          <div className="border border-slate-200 rounded divide-y divide-slate-100 bg-slate-50/60 max-h-32 overflow-y-auto ops-scroll">
+                          <div className="border border-slate-200 dark:border-slate-700 rounded divide-y divide-slate-100 dark:divide-slate-800 bg-slate-50/60 dark:bg-slate-800/50 max-h-32 overflow-y-auto ops-scroll">
                             {getNonEmptyPartLines(rec).map((pl, plIdx) => (
                               <div key={pl.id || plIdx} className="px-1.5 py-1 text-[10px] leading-snug">
                                 {pl.item?.trim() && (
-                                  <div className="font-semibold text-slate-800 truncate">
+                                  <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
                                     {pl.item.trim()}
                                   </div>
                                 )}
-                                <div className="font-mono text-slate-700 truncate">
+                                <div className="font-mono text-slate-700 dark:text-slate-300 truncate">
                                   {pl.mr || '-'} | {pl.prPo || '-'}
                                 </div>
                                 {pl.status && (
-                                  <div className="text-slate-600 truncate">{pl.status}</div>
+                                  <div className="text-slate-600 dark:text-slate-400 truncate">{pl.status}</div>
                                 )}
                               </div>
                             ))}
@@ -1473,7 +1475,7 @@ export function InputBdPanel({
                           <button
                             type="button"
                             onClick={() => setEditingPartRecordId(rec.id)}
-                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
                           >
                             <Plus className="w-3 h-3" aria-hidden="true" />
                             <span>Kelola {getNonEmptyPartLines(rec).length} Baris Part / Excel</span>
@@ -1495,7 +1497,7 @@ export function InputBdPanel({
                               onChange={(e) =>
                                 onUpdateBd(rec.id, { prNumber: e.target.value.toUpperCase() })
                               }
-                              className="w-full px-1.5 py-0.5 text-[11px] font-mono uppercase bg-slate-50/70 hover:bg-white focus:bg-white border border-slate-200/80 hover:border-slate-300 focus:border-blue-600 rounded focus:outline-none text-slate-800 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                              className="w-full px-1.5 py-0.5 text-[11px] font-mono uppercase bg-slate-50/70 dark:bg-slate-950/70 hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-slate-200/80 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-600 rounded focus:outline-none text-slate-800 dark:text-slate-200 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500"
                             />
                             <input
                               type="text"
@@ -1505,7 +1507,7 @@ export function InputBdPanel({
                               onChange={(e) =>
                                 onUpdateBd(rec.id, { poNumber: e.target.value.toUpperCase() })
                               }
-                              className="w-full px-1.5 py-0.5 text-[11px] font-mono uppercase bg-slate-50/70 hover:bg-white focus:bg-white border border-slate-200/80 hover:border-slate-300 focus:border-blue-600 rounded focus:outline-none text-slate-800 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
+                              className="w-full px-1.5 py-0.5 text-[11px] font-mono uppercase bg-slate-50/70 dark:bg-slate-950/70 hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-slate-200/80 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-600 rounded focus:outline-none text-slate-800 dark:text-slate-200 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500"
                             />
                           </div>
                           <select
@@ -1520,14 +1522,14 @@ export function InputBdPanel({
                               PART_STATUS_STYLES[rec.partStatus ?? ''].border
                             }`}
                           >
-                            <option value="" className="bg-white text-slate-600">
+                            <option value="" className="bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400">
                               -- Status Part --
                             </option>
                             {PART_STATUS_CATALOG.map((item) => (
                               <option
                                 key={item.code}
                                 value={item.code}
-                                className="bg-white text-slate-900"
+                                className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                               >
                                 {item.label}
                               </option>
@@ -1540,13 +1542,13 @@ export function InputBdPanel({
                               aria-label={`Nama part utama ${rec.unitCode}`}
                               placeholder="Item / Nama part..."
                               onChange={(e) => onUpdateBd(rec.id, { partName: e.target.value })}
-                              className="w-full px-1.5 py-0.5 text-[11px] bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-700 placeholder:text-slate-400"
+                              className="w-full px-1.5 py-0.5 text-[11px] bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-700 dark:text-slate-300 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                             />
                             <button
                               type="button"
                               onClick={() => setEditingPartRecordId(rec.id)}
                               title="Tambah multi baris Item / MR / PR-PO / Status atau tempel dari Excel"
-                              className="px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+                              className="px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded cursor-pointer whitespace-nowrap shrink-0"
                             >
                               + Baris
                             </button>
@@ -1563,10 +1565,10 @@ export function InputBdPanel({
                           aria-label={`PIC Mekanik ${rec.unitCode}`}
                           placeholder="PIC mekanik..."
                           onChange={(e) => onUpdateBd(rec.id, { picMekanik: e.target.value })}
-                          className="w-full px-1.5 py-0.5 text-xs bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-800 placeholder:text-slate-400"
+                          className="w-full px-1.5 py-0.5 text-xs bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                         />
                         <div className="flex items-center gap-1 px-1.5">
-                          <span className="text-[10px] font-medium text-slate-400 shrink-0">
+                          <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 shrink-0">
                             ETR
                           </span>
                           <Time24Input
@@ -1575,13 +1577,13 @@ export function InputBdPanel({
                             ariaLabel={`ETR ${rec.unitCode}`}
                             placeholder="--:--"
                             onChange={(val) => onUpdateBd(rec.id, { etr: val })}
-                            className={`w-full px-1 py-0.5 text-[11px] font-mono tabular-nums bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none ${
-                              etrStatus?.isOverdue ? 'text-red-700 font-semibold' : 'text-slate-700'
+                            className={`w-full px-1 py-0.5 text-[11px] font-mono tabular-nums bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none ${
+                              etrStatus?.isOverdue ? 'text-red-700 dark:text-red-400 font-semibold' : 'text-slate-700 dark:text-slate-300'
                             }`}
                           />
                         </div>
                         {etrStatus?.isOverdue && (
-                          <div className="px-1.5 text-[10px] font-mono font-semibold text-red-700">
+                          <div className="px-1.5 text-[10px] font-mono font-semibold text-red-700 dark:text-red-400">
                             +{formatDurationId(etrStatus.deltaMinutes)} lewat ETR
                           </div>
                         )}
@@ -1592,7 +1594,7 @@ export function InputBdPanel({
                           aria-label={`Keterangan Estimasi Ready ${rec.unitCode}`}
                           placeholder="Ket. ETR (Troubleshoot / Rec. Part)..."
                           onChange={(e) => onUpdateBd(rec.id, { etrNote: e.target.value })}
-                          className="w-full px-1.5 py-0.5 text-[11px] bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-600 rounded focus:outline-none text-slate-700 placeholder:text-slate-400"
+                          className="w-full px-1.5 py-0.5 text-[11px] bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-700 dark:text-slate-300 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                         />
                       </div>
                     </td>
@@ -1604,7 +1606,7 @@ export function InputBdPanel({
                         aria-label={`Keterangan BD ${rec.unitCode}`}
                         placeholder="Isi keterangan problem / keluhan..."
                         onChange={(e) => onUpdateBd(rec.id, { keterangan: e.target.value })}
-                        className="w-full px-2 py-1 text-xs leading-snug bg-slate-50/70 hover:bg-white focus:bg-white border border-slate-200/80 hover:border-slate-300 focus:border-blue-600 rounded focus:outline-none text-slate-900 placeholder:text-slate-400 resize-y min-h-[44px]"
+                        className="w-full px-2 py-1 text-xs leading-snug bg-slate-50/70 dark:bg-slate-950/70 hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-slate-200/80 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-600 rounded focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-y min-h-[44px]"
                       />
                     </td>
 
@@ -1618,7 +1620,7 @@ export function InputBdPanel({
                         className={`w-full px-2 py-1 text-xs font-medium rounded border focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer ${stStyle.bg} ${stStyle.text} ${stStyle.border}`}
                       >
                         {BD_STATUS_CATALOG.map((item) => (
-                          <option key={item.code} value={item.code} className="bg-white text-slate-900">
+                          <option key={item.code} value={item.code} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
                             {item.code} - {item.label}
                           </option>
                         ))}
@@ -1631,7 +1633,7 @@ export function InputBdPanel({
                           type="button"
                           onClick={() => onMarkRfu(rec.id)}
                           title="Unit selesai perbaikan (RFU) & kembali ke Unit Running"
-                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-900 rounded transition-colors cursor-pointer whitespace-nowrap shrink-0"
                         >
                           <RotateCcw className="w-3 h-3" aria-hidden="true" />
                           <span>RFU</span>
@@ -1641,7 +1643,7 @@ export function InputBdPanel({
                           onClick={() => onCancelBd(rec.id)}
                           title="Batalkan input BD & kembalikan ke Unit Running"
                           aria-label={`Batalkan BD ${rec.unitCode}`}
-                          className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors cursor-pointer"
+                          className="p-1 text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>

@@ -90,7 +90,7 @@ export function StackedMrEditor({
       <div className="space-y-1.5 max-h-40 overflow-y-auto ops-scroll pr-0.5">
         {rows.map((rowVal, idx) => (
           <div key={`${idPrefix}-row-${idx}`} className="flex items-center gap-1.5">
-            <span className="text-[10px] font-mono tabular-nums text-slate-400 w-4 shrink-0 text-right">
+            <span className="text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500 w-4 shrink-0 text-right">
               {idx + 1}.
             </span>
             <input
@@ -109,7 +109,7 @@ export function StackedMrEditor({
               }}
               placeholder={idx === 0 ? 'Misal: MR-24011 (atau pisah koma)' : `Nomor MR ke-${idx + 1}`}
               aria-label={`Nomor MR ${idx + 1}`}
-              className={`flex-1 min-w-0 font-mono uppercase bg-white border border-slate-300 rounded-md text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 ${
+              className={`flex-1 min-w-0 font-mono uppercase bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 ${
                 compact ? 'px-2 py-1 text-xs' : 'px-2.5 py-1.5 text-xs'
               }`}
             />
@@ -118,7 +118,7 @@ export function StackedMrEditor({
                 type="button"
                 onClick={() => handleRemoveRow(idx)}
                 aria-label={`Hapus MR ${idx + 1}`}
-                className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded cursor-pointer shrink-0"
+                className="p-1 text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer shrink-0"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -131,12 +131,12 @@ export function StackedMrEditor({
         <button
           type="button"
           onClick={handleAddRow}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] md:min-h-0 md:px-2 md:py-1 text-xs md:text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] md:min-h-0 md:px-2 md:py-1 text-xs md:text-[11px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-950/80 border border-blue-200 dark:border-blue-800 rounded cursor-pointer whitespace-nowrap shrink-0"
         >
           <Plus className="w-3.5 h-3.5 md:w-3 md:h-3" aria-hidden="true" />
           <span>Tambah MR</span>
         </button>
-        <span className="text-[10px] text-slate-400">
+        <span className="text-[10px] text-slate-400 dark:text-slate-500">
           Pisah koma atau tekan Enter
         </span>
       </div>
@@ -200,29 +200,29 @@ export function CompactMrInput({
           setDraft(formatted);
         }}
         placeholder={placeholder}
-        className="w-full min-w-0 px-2.5 py-2 md:py-1.5 text-sm md:text-xs font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
+        className="w-full min-w-0 px-2.5 py-2 md:py-1.5 text-sm md:text-xs font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
       />
       <button
         type="button"
         onClick={() => setPopoverOpen((prev) => !prev)}
         title="Tambah / kelola beberapa Nomor MR"
         aria-label="Kelola daftar Nomor MR"
-        className="inline-flex items-center gap-0.5 px-2.5 py-2 md:py-1.5 min-h-[40px] md:min-h-0 text-xs md:text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+        className="inline-flex items-center gap-0.5 px-2.5 py-2 md:py-1.5 min-h-[40px] md:min-h-0 text-xs md:text-[11px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-950/80 border border-blue-200 dark:border-blue-800 rounded-md cursor-pointer whitespace-nowrap shrink-0"
       >
         <Plus className="w-3.5 h-3.5 md:w-3 md:h-3" aria-hidden="true" />
         <span>MR</span>
       </button>
 
       {popoverOpen && (
-        <div className="absolute right-0 top-full mt-1 z-30 w-[min(18rem,calc(100vw-2.5rem))] bg-white border border-slate-200 rounded-lg shadow-lg p-3 space-y-2">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
-            <span className="text-[11px] font-semibold text-slate-800">
+        <div className="absolute right-0 top-full mt-1 z-30 w-[min(18rem,calc(100vw-2.5rem))] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-lg p-3 space-y-2">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-1.5">
+            <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
               Daftar Nomor MR ({value.length})
             </span>
             <button
               type="button"
               onClick={() => setPopoverOpen(false)}
-              className="text-xs md:text-[11px] font-medium text-blue-700 hover:underline cursor-pointer px-1 py-0.5"
+              className="text-xs md:text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer px-1 py-0.5"
             >
               Selesai
             </button>
@@ -285,30 +285,30 @@ export function InlineTableMrCell({ unitCode, value, onChange }: InlineTableMrCe
             ? `${normalized.join(', ')} (klik untuk ubah / tambah MR)`
             : 'Klik untuk isi atau tambah Nomor MR'
         }
-        className="w-full text-left px-2.5 py-2 md:px-2 md:py-1 min-h-[40px] md:min-h-0 text-sm md:text-xs rounded border border-slate-200 md:border-transparent hover:border-slate-200 bg-white md:bg-transparent hover:bg-white focus:outline-none focus:border-blue-600 flex items-center justify-between gap-1.5 cursor-pointer group"
+        className="w-full text-left px-2.5 py-2 md:px-2 md:py-1 min-h-[40px] md:min-h-0 text-sm md:text-xs rounded border border-slate-200 dark:border-slate-700 md:border-transparent hover:border-slate-200 dark:hover:border-slate-700 bg-white dark:bg-slate-950 md:bg-transparent md:dark:bg-transparent hover:bg-white dark:hover:bg-slate-900 focus:outline-none focus:border-blue-600 flex items-center justify-between gap-1.5 cursor-pointer group"
       >
         <span
           className={`truncate font-mono tabular-nums ${
-            normalized.length > 0 ? 'text-slate-900 font-medium' : 'font-sans text-slate-400'
+            normalized.length > 0 ? 'text-slate-900 dark:text-slate-100 font-medium' : 'font-sans text-slate-400 dark:text-slate-500'
           }`}
         >
           {normalized.length > 0 ? normalized.join(', ') : 'Isi / + MR...'}
         </span>
-        <span className="text-xs md:text-[10px] font-semibold text-blue-700 opacity-85 md:opacity-70 group-hover:opacity-100 whitespace-nowrap shrink-0">
+        <span className="text-xs md:text-[10px] font-semibold text-blue-700 dark:text-blue-400 opacity-85 md:opacity-70 group-hover:opacity-100 whitespace-nowrap shrink-0">
           + MR
         </span>
       </button>
 
       {editing && (
-        <div className="absolute left-0 top-full mt-1 z-30 w-full sm:w-72 min-w-[240px] max-w-[calc(100vw-2.5rem)] bg-white border border-slate-200 rounded-lg shadow-lg p-3 space-y-2">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
-            <span className="text-[11px] font-semibold text-slate-800 font-mono">
+        <div className="absolute left-0 top-full mt-1 z-30 w-full sm:w-72 min-w-[240px] max-w-[calc(100vw-2.5rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-lg p-3 space-y-2">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-1.5">
+            <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 font-mono">
               MR — {unitCode} ({normalized.length})
             </span>
             <button
               type="button"
               onClick={() => setEditing(false)}
-              className="text-xs md:text-[11px] font-medium text-blue-700 hover:underline cursor-pointer px-1 py-0.5"
+              className="text-xs md:text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer px-1 py-0.5"
             >
               Tutup
             </button>

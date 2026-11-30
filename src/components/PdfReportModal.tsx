@@ -741,30 +741,30 @@ export function PdfReportModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center p-2 sm:p-4 print-modal-root"
+      className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-[1px] flex items-center justify-center p-2 sm:p-4 print-modal-root"
       role="dialog"
       aria-modal="true"
       aria-labelledby="pdf-report-modal-title"
     >
-      <div className="bg-white border border-slate-200 rounded-lg shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden print-sheet-wrapper">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden print-sheet-wrapper">
         {/* Non-Print Configuration Header & Toolbar */}
-        <div className="no-print px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-200 space-y-3 shrink-0">
+        <div className="no-print px-4 sm:px-5 py-3.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 space-y-3 shrink-0">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-md bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0 mt-0.5">
+              <div className="w-8 h-8 rounded-md bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0 mt-0.5">
                 <FileText className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
                 <h2
                   id="pdf-report-modal-title"
-                  className="text-sm sm:text-base font-bold text-slate-900"
+                  className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100"
                 >
                   Unduh Laporan PDF (Berkala &amp; Khusus Waiting Part)
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Pilih jenis laporan berkala atau{' '}
-                  <strong className="text-red-700">Waiting Part</strong>, lalu klik{' '}
-                  <strong className="text-slate-700">Cetak / Simpan PDF</strong> untuk dibagikan via WhatsApp atau Email.
+                  <strong className="text-red-700 dark:text-red-400">Waiting Part</strong>, lalu klik{' '}
+                  <strong className="text-slate-700 dark:text-slate-200">Cetak / Simpan PDF</strong> untuk dibagikan via WhatsApp atau Email.
                 </p>
               </div>
             </div>
@@ -773,19 +773,19 @@ export function PdfReportModal({
               type="button"
               onClick={onClose}
               aria-label="Tutup modal laporan PDF"
-              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 rounded-md cursor-pointer shrink-0"
+              className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700 rounded-md cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
 
           {/* Row 1: 5 Report Modes + Period/Filter Picker + Group Filter */}
-          <div className="pt-2 border-t border-slate-200/80 grid grid-cols-1 lg:grid-cols-12 gap-2.5 text-xs">
+          <div className="pt-2 border-t border-slate-200/80 dark:border-slate-700/80 grid grid-cols-1 lg:grid-cols-12 gap-2.5 text-xs">
             <div className="lg:col-span-5 space-y-1">
-              <span className="block text-[11px] font-semibold text-slate-600">
+              <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 JENIS LAPORAN PDF
               </span>
-              <div className="inline-flex flex-wrap items-center p-0.5 bg-slate-200/80 rounded-md w-full sm:w-auto">
+              <div className="inline-flex flex-wrap items-center p-0.5 bg-slate-200/80 dark:bg-slate-800 border border-transparent dark:border-slate-700 rounded-md w-full sm:w-auto">
                 {(['HOURLY', 'DAILY', 'WEEKLY', 'MONTHLY', 'WAITING_PART'] as const).map((mode) => (
                   <button
                     key={mode}
@@ -794,9 +794,9 @@ export function PdfReportModal({
                     className={`flex-1 sm:flex-initial min-h-[34px] sm:min-h-0 px-2.5 py-1.5 text-[11px] font-medium rounded cursor-pointer whitespace-nowrap transition-colors ${
                       reportMode === mode
                         ? mode === 'WAITING_PART'
-                          ? 'bg-white text-red-700 shadow-xs font-semibold'
-                          : 'bg-white text-blue-800 shadow-xs font-semibold'
-                        : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-white dark:bg-slate-900 text-red-700 dark:text-red-400 shadow-xs font-semibold'
+                          : 'bg-white dark:bg-slate-900 text-blue-800 dark:text-blue-300 shadow-xs font-semibold'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                   >
                     {MODE_LABELS[mode]}
@@ -806,7 +806,7 @@ export function PdfReportModal({
             </div>
 
             <div className="lg:col-span-4 space-y-1">
-              <span className="block text-[11px] font-semibold text-slate-600">
+              <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 {reportMode === 'WAITING_PART'
                   ? 'FILTER STATUS WAITING PART & GRUP'
                   : reportMode === 'HOURLY'
@@ -823,10 +823,14 @@ export function PdfReportModal({
                     aria-label="Filter unit waiting part untuk PDF"
                     value={waitPartFilter}
                     onChange={(e) => setWaitPartFilter(e.target.value as WaitPartFilter)}
-                    className="px-2 py-1.5 text-[11px] font-medium bg-white border border-slate-300 rounded text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-600"
+                    className="px-2 py-1.5 text-[11px] font-medium bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-red-600"
                   >
                     {(Object.keys(WAIT_PART_FILTER_LABELS) as WaitPartFilter[]).map((key) => (
-                      <option key={key} value={key}>
+                      <option
+                        key={key}
+                        value={key}
+                        className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                      >
                         {WAIT_PART_FILTER_LABELS[key]}
                       </option>
                     ))}
@@ -834,53 +838,53 @@ export function PdfReportModal({
                 )}
 
                 {reportMode === 'HOURLY' && (
-                  <div className="inline-flex items-center gap-1.5 bg-white border border-slate-300 rounded px-2 py-1">
-                    <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                  <div className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded px-2 py-1">
+                    <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" aria-hidden="true" />
                     <input
                       type="date"
                       value={selectedShiftDate}
                       onChange={(e) => setSelectedShiftDate(e.target.value || currentOperationalShift)}
                       aria-label="Tanggal shift laporan per jam"
-                      className="text-[11px] font-mono text-slate-800 bg-transparent focus:outline-none"
+                      className="text-[11px] font-mono text-slate-800 dark:text-slate-100 bg-transparent focus:outline-none dark:[color-scheme:dark]"
                     />
                   </div>
                 )}
 
                 {reportMode === 'DAILY' && (
-                  <div className="inline-flex items-center gap-1.5 bg-white border border-slate-300 rounded px-2 py-1">
-                    <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                  <div className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded px-2 py-1">
+                    <Calendar className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" aria-hidden="true" />
                     <input
                       type="date"
                       value={selectedDayDate}
                       onChange={(e) => setSelectedDayDate(e.target.value || todayStr)}
                       aria-label="Tanggal laporan harian"
-                      className="text-[11px] font-mono text-slate-800 bg-transparent focus:outline-none"
+                      className="text-[11px] font-mono text-slate-800 dark:text-slate-100 bg-transparent focus:outline-none dark:[color-scheme:dark]"
                     />
                   </div>
                 )}
 
                 {reportMode === 'WEEKLY' && (
-                  <div className="inline-flex items-center gap-1.5 bg-white border border-slate-300 rounded px-2 py-1">
-                    <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                  <div className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded px-2 py-1">
+                    <Calendar className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" aria-hidden="true" />
                     <input
                       type="date"
                       value={weeklyEndDate}
                       onChange={(e) => setWeeklyEndDate(e.target.value || todayStr)}
                       aria-label="Tanggal akhir laporan 7 hari"
-                      className="text-[11px] font-mono text-slate-800 bg-transparent focus:outline-none"
+                      className="text-[11px] font-mono text-slate-800 dark:text-slate-100 bg-transparent focus:outline-none dark:[color-scheme:dark]"
                     />
                   </div>
                 )}
 
                 {reportMode === 'MONTHLY' && (
-                  <div className="inline-flex items-center gap-1.5 bg-white border border-slate-300 rounded px-2 py-1">
-                    <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                  <div className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded px-2 py-1">
+                    <Calendar className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" aria-hidden="true" />
                     <input
                       type="month"
                       value={selectedMonth}
                       onChange={(e) => setSelectedMonth(e.target.value || todayStr.slice(0, 7))}
                       aria-label="Bulan laporan bulanan"
-                      className="text-[11px] font-mono text-slate-800 bg-transparent focus:outline-none"
+                      className="text-[11px] font-mono text-slate-800 dark:text-slate-100 bg-transparent focus:outline-none dark:[color-scheme:dark]"
                     />
                   </div>
                 )}
@@ -889,18 +893,18 @@ export function PdfReportModal({
                   aria-label="Filter grup armada untuk PDF"
                   value={groupFilter}
                   onChange={(e) => setGroupFilter(e.target.value as 'ALL' | FleetGroup)}
-                  className="px-2 py-1.5 text-[11px] font-medium bg-white border border-slate-300 rounded text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="px-2 py-1.5 text-[11px] font-medium bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
                 >
-                  <option value="ALL">Semua Grup</option>
-                  <option value="PMSC">PMSC</option>
-                  <option value="PMVV">PMVV</option>
-                  <option value="LAINNYA">LAINNYA</option>
+                  <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Semua Grup</option>
+                  <option value="PMSC" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">PMSC</option>
+                  <option value="PMVV" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">PMVV</option>
+                  <option value="LAINNYA" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">LAINNYA</option>
                 </select>
               </div>
             </div>
 
             <div className="lg:col-span-3 space-y-1">
-              <span className="block text-[11px] font-semibold text-slate-600">
+              <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 PENYUSUN &amp; CATATAN
               </span>
               <div className="grid grid-cols-2 gap-1.5">
@@ -910,7 +914,7 @@ export function PdfReportModal({
                   onChange={(e) => setAuthorName(e.target.value)}
                   placeholder="Disusun oleh..."
                   aria-label="Disusun oleh"
-                  className="px-2 py-1.5 text-[11px] bg-white border border-slate-300 rounded text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="px-2 py-1.5 text-[11px] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
                 <input
                   type="text"
@@ -918,7 +922,7 @@ export function PdfReportModal({
                   onChange={(e) => setShiftNote(e.target.value)}
                   placeholder="Catatan shift/catatan..."
                   aria-label="Catatan shift"
-                  className="px-2 py-1.5 text-[11px] bg-white border border-slate-300 rounded text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="px-2 py-1.5 text-[11px] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
               </div>
             </div>
@@ -926,31 +930,31 @@ export function PdfReportModal({
 
           {/* Row 2: Sections included */}
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-[11px] font-semibold text-slate-600 mr-1">
+            <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mr-1">
               ISI LAPORAN:
             </span>
 
-            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded cursor-pointer select-none">
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={includeSummary}
                 onChange={(e) => setIncludeSummary(e.target.checked)}
-                className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-blue-700 focus:ring-blue-600"
               />
-              <span className="font-medium text-slate-800">
+              <span className="font-medium text-slate-800 dark:text-slate-200">
                 {isWaitingPartMode ? 'Ringkasan & KPI Waiting Part' : 'Ringkasan & KPI'}
               </span>
             </label>
 
             {!isWaitingPartMode && hasDetailSection && (
-              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded cursor-pointer select-none">
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={includePeriodDetail}
                   onChange={(e) => setIncludePeriodDetail(e.target.checked)}
-                  className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                  className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-blue-700 focus:ring-blue-600"
                 />
-                <span className="font-medium text-slate-800">
+                <span className="font-medium text-slate-800 dark:text-slate-200">
                   {reportMode === 'HOURLY'
                     ? 'Tabel PA Per Jam (25 Slot)'
                     : 'Rekap Harian & Top Masalah'}
@@ -958,14 +962,14 @@ export function PdfReportModal({
               </label>
             )}
 
-            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded cursor-pointer select-none">
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={includeBdList}
                 onChange={(e) => setIncludeBdList(e.target.checked)}
-                className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-blue-700 focus:ring-blue-600"
               />
-              <span className="font-medium text-slate-800">
+              <span className="font-medium text-slate-800 dark:text-slate-200">
                 {isWaitingPartMode
                   ? `Tabel MR · PR/PO · Status (${waitingPartFiltered.length} Unit)`
                   : `Unit BD Aktif (${scopedBd.length})`}
@@ -973,14 +977,14 @@ export function PdfReportModal({
             </label>
 
             {!isWaitingPartMode && (
-              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded cursor-pointer select-none">
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={includeRfuList}
                   onChange={(e) => setIncludeRfuList(e.target.checked)}
-                  className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                  className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-blue-700 focus:ring-blue-600"
                 />
-                <span className="font-medium text-slate-800">
+                <span className="font-medium text-slate-800 dark:text-slate-200">
                   Riwayat RFU ({scopedRfu.length})
                 </span>
               </label>
@@ -989,13 +993,13 @@ export function PdfReportModal({
         </div>
 
         {/* Scrollable Preview Area (Becomes Full Unbounded Print Document on Print) */}
-        <div className="flex-1 overflow-y-auto ops-scroll bg-slate-100/80 p-3 sm:p-6 print-sheet-wrapper">
+        <div className="flex-1 overflow-y-auto ops-scroll bg-slate-100/80 dark:bg-slate-950/80 p-3 sm:p-6 print-sheet-wrapper">
           {nothingSelected ? (
-            <div className="no-print max-w-md mx-auto my-12 bg-white border border-slate-200 rounded-lg p-6 text-center space-y-2">
-              <p className="text-sm font-semibold text-slate-900">
+            <div className="no-print max-w-md mx-auto my-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 text-center space-y-2">
+              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Belum ada bagian laporan yang dipilih
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Centang minimal satu bagian di toolbar atas untuk melihat pratinjau PDF.
               </p>
             </div>
@@ -2111,16 +2115,16 @@ export function PdfReportModal({
         </div>
 
         {/* Non-Print Footer Action Bar */}
-        <div className="no-print px-4 sm:px-5 py-3 bg-white border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
-          <p className="hidden sm:block text-[11px] text-slate-500">
+        <div className="no-print px-4 sm:px-5 py-3 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+          <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400">
             Tips: Pada dialog cetak browser, pilih tujuan{' '}
-            <strong className="text-slate-700">Save as PDF / Simpan sebagai PDF</strong>.
+            <strong className="text-slate-700 dark:text-slate-200">Save as PDF / Simpan sebagai PDF</strong>.
           </p>
           <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[40px] sm:min-h-0 px-4 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer"
+              className="min-h-[40px] sm:min-h-0 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer"
             >
               Tutup
             </button>
@@ -2128,7 +2132,7 @@ export function PdfReportModal({
               type="button"
               onClick={handleTriggerPrint}
               disabled={nothingSelected}
-              className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-md cursor-pointer whitespace-nowrap"
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:opacity-50 rounded-md cursor-pointer whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Cetak / Simpan PDF ({MODE_LABELS[reportMode]})</span>
