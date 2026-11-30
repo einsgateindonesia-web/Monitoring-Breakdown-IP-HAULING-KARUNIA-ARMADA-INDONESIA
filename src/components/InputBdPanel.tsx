@@ -781,6 +781,7 @@ export function InputBdPanel({
               id="quick-etr-bd"
               value={etr}
               onChange={setEtr}
+              allowEmpty
               placeholder="HH:mm"
               ariaLabel="Estimasi Ready ETR"
               className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs font-mono tabular-nums bg-white border border-slate-300 rounded-md text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
@@ -1142,6 +1143,7 @@ export function InputBdPanel({
                       </label>
                       <Time24Input
                         value={rec.etr ?? ''}
+                        allowEmpty
                         ariaLabel={`ETR ${rec.unitCode}`}
                         placeholder="HH:mm"
                         onChange={(val) => onUpdateBd(rec.id, { etr: val })}
@@ -1569,6 +1571,7 @@ export function InputBdPanel({
                           </span>
                           <Time24Input
                             value={rec.etr ?? ''}
+                            allowEmpty
                             ariaLabel={`ETR ${rec.unitCode}`}
                             placeholder="--:--"
                             onChange={(val) => onUpdateBd(rec.id, { etr: val })}

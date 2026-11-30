@@ -601,6 +601,9 @@ export function buildWhatsappReport(
           });
         }
         lines.push(`   • Ket: ${ket}`);
+        if (idx < items.length - 1) {
+          lines.push('');
+        }
       });
     });
   }
@@ -624,6 +627,9 @@ export function buildWhatsappReport(
         lines.push(
           `${idx + 1}. *${rec.unitCode}* [${rec.status}] | Estimasi Ready: ${etr}${etrKet}`
         );
+        if (idx < estimasiReadyRecords.length - 1) {
+          lines.push('');
+        }
       });
     }
   }
@@ -693,6 +699,9 @@ export function buildSparepartWhatsappReport(bdRecords: BreakdownRecord[]): stri
       }
       if (rec.partNote?.trim()) {
         lines.push(`   • Catatan: ${rec.partNote.trim()}`);
+      }
+      if (idx < partUnits.length - 1) {
+        lines.push('');
       }
     });
   }

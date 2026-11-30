@@ -410,6 +410,7 @@ export function AreaDashboardBdView({
                       </span>
                       <Time24Input
                         value={rec.etr ?? ''}
+                        allowEmpty
                         ariaLabel={`Estimasi Ready ${rec.unitCode}`}
                         placeholder="HH:mm"
                         onChange={(val) => onUpdateBd(rec.id, { etr: val })}

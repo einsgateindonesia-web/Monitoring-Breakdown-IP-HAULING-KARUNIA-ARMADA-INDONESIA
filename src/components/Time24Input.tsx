@@ -6,6 +6,7 @@ interface Time24InputProps {
   onChange: (formatted24h: string) => void;
   ariaLabel?: string;
   required?: boolean;
+  allowEmpty?: boolean;
   className?: string;
   placeholder?: string;
 }
@@ -56,6 +57,7 @@ export function Time24Input({
   onChange,
   ariaLabel,
   required,
+  allowEmpty = false,
   className = '',
   placeholder = '00:00',
 }: Time24InputProps) {
@@ -66,6 +68,14 @@ export function Time24Input({
   }, [value]);
 
   const commitDraft = () => {
+    const trimmed = draft.trim();
+    if (allowEmpty && (trimmed === '' || trimmed === '-')) {
+      setDraft('');
+      if (value !== '') {
+        onChange('');
+      }
+      return;
+    }
     const normalized = normalizeTime24(draft);
     if (normalized) {
       setDraft(normalized);
@@ -89,8 +99,17 @@ export function Time24Input({
       value={draft}
       placeholder={placeholder}
       onChange={(e) => {
-        const raw = e.target.value.replace(/[^0-9:.]/g, '');
+        const raw = allowEmpty
+          ? e.target.value.replace(/[^0-9:.-]/g, '')
+          : e.target.value.replace(/[^0-9:.]/g, '');
         setDraft(raw);
+        const trimmed = raw.trim();
+        if (allowEmpty && trimmed === '') {
+          if (value !== '') {
+            onChange('');
+          }
+          return;
+        }
         // Auto-propagate immediately when already valid HH:mm (e.g. "14:30" or "24:00")
         if (/^\d{2}:\d{2}$/.test(raw)) {
           const normalized = normalizeTime24(raw);

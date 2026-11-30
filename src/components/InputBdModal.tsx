@@ -459,8 +459,9 @@ export function InputBdModal({
               <Time24Input
                 id="modal-etr-bd"
                 value={etr}
+                allowEmpty
                 onChange={setEtr}
-                placeholder="HH:mm"
+                placeholder="HH:mm (Opsional)"
                 className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
