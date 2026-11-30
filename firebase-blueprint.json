@@ -153,7 +153,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["admin", "operator"]
+          "enum": ["admin", "operator", "scm"]
         },
         "addedByUid": {
           "type": "string",
@@ -211,7 +211,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["admin", "operator"]
+          "enum": ["admin", "operator", "scm"]
         },
         "inviteCode": {
           "type": "string",
@@ -262,6 +262,31 @@
         "records": {
           "type": "object",
           "description": "Map of bdId to BreakdownRecord (max 500 active BD records)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByName": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": ["records", "updatedAt", "updatedByUid", "updatedByName"]
+    },
+    "WorkspaceScmTrackingDoc": {
+      "title": "WorkspaceScmTrackingDoc",
+      "description": "Dedicated SCM part procurement tracking map keyed by active B1 breakdown record ID.",
+      "type": "object",
+      "properties": {
+        "records": {
+          "type": "object",
+          "description": "Map of bdId to ScmPartTrackingRecord (max 500 entries)."
         },
         "updatedAt": {
           "type": "string",
@@ -493,6 +518,10 @@
     "/workspaces/{workspaceId}/board/activeBd": {
       "schema": { "$ref": "#/entities/WorkspaceActiveBdDoc" },
       "description": "Live active breakdown records map."
+    },
+    "/workspaces/{workspaceId}/board/scmTracking": {
+      "schema": { "$ref": "#/entities/WorkspaceScmTrackingDoc" },
+      "description": "Live SCM part tracking records map for B1 breakdown units."
     },
     "/workspaces/{workspaceId}/board/meta": {
       "schema": { "$ref": "#/entities/WorkspaceMetaDoc" },

@@ -9,7 +9,8 @@
 6. **Temporal & Structural Integrity**: All `createdAt`, `joinedAt`, and `updatedAt` timestamps must equal `request.time`. All `updatedByUid` fields must equal `request.auth.uid`. Every document enforces strict `hasAll`/`hasOnly` keys on create and `affectedKeys().hasOnly(...)` on update, plus `.size()` limits on all strings, maps, and arrays.
 
 7. **Admin-Only High-Risk Mutations**: Modifying master fleet population (`board/fleet`), updating `targetPaPct` on `board/meta`, removing/clearing RFU logs (`rfuMonths/*`), and managing team roles/invites strictly require `isWorkspaceAdmin(workspaceId)`.
-8. **Immutable Audit Trail**: `board/auditLog` allows members to read (`get`) and append bounded entries (`<= 150`) with `updatedByUid == request.auth.uid` and `updatedAt == request.time`, while prohibiting deletion (`allow delete: if false`).
+8. **Immutable Audit Trail**: `board/auditLog` allows operational members to read (`get`) and workspace members to append bounded entries (`<= 150`) with `updatedByUid == request.auth.uid` and `updatedAt == request.time`, while prohibiting deletion (`allow delete: if false`).
+9. **SCM Role Isolation**: Members with `role == 'scm'` can only read `board/activeBd` and read/write `board/scmTracking`. They are strictly denied write access to `board/activeBd`, `board/fleet`, `board/meta`, `rfuMonths/*`, `hourlyMonths/*`, and `board/sheetConfig`, and denied read access to `board/fleet`, `board/meta`, `board/auditLog`, `board/sheetConfig`, `rfuMonths/*`, and `hourlyMonths/*`.
 
 ## 2. The "Dirty Dozen" Attack Payloads
 1. **Unauthenticated Read/Write**: Read `workspaces/ip-hauling-kai/board/activeBd` with `auth == null` -> `PERMISSION_DENIED`.
@@ -23,4 +24,5 @@
 9. **ID Poisoning / 1MB String Exhaustion**: Attacker uses a 2KB document ID or sends a 500-char `displayName` -> `PERMISSION_DENIED`.
 10. **PII Cross-User Read**: Signed-in coworker tries to `get` `users/{otherUid}/private/info` -> `PERMISSION_DENIED`.
 11. **Invite Enumeration Scraping**: Non-owner signed-in user attempts `list` on `workspaces/ip-hauling-kai/invites` -> `PERMISSION_DENIED`.
-12. **Immutable Ownership & Operator RBAC Tampering**: Operator attempts to change `ownerUid`, overwrite `board/fleet`, modify `targetPaPct`, or delete/clear `rfuMonths` records -> `PERMISSION_DENIED`.
+12. **Immutable Ownership & Operator/SCM RBAC Tampering**: Operator attempts to change `ownerUid`, overwrite `board/fleet`, modify `targetPaPct`, or delete/clear `rfuMonths` records -> `PERMISSION_DENIED`. SCM role attempts to write `board/activeBd`, read/write `rfuMonths/*`, `hourlyMonths/*`, `board/fleet`, `board/meta`, or `board/sheetConfig` -> `PERMISSION_DENIED`.
+

@@ -6,6 +6,7 @@ import {
   PartProcurementLine,
   PartStatus,
   RfuHistoryRecord,
+  ScmPartTrackingRecord,
 } from '../types/fleet';
 
 export function getCurrentTimeHHMM(): string {
@@ -255,12 +256,16 @@ export function formatPrPoDisplay(prNumber?: string, poNumber?: string): string 
 }
 
 export function cleanPartLineItem(line: PartProcurementLine, fallbackIdx = 0): PartProcurementLine {
+  const vendor = String(line.vendor ?? '').trim().slice(0, 100);
+  const eta = String(line.eta ?? '').trim().slice(0, 80);
   return {
     id: String(line.id || `pl-${Date.now()}-${fallbackIdx}`).slice(0, 64),
     item: String(line.item ?? '').slice(0, 120),
     mr: String(line.mr ?? '').trim().toUpperCase().slice(0, 60),
     prPo: String(line.prPo ?? '').trim().slice(0, 160),
     status: String(line.status ?? '').trim().slice(0, 120),
+    ...(vendor ? { vendor } : {}),
+    ...(eta ? { eta } : {}),
   };
 }
 
@@ -707,6 +712,287 @@ export function buildSparepartWhatsappReport(bdRecords: BreakdownRecord[]): stri
   }
 
   return lines.join('\n');
+}
+
+export function getEffectiveScmLines(
+  bd: BreakdownRecord,
+  scmRec?: ScmPartTrackingRecord
+): PartProcurementLine[] {
+  if (scmRec && Array.isArray(scmRec.lines) && scmRec.lines.length > 0) {
+    return scmRec.lines;
+  }
+  return getNonEmptyPartLines(bd);
+}
+
+export function parseBulkScmExcelRows(rawText: string): PartProcurementLine[] {
+  const rawLines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trimEnd())
+    .filter((l) => l.trim().length > 0);
+
+  const parsed: PartProcurementLine[] = [];
+  let seq = 0;
+
+  for (const line of rawLines) {
+    const trimmed = line.trim();
+    const cols = trimmed.includes('\t')
+      ? line.split('\t').map((c) => c.trim())
+      : trimmed.includes('|')
+      ? trimmed.split('|').map((c) => c.trim())
+      : [trimmed];
+
+    if (cols.length === 1 && /^\d+\.\s*[A-Z]{2,}/i.test(cols[0])) {
+      continue;
+    }
+
+    const lowerJoined = cols.join(' ').toLowerCase();
+    if (
+      cols.length >= 2 &&
+      (lowerJoined.includes('item') || lowerJoined.includes('mr')) &&
+      lowerJoined.includes('status')
+    ) {
+      continue;
+    }
+
+    seq += 1;
+    const id = `scm-${Date.now()}-${seq}-${Math.random().toString(36).slice(2, 5)}`;
+
+    if (cols.length >= 6) {
+      parsed.push({
+        id,
+        item: cols[0] ?? '',
+        mr: (cols[1] ?? '').toUpperCase(),
+        prPo: cols[2] ?? '',
+        status: cols[3] ?? '',
+        vendor: cols[4] ?? '',
+        eta: cols.slice(5).join(' ').trim(),
+      });
+    } else if (cols.length === 5) {
+      parsed.push({
+        id,
+        item: cols[0] ?? '',
+        mr: (cols[1] ?? '').toUpperCase(),
+        prPo: cols[2] ?? '',
+        status: cols[3] ?? '',
+        vendor: cols[4] ?? '',
+        eta: '',
+      });
+    } else if (cols.length === 4) {
+      parsed.push({
+        id,
+        item: cols[0] ?? '',
+        mr: (cols[1] ?? '').toUpperCase(),
+        prPo: cols[2] ?? '',
+        status: cols[3] ?? '',
+      });
+    } else if (cols.length === 3) {
+      const col0Upper = (cols[0] ?? '').toUpperCase();
+      if (col0Upper.startsWith('MR')) {
+        parsed.push({
+          id,
+          item: '',
+          mr: col0Upper,
+          prPo: cols[1] ?? '',
+          status: cols[2] ?? '',
+        });
+      } else {
+        parsed.push({
+          id,
+          item: cols[0] ?? '',
+          mr: (cols[1] ?? '').toUpperCase(),
+          prPo: cols[2] ?? '',
+          status: '',
+        });
+      }
+    } else if (cols.length === 2) {
+      const col0Upper = (cols[0] ?? '').toUpperCase();
+      parsed.push({
+        id,
+        item: col0Upper.startsWith('MR') ? '' : cols[0] ?? '',
+        mr: col0Upper.startsWith('MR') ? col0Upper : (cols[1] ?? '').toUpperCase(),
+        prPo: '',
+        status: '',
+      });
+    } else {
+      const single = cols[0] ?? '';
+      const upper = single.toUpperCase();
+      parsed.push({
+        id,
+        item: upper.startsWith('MR') ? '' : single,
+        mr: upper.startsWith('MR') ? upper : '',
+        prPo: '',
+        status: '',
+      });
+    }
+  }
+
+  return parsed;
+}
+
+export function buildScmWhatsappReport(
+  b1Records: BreakdownRecord[],
+  scmMap: Record<string, ScmPartTrackingRecord>
+): string {
+  const now = new Date();
+  const nowMs = now.getTime();
+  const dateStr = now.toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+  const timeStr = getCurrentTimeHHMM();
+
+  const lines: string[] = [
+    `*ROLE SCM — TRACKING PART UNIT BD B1*`,
+    `Tanggal: ${dateStr} | Pukul: ${timeStr}`,
+    `Total Unit B1: ${b1Records.length} Unit`,
+    ``,
+  ];
+
+  if (b1Records.length === 0) {
+    lines.push('Tidak ada unit breakdown berstatus B1 (Waiting Part) saat ini.');
+  } else {
+    b1Records.forEach((rec, idx) => {
+      const scmRec = scmMap[rec.id];
+      const split = computeBdTimeSplit(rec, nowMs);
+      const durText = formatDurationId(split.totalMinutes);
+      const partRows = getEffectiveScmLines(rec, scmRec).filter(
+        (l) =>
+          Boolean(l.item?.trim()) ||
+          Boolean(l.mr.trim()) ||
+          Boolean(l.prPo.trim()) ||
+          Boolean(l.status.trim()) ||
+          Boolean(l.vendor?.trim()) ||
+          Boolean(l.eta?.trim())
+      );
+
+      lines.push(`${idx + 1}. *${rec.unitCode}* (B1, Aging ${durText})`);
+      if (partRows.length === 0) {
+        lines.push(`   • Belum ada update Item / MR / PR-PO dari SCM`);
+      } else {
+        partRows.forEach((pl) => {
+          const itemCol = pl.item?.trim() || '-';
+          const mrCol = pl.mr.trim() || '-';
+          const prPoCol = pl.prPo.trim() || '-';
+          const statusCol = pl.status.trim() || '-';
+          const vendorCol = pl.vendor?.trim() || '-';
+          const etaCol = pl.eta?.trim() || '-';
+          lines.push(
+            `   • ${itemCol} | MR: ${mrCol} | PR/PO: ${prPoCol} | Status: ${statusCol} | Vendor: ${vendorCol} | ETA: ${etaCol}`
+          );
+        });
+      }
+      const note = scmRec?.scmNote?.trim() || rec.partNote?.trim() || '';
+      if (note) {
+        lines.push(`   • Catatan SCM: ${note}`);
+      }
+      if (idx < b1Records.length - 1) {
+        lines.push('');
+      }
+    });
+  }
+
+  return lines.join('\n');
+}
+
+export function exportScmTrackingCsv(
+  b1Records: BreakdownRecord[],
+  scmMap: Record<string, ScmPartTrackingRecord>
+): void {
+  const nowMs = Date.now();
+  const headers = [
+    'NO',
+    'UNIT BD',
+    'GRUP',
+    'TANGGAL BD',
+    'JAM BD',
+    'AGING BD',
+    'PROBLEM / KET',
+    'NAMA ITEM / PART',
+    'MR',
+    'PR / PO',
+    'STATUS PART',
+    'VENDOR',
+    'ESTIMASI TIBA (ETA)',
+    'CATATAN SCM',
+    'UPDATE TERAKHIR SCM',
+  ];
+
+  const rows: string[] = [headers.map(escapeCsvCell).join(',')];
+
+  b1Records.forEach((rec, idx) => {
+    const scmRec = scmMap[rec.id];
+    const split = computeBdTimeSplit(rec, nowMs);
+    const durText = formatDurationId(split.totalMinutes);
+    const partRows = getEffectiveScmLines(rec, scmRec).filter(
+      (l) =>
+        Boolean(l.item?.trim()) ||
+        Boolean(l.mr.trim()) ||
+        Boolean(l.prPo.trim()) ||
+        Boolean(l.status.trim()) ||
+        Boolean(l.vendor?.trim()) ||
+        Boolean(l.eta?.trim())
+    );
+    const note = scmRec?.scmNote?.trim() || rec.partNote?.trim() || '';
+    const updatedInfo = scmRec?.updatedByName ? `${scmRec.updatedByName}` : '';
+
+    if (partRows.length === 0) {
+      rows.push(
+        [
+          idx + 1,
+          rec.unitCode,
+          rec.fleetGroup,
+          rec.tanggalBd,
+          rec.jamBd,
+          durText,
+          rec.keterangan,
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
+          note,
+          updatedInfo,
+        ]
+          .map(escapeCsvCell)
+          .join(',')
+      );
+    } else {
+      partRows.forEach((pl, rowIdx) => {
+        rows.push(
+          [
+            rowIdx === 0 ? idx + 1 : '',
+            rowIdx === 0 ? rec.unitCode : '',
+            rowIdx === 0 ? rec.fleetGroup : '',
+            rowIdx === 0 ? rec.tanggalBd : '',
+            rowIdx === 0 ? rec.jamBd : '',
+            rowIdx === 0 ? durText : '',
+            rowIdx === 0 ? rec.keterangan : '',
+            pl.item ?? '',
+            pl.mr ?? '',
+            pl.prPo ?? '',
+            pl.status ?? '',
+            pl.vendor ?? '',
+            pl.eta ?? '',
+            rowIdx === 0 ? note : '',
+            rowIdx === 0 ? updatedInfo : '',
+          ]
+            .map(escapeCsvCell)
+            .join(',')
+        );
+      });
+    }
+  });
+
+  const csvContent = '\uFEFF' + rows.join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `role-scm-b1-tracking-${getCurrentDateYYYYMMDD()}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 function escapeCsvCell(val: string | number): string {

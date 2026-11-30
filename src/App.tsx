@@ -23,6 +23,7 @@ import { OnlineAuthGate } from './components/OnlineAuthGate';
 import { PdfReportModal, PdfReportMode } from './components/PdfReportModal';
 import { PopulationManagerModal } from './components/PopulationManagerModal';
 import { RfuHistoryView } from './components/RfuHistoryView';
+import { ScmTrackingView } from './components/ScmTrackingView';
 import { SparepartMrTrackingSection } from './components/SparepartMrTrackingSection';
 import { SpreadsheetLinkModal } from './components/SpreadsheetLinkModal';
 import { TeamManagementModal } from './components/TeamManagementModal';
@@ -66,6 +67,7 @@ import {
   deleteBdRecordCloud,
   deleteFleetUnitCloud,
   deleteRfuRecordCloud,
+  deleteScmTrackingRecordCloud,
   ensureWorkspaceForBootstrappedAdmin,
   fetchMembership,
   fetchWorkspaceInfo,
@@ -87,6 +89,7 @@ import {
   subscribeBoardAuditLog,
   subscribeBoardFleet,
   subscribeBoardMeta,
+  subscribeBoardScmTracking,
   subscribeBoardSheetConfig,
   subscribeHourlyMonth,
   subscribeRfuMonth,
@@ -98,6 +101,7 @@ import {
   upsertFleetUnitsCloud,
   upsertManyBdRecordsCloud,
   upsertRfuRecordsCloud,
+  upsertScmTrackingRecordCloud,
   WorkspaceInfo,
   WorkspaceMemberInfo,
 } from './services/workspaceService';
@@ -112,6 +116,7 @@ import {
   PartProcurementLine,
   PartStatus,
   RfuHistoryRecord,
+  ScmPartTrackingRecord,
   WorkspaceSheetConfig,
 } from './types/fleet';
 import {
@@ -195,10 +200,12 @@ export default function App() {
   const [syncError, setSyncError] = useState<Error | null>(null);
   const pendingInviteRef = useRef<string>(initialUrlParams.inviteCode);
   const auditDebounceRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const scmSaveDebounceRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   // Operational Board State (real-time synced from Firestore once member)
   const [masterUnits, setMasterUnits] = useState<FleetUnit[]>(INITIAL_FLEET_UNITS);
   const [bdRecords, setBdRecords] = useState<BreakdownRecord[]>([]);
+  const [scmTrackingMap, setScmTrackingMap] = useState<Record<string, ScmPartTrackingRecord>>({});
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [rfuByMonth, setRfuByMonth] = useState<Record<string, Record<string, RfuHistoryRecord>>>(
     {}
@@ -237,6 +244,7 @@ export default function App() {
   const wasOfflineOrPendingRef = useRef<boolean>(false);
   const fleetPendingRef = useRef<boolean>(false);
   const activeBdPendingRef = useRef<boolean>(false);
+  const scmPendingRef = useRef<boolean>(false);
   const [copiedWa, setCopiedWa] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [localMigrationDismissed, setLocalMigrationDismissed] = useState<boolean>(() =>
@@ -364,9 +372,12 @@ export default function App() {
 
   useEffect(() => {
     const timers = auditDebounceRef.current;
+    const scmTimers = scmSaveDebounceRef.current;
     return () => {
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
+      for (const timer of scmTimers.values()) clearTimeout(timer);
+      scmTimers.clear();
     };
   }, []);
 
@@ -524,26 +535,41 @@ export default function App() {
     return () => unsub();
   }, [workspaceId, showToast]);
 
+  const isOwnerOrAdmin = Boolean(
+    currentUser &&
+      (isBootstrappedAdminUser(currentUser) ||
+        workspaceInfo?.ownerUid === currentUser.uid ||
+        membership?.role === 'admin')
+  );
+
+  const isScmOnly = Boolean(membership?.role === 'scm' && !isOwnerOrAdmin);
+
+  useEffect(() => {
+    if (isScmOnly && activeTab !== 'scm_role') {
+      setActiveTab('scm_role');
+    }
+  }, [isScmOnly, activeTab]);
+
+  const handleTabChange = useCallback(
+    (nextTab: ActiveTab) => {
+      if (isScmOnly && nextTab !== 'scm_role') return;
+      setActiveTab(nextTab);
+    },
+    [isScmOnly]
+  );
+
   // Real-time Board Subscriptions (only when authenticated & member)
   useEffect(() => {
     if (!authReady || !currentUser || !membership) return;
 
     const updatePendingState = () => {
-      const pending = fleetPendingRef.current || activeBdPendingRef.current;
+      const pending =
+        fleetPendingRef.current || activeBdPendingRef.current || scmPendingRef.current;
       setHasPendingCloudWrites(pending);
       if (pending) {
         wasOfflineOrPendingRef.current = true;
       }
     };
-
-    const unsubFleet = subscribeBoardFleet(workspaceId, (units, meta) => {
-      if (units.length > 0) {
-        setMasterUnits(units);
-      }
-      if (meta.updatedByName) setLastEditorName(meta.updatedByName);
-      fleetPendingRef.current = Boolean(meta.hasPendingWrites);
-      updatePendingState();
-    });
 
     const unsubBd = subscribeBoardActiveBd(workspaceId, (records, meta) => {
       setBdRecords(records);
@@ -552,24 +578,50 @@ export default function App() {
       updatePendingState();
     });
 
-    const unsubMeta = subscribeBoardMeta(workspaceId, (meta) => {
-      setBoardMeta(meta);
+    const unsubScm = subscribeBoardScmTracking(workspaceId, (recordsMap, meta) => {
+      setScmTrackingMap(recordsMap);
+      if (meta.updatedByName) setLastEditorName(meta.updatedByName);
+      scmPendingRef.current = Boolean(meta.hasPendingWrites);
+      updatePendingState();
     });
 
-    const unsubAudit = subscribeBoardAuditLog(workspaceId, (entries) => {
-      setAuditLogs(entries);
-    });
+    const noop = () => {};
+    const unsubFleet = isScmOnly
+      ? noop
+      : subscribeBoardFleet(workspaceId, (units, meta) => {
+          if (units.length > 0) {
+            setMasterUnits(units);
+          }
+          if (meta.updatedByName) setLastEditorName(meta.updatedByName);
+          fleetPendingRef.current = Boolean(meta.hasPendingWrites);
+          updatePendingState();
+        });
 
-    const unsubSheetConfig = subscribeBoardSheetConfig(workspaceId, (cfg) => {
-      setSheetConfig(cfg);
-    });
+    const unsubMeta = isScmOnly
+      ? noop
+      : subscribeBoardMeta(workspaceId, (meta) => {
+          setBoardMeta(meta);
+        });
+
+    const unsubAudit = isScmOnly
+      ? noop
+      : subscribeBoardAuditLog(workspaceId, (entries) => {
+          setAuditLogs(entries);
+        });
+
+    const unsubSheetConfig = isScmOnly
+      ? noop
+      : subscribeBoardSheetConfig(workspaceId, (cfg) => {
+          setSheetConfig(cfg);
+        });
 
     const unsubInSync = onSnapshotsInSync(db, () => {
       if (
         typeof navigator !== 'undefined' &&
         navigator.onLine &&
         !fleetPendingRef.current &&
-        !activeBdPendingRef.current
+        !activeBdPendingRef.current &&
+        !scmPendingRef.current
       ) {
         setHasPendingCloudWrites(false);
         if (wasOfflineOrPendingRef.current) {
@@ -582,19 +634,20 @@ export default function App() {
     return () => {
       unsubFleet();
       unsubBd();
+      unsubScm();
       unsubMeta();
       unsubAudit();
       unsubSheetConfig();
       unsubInSync();
     };
-  }, [authReady, currentUser, membership, workspaceId, showToast]);
+  }, [authReady, currentUser, membership, isScmOnly, workspaceId, showToast]);
 
-  // Real-time Monthly RFU & Hourly Shards Subscriptions
+  // Real-time Monthly RFU & Hourly Shards Subscriptions (operational members only)
   const rfuSubsRef = useRef<Map<string, Unsubscribe>>(new Map());
   const hourlySubsRef = useRef<Map<string, Unsubscribe>>(new Map());
 
   useEffect(() => {
-    if (!authReady || !currentUser || !membership) {
+    if (!authReady || !currentUser || !membership || isScmOnly) {
       for (const unsub of rfuSubsRef.current.values()) unsub();
       rfuSubsRef.current.clear();
       return;
@@ -623,10 +676,10 @@ export default function App() {
         rfuSubsRef.current.set(monthKey, unsub);
       }
     }
-  }, [authReady, currentUser, membership, workspaceId, boardMeta.rfuMonths]);
+  }, [authReady, currentUser, membership, isScmOnly, workspaceId, boardMeta.rfuMonths]);
 
   useEffect(() => {
-    if (!authReady || !currentUser || !membership) {
+    if (!authReady || !currentUser || !membership || isScmOnly) {
       for (const unsub of hourlySubsRef.current.values()) unsub();
       hourlySubsRef.current.clear();
       return;
@@ -653,7 +706,7 @@ export default function App() {
         hourlySubsRef.current.set(monthKey, unsub);
       }
     }
-  }, [authReady, currentUser, membership, workspaceId, boardMeta.hourlyMonths, shiftDate]);
+  }, [authReady, currentUser, membership, isScmOnly, workspaceId, boardMeta.hourlyMonths, shiftDate]);
 
   useEffect(() => {
     return () => {
@@ -768,13 +821,6 @@ export default function App() {
     [masterUnits, bdUnitCodesSet]
   );
 
-  const isOwnerOrAdmin = Boolean(
-    currentUser &&
-      (isBootstrappedAdminUser(currentUser) ||
-        workspaceInfo?.ownerUid === currentUser.uid ||
-        membership?.role === 'admin')
-  );
-
   const handleToggleAutoCheckSheets = useCallback((enabled: boolean) => {
     setAutoCheckSheets(enabled);
     try {
@@ -805,7 +851,7 @@ export default function App() {
   }, [masterUnits, bdRecords, rfuHistory, hourlyOverrides, isOwnerOrAdmin, sheetModalOpen]);
 
   useEffect(() => {
-    if (!authReady || !currentUser || !membership || !sheetConfig || !autoCheckSheets) {
+    if (!authReady || !currentUser || !membership || isScmOnly || !sheetConfig || !autoCheckSheets) {
       return;
     }
 
@@ -851,7 +897,7 @@ export default function App() {
       cancelled = true;
       clearInterval(intervalId);
     };
-  }, [authReady, currentUser, membership, sheetConfig, autoCheckSheets]);
+  }, [authReady, currentUser, membership, isScmOnly, sheetConfig, autoCheckSheets]);
 
   const partTrackCount = useMemo(
     () =>
@@ -862,6 +908,52 @@ export default function App() {
           Boolean(rec.partNote?.trim())
       ).length,
     [bdRecords]
+  );
+
+  const scmB1Count = useMemo(
+    () => bdRecords.filter((rec) => rec.status === 'B1').length,
+    [bdRecords]
+  );
+
+  const handleSaveScmUnit = useCallback(
+    (bd: BreakdownRecord, lines: PartProcurementLine[], scmNote: string) => {
+      if (!currentUser) return;
+      const actorName = sanitizeDisplayName(currentUser.displayName, currentUser.email);
+      const nextRec: ScmPartTrackingRecord = {
+        bdId: bd.id,
+        unitCode: bd.unitCode,
+        lines: lines.slice(0, 40).map((pl, idx) => cleanPartLineItem(pl, idx)),
+        scmNote: scmNote.slice(0, 400),
+        updatedAt: new Date().toISOString(),
+        updatedByName: actorName,
+      };
+
+      setScmTrackingMap((prev) => ({ ...prev, [bd.id]: nextRec }));
+
+      const prevTimer = scmSaveDebounceRef.current.get(bd.id);
+      if (prevTimer) clearTimeout(prevTimer);
+      const timer = setTimeout(() => {
+        scmSaveDebounceRef.current.delete(bd.id);
+        runCloudTask(upsertScmTrackingRecordCloud(workspaceId, nextRec, currentUser));
+      }, 450);
+      scmSaveDebounceRef.current.set(bd.id, timer);
+
+      const filledCount = nextRec.lines.filter(
+        (l) =>
+          Boolean(l.item?.trim()) ||
+          Boolean(l.mr.trim()) ||
+          Boolean(l.prPo.trim()) ||
+          Boolean(l.status.trim()) ||
+          Boolean(l.vendor?.trim()) ||
+          Boolean(l.eta?.trim())
+      ).length;
+      logAuditDebounced(`scm-track-${bd.id}`, {
+        actionType: 'UPDATE_PART',
+        unitCode: bd.unitCode,
+        summary: `SCM update tracking part B1 (${filledCount} baris item/MR)`,
+      });
+    },
+    [currentUser, workspaceId, runCloudTask, logAuditDebounced]
   );
 
   const handleAddBd = (payload: {
@@ -1221,6 +1313,12 @@ export default function App() {
     };
 
     setBdRecords((prev) => prev.filter((r) => r.id !== id));
+    setScmTrackingMap((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
     const mKey = getMonthKeyFromDate(historyEntry.tanggalRfu);
     setRfuByMonth((prev) => ({
       ...prev,
@@ -1230,6 +1328,7 @@ export default function App() {
     runCloudTask(
       Promise.all([
         deleteBdRecordCloud(workspaceId, id, currentUser),
+        deleteScmTrackingRecordCloud(workspaceId, id, currentUser),
         upsertRfuRecordsCloud(workspaceId, [historyEntry], boardMeta.rfuMonths, currentUser),
       ])
     );
@@ -1247,7 +1346,18 @@ export default function App() {
     if (!target) return;
 
     setBdRecords((prev) => prev.filter((r) => r.id !== id));
-    runCloudTask(deleteBdRecordCloud(workspaceId, id, currentUser));
+    setScmTrackingMap((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    runCloudTask(
+      Promise.all([
+        deleteBdRecordCloud(workspaceId, id, currentUser),
+        deleteScmTrackingRecordCloud(workspaceId, id, currentUser),
+      ])
+    );
     logAudit({
       actionType: 'CANCEL_BD',
       unitCode: target.unitCode,
@@ -1703,6 +1813,7 @@ export default function App() {
   };
 
   const handleOpenModalForUnit = (unitCode: string | null) => {
+    if (isScmOnly) return;
     setModalUnitCode(unitCode);
     setModalOpen(true);
   };
@@ -2173,11 +2284,13 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
       <TopBar
         activeTab={activeTab}
-        onChangeTab={setActiveTab}
+        onChangeTab={handleTabChange}
         onOpenInputModal={() => handleOpenModalForUnit(null)}
         bdCount={bdRecords.length}
         rfuCount={rfuHistory.length}
         waitingPartCount={partTrackCount}
+        scmB1Count={scmB1Count}
+        isScmOnly={isScmOnly}
       />
 
       <main className="no-print flex-1 max-w-[1680px] w-full mx-auto px-3 sm:px-5 pt-3 pb-20 sm:py-4 md:pb-5 space-y-3 sm:space-y-4">
@@ -2218,7 +2331,7 @@ export default function App() {
               <strong className="font-semibold text-slate-800">
                 {membership.displayName}
               </strong>{' '}
-              ({isOwnerOrAdmin ? 'Admin' : 'Operator'})
+              ({isOwnerOrAdmin ? 'Admin' : membership.role === 'scm' ? 'Role SCM' : 'Operator'})
             </span>
             {lastEditorName && (
               <>
@@ -2231,7 +2344,7 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {localSnapshot.hasData && (
+            {!isScmOnly && localSnapshot.hasData && (
               <button
                 type="button"
                 onClick={() => void handleMigrateLocalToCloud()}
@@ -2241,38 +2354,42 @@ export default function App() {
                 <span>Unggah Data Lokal</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                setSheetModalInitialTab('PULL');
-                setSheetModalOpen(true);
-              }}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-              <span>{sheetConfig ? 'Link Spreadsheet (1)' : 'Siapkan Spreadsheet'}</span>
-              {sheetPullPreview && sheetPullPreview.totalChanges > 0 && (
-                <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded tabular-nums">
-                  {sheetPullPreview.totalChanges}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setAuditModalOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <History className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
-              <span>Log Tim</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTeamModalOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Users className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Tim &amp; Undangan</span>
-            </button>
+            {!isScmOnly && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSheetModalInitialTab('PULL');
+                    setSheetModalOpen(true);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                  <span>{sheetConfig ? 'Link Spreadsheet (1)' : 'Siapkan Spreadsheet'}</span>
+                  {sheetPullPreview && sheetPullPreview.totalChanges > 0 && (
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded tabular-nums">
+                      {sheetPullPreview.totalChanges}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuditModalOpen(true)}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <History className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+                  <span>Log Tim</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTeamModalOpen(true)}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-3 sm:px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Tim &amp; Undangan</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => void handleSignOut()}
@@ -2293,7 +2410,7 @@ export default function App() {
             <div className="flex items-start sm:items-center gap-2 min-w-0">
               <WifiOff className="w-4 h-4 text-red-600 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
               <p className="min-w-0 leading-relaxed">
-                <strong>Koneksi internet sedang terputus.</strong> Anda tetap bisa menginput, mengubah status, dan menandai RFU — semua perubahan disimpan aman di perangkat dan otomatis terkirim ke tim saat internet kembali.
+                <strong>Koneksi internet sedang terputus.</strong> Anda tetap bisa menginput dan memperbarui data — semua perubahan disimpan aman di perangkat dan otomatis terkirim ke tim saat internet kembali.
               </p>
             </div>
             <button
@@ -2307,7 +2424,7 @@ export default function App() {
         )}
 
         {/* Non-intrusive banner when periodic Spreadsheet inspection detects changes */}
-        {sheetConfig && sheetPullPreview && sheetPullPreview.totalChanges > 0 && (
+        {!isScmOnly && sheetConfig && sheetPullPreview && sheetPullPreview.totalChanges > 0 && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-amber-50 border border-amber-300 rounded-md text-xs text-amber-950">
             <div className="flex items-start sm:items-center gap-2 min-w-0">
               <ArrowDownToLine className="w-4 h-4 text-amber-700 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
@@ -2341,7 +2458,7 @@ export default function App() {
           </div>
         )}
 
-        {activeTab === 'board' && (
+        {!isScmOnly && activeTab === 'board' && (
           <>
             <DashboardSummaryStrip
               runningUnits={runningUnits}
@@ -2429,7 +2546,7 @@ export default function App() {
           </>
         )}
 
-        {activeTab === 'waiting_part' && (
+        {!isScmOnly && activeTab === 'waiting_part' && (
           <SparepartMrTrackingSection
             bdRecords={bdRecords}
             onUpdateBd={handleUpdateBd}
@@ -2437,11 +2554,21 @@ export default function App() {
               setPdfModalMode('WAITING_PART');
               setPdfModalOpen(true);
             }}
-            onBackToBoard={() => setActiveTab('board')}
+            onBackToBoard={() => handleTabChange('board')}
           />
         )}
 
-        {activeTab === 'dashboard' && (
+        {(isScmOnly || activeTab === 'scm_role') && (
+          <ScmTrackingView
+            bdRecords={bdRecords}
+            scmTrackingMap={scmTrackingMap}
+            isScmOnly={isScmOnly}
+            onSaveScmUnit={handleSaveScmUnit}
+            onBackToBoard={() => handleTabChange('board')}
+          />
+        )}
+
+        {!isScmOnly && activeTab === 'dashboard' && (
           <AreaDashboardBdView
             runningUnits={runningUnits}
             bdRecords={bdRecords}
@@ -2463,12 +2590,12 @@ export default function App() {
             }}
             copiedWa={copiedWa}
             onUpdateBd={handleUpdateBd}
-            onBackToBoard={() => setActiveTab('board')}
-            onOpenHistoricalTab={() => setActiveTab('historical')}
+            onBackToBoard={() => handleTabChange('board')}
+            onOpenHistoricalTab={() => handleTabChange('historical')}
           />
         )}
 
-        {activeTab === 'riwayat' && (
+        {!isScmOnly && activeTab === 'riwayat' && (
           <RfuHistoryView
             history={rfuHistory}
             masterUnits={masterUnits}
@@ -2497,11 +2624,11 @@ export default function App() {
               });
               showToast('Seluruh log riwayat RFU dibersihkan.');
             }}
-            onBackToBoard={() => setActiveTab('board')}
+            onBackToBoard={() => handleTabChange('board')}
           />
         )}
 
-        {activeTab === 'historical' && (
+        {!isScmOnly && activeTab === 'historical' && (
           <HistoricalBdView
             masterUnits={masterUnits}
             bdRecords={bdRecords}
@@ -2511,183 +2638,191 @@ export default function App() {
               setPdfModalMode('DAILY');
               setPdfModalOpen(true);
             }}
-            onBackToBoard={() => setActiveTab('board')}
+            onBackToBoard={() => handleTabChange('board')}
           />
         )}
       </main>
 
-      <InputBdModal
-        isOpen={modalOpen}
-        initialUnitCode={modalUnitCode}
-        runningUnits={runningUnits}
-        onClose={() => setModalOpen(false)}
-        onSubmit={handleAddBd}
-      />
+      {!isScmOnly && (
+        <>
+          <InputBdModal
+            isOpen={modalOpen}
+            initialUnitCode={modalUnitCode}
+            runningUnits={runningUnits}
+            onClose={() => setModalOpen(false)}
+            onSubmit={handleAddBd}
+          />
 
-      <PopulationManagerModal
-        isOpen={populationModalOpen && isOwnerOrAdmin}
-        masterUnits={masterUnits}
-        bdUnitCodesSet={bdUnitCodesSet}
-        onClose={() => setPopulationModalOpen(false)}
-        onImportPopulation={handleImportPopulation}
-        onAddSingleUnit={handleAddNewUnit}
-        onUpdateUnitCode={handleUpdateMasterUnitCode}
-        onDeleteUnit={handleDeleteMasterUnit}
-        onResetDefault={handleResetDefaultPopulation}
-      />
+          <PopulationManagerModal
+            isOpen={populationModalOpen && isOwnerOrAdmin}
+            masterUnits={masterUnits}
+            bdUnitCodesSet={bdUnitCodesSet}
+            onClose={() => setPopulationModalOpen(false)}
+            onImportPopulation={handleImportPopulation}
+            onAddSingleUnit={handleAddNewUnit}
+            onUpdateUnitCode={handleUpdateMasterUnitCode}
+            onDeleteUnit={handleDeleteMasterUnit}
+            onResetDefault={handleResetDefaultPopulation}
+          />
 
-      <UploadBdModal
-        isOpen={uploadBdModalOpen}
-        isOwnerOrAdmin={isOwnerOrAdmin}
-        masterUnits={masterUnits}
-        bdRecords={bdRecords}
-        onClose={() => setUploadBdModalOpen(false)}
-        onApplyImport={handleBulkImportBd}
-      />
+          <UploadBdModal
+            isOpen={uploadBdModalOpen}
+            isOwnerOrAdmin={isOwnerOrAdmin}
+            masterUnits={masterUnits}
+            bdRecords={bdRecords}
+            onClose={() => setUploadBdModalOpen(false)}
+            onApplyImport={handleBulkImportBd}
+          />
 
-      <UploadHistoricalBdModal
-        isOpen={uploadHistModalOpen}
-        isOwnerOrAdmin={isOwnerOrAdmin}
-        masterUnits={masterUnits}
-        existingRfuHistory={rfuHistory}
-        onClose={() => setUploadHistModalOpen(false)}
-        onApplyImport={handleBulkImportHistorical}
-      />
+          <UploadHistoricalBdModal
+            isOpen={uploadHistModalOpen}
+            isOwnerOrAdmin={isOwnerOrAdmin}
+            masterUnits={masterUnits}
+            existingRfuHistory={rfuHistory}
+            onClose={() => setUploadHistModalOpen(false)}
+            onApplyImport={handleBulkImportHistorical}
+          />
 
-      <AuditLogModal
-        isOpen={auditModalOpen}
-        entries={auditLogs}
-        onClose={() => setAuditModalOpen(false)}
-      />
+          <AuditLogModal
+            isOpen={auditModalOpen}
+            entries={auditLogs}
+            onClose={() => setAuditModalOpen(false)}
+          />
 
-      <TeamManagementModal
-        isOpen={teamModalOpen}
-        workspace={workspaceInfo}
-        membership={membership}
-        isOwnerOrAdmin={isOwnerOrAdmin}
-        currentUserUid={currentUser.uid}
-        ownerUid={effectiveOwnerUid}
-        hasLocalMigrationData={localSnapshot.hasData}
-        localSummaryText={localSnapshot.summaryText}
-        onClose={() => setTeamModalOpen(false)}
-        onLoadTeamDetails={async () => {
-          const [membersRes, invitesRes, allowedRes] = await Promise.allSettled([
-            listWorkspaceMembers(workspaceId, effectiveOwnerUid),
-            listWorkspaceInvites(workspaceId, effectiveOwnerUid),
-            listAllowedEmails(workspaceId, effectiveOwnerUid),
-          ]);
-          return {
-            members: membersRes.status === 'fulfilled' ? membersRes.value : [],
-            invites: invitesRes.status === 'fulfilled' ? invitesRes.value : [],
-            allowedEmails: allowedRes.status === 'fulfilled' ? allowedRes.value : [],
-          };
-        }}
-        onCreateInviteCode={async () => {
-          return createNewInviteCode(workspaceId, effectiveOwnerUid, currentUser);
-        }}
-        onToggleInviteActive={async (code, active) => {
-          await setInviteActiveState(workspaceId, code, active);
-        }}
-        onAllowEmail={async (email, role) => {
-          const added = await allowEmailInWorkspace(
-            workspaceId,
-            effectiveOwnerUid,
-            email,
-            role,
-            currentUser
-          );
-          logAudit({
-            actionType: 'TEAM_ROLE',
-            summary: `Mendaftarkan email rekan kerja (${added.email}) sebagai ${role === 'admin' ? 'Admin' : 'Operator'}`,
-          });
-          showToast(`Email ${added.email} diizinkan masuk otomatis.`);
-          return added;
-        }}
-        onRemoveAllowedEmail={async (emailHash) => {
-          await removeAllowedEmail(workspaceId, emailHash);
-          logAudit({
-            actionType: 'TEAM_ROLE',
-            summary: 'Menghapus email dari daftar akses langsung tim',
-          });
-          showToast('Email dihapus dari daftar akses langsung.');
-        }}
-        onUpdateMemberRole={async (memberUid, nextRole) => {
-          await updateWorkspaceMemberRole(workspaceId, memberUid, nextRole);
-          logAudit({
-            actionType: 'TEAM_ROLE',
-            summary: `Mengubah peran anggota tim menjadi ${nextRole === 'admin' ? 'Admin' : 'Operator'}`,
-          });
-          showToast(
-            `Peran anggota diperbarui menjadi ${nextRole === 'admin' ? 'Admin' : 'Operator'}.`
-          );
-        }}
-        onRemoveMember={async (memberUid) => {
-          await removeWorkspaceMember(workspaceId, memberUid);
-          logAudit({
-            actionType: 'TEAM_ROLE',
-            summary: `Mencabut akses seorang anggota tim dari workspace`,
-          });
-          showToast('Akses anggota tim dicabut.');
-        }}
-        onMigrateLocalToCloud={handleMigrateLocalToCloud}
-      />
+          <TeamManagementModal
+            isOpen={teamModalOpen}
+            workspace={workspaceInfo}
+            membership={membership}
+            isOwnerOrAdmin={isOwnerOrAdmin}
+            currentUserUid={currentUser.uid}
+            ownerUid={effectiveOwnerUid}
+            hasLocalMigrationData={localSnapshot.hasData}
+            localSummaryText={localSnapshot.summaryText}
+            onClose={() => setTeamModalOpen(false)}
+            onLoadTeamDetails={async () => {
+              const [membersRes, invitesRes, allowedRes] = await Promise.allSettled([
+                listWorkspaceMembers(workspaceId, effectiveOwnerUid),
+                listWorkspaceInvites(workspaceId, effectiveOwnerUid),
+                listAllowedEmails(workspaceId, effectiveOwnerUid),
+              ]);
+              return {
+                members: membersRes.status === 'fulfilled' ? membersRes.value : [],
+                invites: invitesRes.status === 'fulfilled' ? invitesRes.value : [],
+                allowedEmails: allowedRes.status === 'fulfilled' ? allowedRes.value : [],
+              };
+            }}
+            onCreateInviteCode={async () => {
+              return createNewInviteCode(workspaceId, effectiveOwnerUid, currentUser);
+            }}
+            onToggleInviteActive={async (code, active) => {
+              await setInviteActiveState(workspaceId, code, active);
+            }}
+            onAllowEmail={async (email, role) => {
+              const added = await allowEmailInWorkspace(
+                workspaceId,
+                effectiveOwnerUid,
+                email,
+                role,
+                currentUser
+              );
+              const roleLabel =
+                role === 'admin' ? 'Admin' : role === 'scm' ? 'SCM' : 'Operator';
+              logAudit({
+                actionType: 'TEAM_ROLE',
+                summary: `Mendaftarkan email rekan kerja (${added.email}) sebagai ${roleLabel}`,
+              });
+              showToast(`Email ${added.email} diizinkan masuk otomatis sebagai ${roleLabel}.`);
+              return added;
+            }}
+            onRemoveAllowedEmail={async (emailHash) => {
+              await removeAllowedEmail(workspaceId, emailHash);
+              logAudit({
+                actionType: 'TEAM_ROLE',
+                summary: 'Menghapus email dari daftar akses langsung tim',
+              });
+              showToast('Email dihapus dari daftar akses langsung.');
+            }}
+            onUpdateMemberRole={async (memberUid, nextRole) => {
+              await updateWorkspaceMemberRole(workspaceId, memberUid, nextRole);
+              const roleLabel =
+                nextRole === 'admin' ? 'Admin' : nextRole === 'scm' ? 'SCM' : 'Operator';
+              logAudit({
+                actionType: 'TEAM_ROLE',
+                summary: `Mengubah peran anggota tim menjadi ${roleLabel}`,
+              });
+              showToast(`Peran anggota diperbarui menjadi ${roleLabel}.`);
+            }}
+            onRemoveMember={async (memberUid) => {
+              await removeWorkspaceMember(workspaceId, memberUid);
+              logAudit({
+                actionType: 'TEAM_ROLE',
+                summary: `Mencabut akses seorang anggota tim dari workspace`,
+              });
+              showToast('Akses anggota tim dicabut.');
+            }}
+            onMigrateLocalToCloud={handleMigrateLocalToCloud}
+          />
 
-      <PdfReportModal
-        isOpen={pdfModalOpen}
-        onClose={() => setPdfModalOpen(false)}
-        runningUnits={runningUnits}
-        bdRecords={bdRecords}
-        rfuHistory={rfuHistory}
-        hourlyOverrides={hourlyOverrides}
-        totalFleetCount={masterUnits.length}
-        targetPaPct={boardMeta.targetPaPct}
-        defaultShiftDate={shiftDate}
-        preparedByName={membership.displayName}
-        defaultMode={pdfModalMode}
-      />
+          <PdfReportModal
+            isOpen={pdfModalOpen}
+            onClose={() => setPdfModalOpen(false)}
+            runningUnits={runningUnits}
+            bdRecords={bdRecords}
+            rfuHistory={rfuHistory}
+            hourlyOverrides={hourlyOverrides}
+            totalFleetCount={masterUnits.length}
+            targetPaPct={boardMeta.targetPaPct}
+            defaultShiftDate={shiftDate}
+            preparedByName={membership.displayName}
+            defaultMode={pdfModalMode}
+          />
 
-      <SpreadsheetLinkModal
-        isOpen={sheetModalOpen}
-        onClose={() => setSheetModalOpen(false)}
-        isOwnerOrAdmin={isOwnerOrAdmin}
-        sheetConfig={sheetConfig}
-        masterUnits={masterUnits}
-        runningUnits={runningUnits}
-        bdRecords={bdRecords}
-        rfuHistory={rfuHistory}
-        hourlyOverrides={hourlyOverrides}
-        targetPaPct={boardMeta.targetPaPct}
-        activeShiftDate={shiftDate}
-        autoCheckEnabled={autoCheckSheets}
-        onToggleAutoCheck={handleToggleAutoCheckSheets}
-        initialTab={sheetModalInitialTab}
-        externalPreview={sheetPullPreview}
-        onUpdateExternalPreview={setSheetPullPreview}
-        onApplyPulledChanges={handleApplyPulledChanges}
-        onSaveInitialSheetConfig={async (payload) => {
-          await saveInitialSheetConfigCloud(workspaceId, payload, currentUser);
-          logAudit({
-            actionType: 'SHEET_SYNC',
-            summary: `Menyiapkan 1 Link Spreadsheet resmi (${payload.lastRowSummary})`,
-          });
-          showToast('1 Link Spreadsheet resmi berhasil disimpan untuk tim.');
-        }}
-        onUpdateSheetSyncStatus={async (payload) => {
-          await updateSheetSyncStatusCloud(workspaceId, payload, currentUser);
-          logAudit({
-            actionType: 'SHEET_SYNC',
-            summary: `Sinkronisasi data ke Spreadsheet resmi (${payload.lastRowSummary})`,
-          });
-          showToast('Seluruh data berhasil disinkronkan ke Link Spreadsheet.');
-        }}
-      />
+          <SpreadsheetLinkModal
+            isOpen={sheetModalOpen}
+            onClose={() => setSheetModalOpen(false)}
+            isOwnerOrAdmin={isOwnerOrAdmin}
+            sheetConfig={sheetConfig}
+            masterUnits={masterUnits}
+            runningUnits={runningUnits}
+            bdRecords={bdRecords}
+            rfuHistory={rfuHistory}
+            hourlyOverrides={hourlyOverrides}
+            targetPaPct={boardMeta.targetPaPct}
+            activeShiftDate={shiftDate}
+            autoCheckEnabled={autoCheckSheets}
+            onToggleAutoCheck={handleToggleAutoCheckSheets}
+            initialTab={sheetModalInitialTab}
+            externalPreview={sheetPullPreview}
+            onUpdateExternalPreview={setSheetPullPreview}
+            onApplyPulledChanges={handleApplyPulledChanges}
+            onSaveInitialSheetConfig={async (payload) => {
+              await saveInitialSheetConfigCloud(workspaceId, payload, currentUser);
+              logAudit({
+                actionType: 'SHEET_SYNC',
+                summary: `Menyiapkan 1 Link Spreadsheet resmi (${payload.lastRowSummary})`,
+              });
+              showToast('1 Link Spreadsheet resmi berhasil disimpan untuk tim.');
+            }}
+            onUpdateSheetSyncStatus={async (payload) => {
+              await updateSheetSyncStatusCloud(workspaceId, payload, currentUser);
+              logAudit({
+                actionType: 'SHEET_SYNC',
+                summary: `Sinkronisasi data ke Spreadsheet resmi (${payload.lastRowSummary})`,
+              });
+              showToast('Seluruh data berhasil disinkronkan ke Link Spreadsheet.');
+            }}
+          />
+        </>
+      )}
 
       <MobileBottomNav
         activeTab={activeTab}
         bdCount={bdRecords.length}
         rfuCount={rfuHistory.length}
         waitingPartCount={partTrackCount}
-        onChangeTab={setActiveTab}
+        scmB1Count={scmB1Count}
+        isScmOnly={isScmOnly}
+        onChangeTab={handleTabChange}
         onOpenInputModal={() => handleOpenModalForUnit(null)}
       />
 

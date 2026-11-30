@@ -23,12 +23,25 @@ export type PartStatus =
   | 'READY_WAREHOUSE'
   | 'INSTALLED';
 
+export type WorkspaceRole = 'admin' | 'operator' | 'scm';
+
 export interface PartProcurementLine {
   id: string;
   item?: string;
   mr: string;
   prPo: string;
   status: string;
+  vendor?: string;
+  eta?: string;
+}
+
+export interface ScmPartTrackingRecord {
+  bdId: string;
+  unitCode: string;
+  lines: PartProcurementLine[];
+  scmNote: string;
+  updatedAt: string;
+  updatedByName?: string;
 }
 
 export interface FleetUnit {
@@ -89,7 +102,7 @@ export interface RfuHistoryRecord {
   waitingPartMinutes?: number;
 }
 
-export type ActiveTab = 'board' | 'waiting_part' | 'dashboard' | 'riwayat' | 'historical';
+export type ActiveTab = 'board' | 'waiting_part' | 'scm_role' | 'dashboard' | 'riwayat' | 'historical';
 
 export interface HourlySlotOverride {
   key: string; // `${shiftDate}__${slotIndex}`

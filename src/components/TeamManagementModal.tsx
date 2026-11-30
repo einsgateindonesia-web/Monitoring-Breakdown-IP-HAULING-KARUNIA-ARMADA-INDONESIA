@@ -19,6 +19,13 @@ import {
   WorkspaceInviteInfo,
   WorkspaceMemberInfo,
 } from '../services/workspaceService';
+import { WorkspaceRole } from '../types/fleet';
+
+function formatRoleLabel(role: WorkspaceRole): string {
+  if (role === 'admin') return 'Admin';
+  if (role === 'scm') return 'SCM (Tracking Part)';
+  return 'Operator';
+}
 
 interface TeamManagementModalProps {
   isOpen: boolean;
@@ -37,9 +44,9 @@ interface TeamManagementModalProps {
   }>;
   onCreateInviteCode: () => Promise<WorkspaceInviteInfo | null>;
   onToggleInviteActive: (code: string, active: boolean) => Promise<void>;
-  onAllowEmail: (email: string, role: 'admin' | 'operator') => Promise<WorkspaceAllowedEmailInfo>;
+  onAllowEmail: (email: string, role: WorkspaceRole) => Promise<WorkspaceAllowedEmailInfo>;
   onRemoveAllowedEmail: (emailHash: string) => Promise<void>;
-  onUpdateMemberRole?: (memberUid: string, nextRole: 'admin' | 'operator') => Promise<void>;
+  onUpdateMemberRole?: (memberUid: string, nextRole: WorkspaceRole) => Promise<void>;
   onRemoveMember: (memberUid: string) => Promise<void>;
   onMigrateLocalToCloud: () => Promise<void>;
 }
@@ -67,7 +74,7 @@ export function TeamManagementModal({
   const [invites, setInvites] = useState<WorkspaceInviteInfo[]>([]);
   const [allowedEmails, setAllowedEmails] = useState<WorkspaceAllowedEmailInfo[]>([]);
   const [emailInput, setEmailInput] = useState('');
-  const [emailRole, setEmailRole] = useState<'operator' | 'admin'>('operator');
+  const [emailRole, setEmailRole] = useState<WorkspaceRole>('operator');
   const [loading, setLoading] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -150,7 +157,7 @@ export function TeamManagementModal({
     }
   };
 
-  const handleChangeRole = async (memberUid: string, nextRole: 'admin' | 'operator') => {
+  const handleChangeRole = async (memberUid: string, nextRole: WorkspaceRole) => {
     if (!onUpdateMemberRole) return;
     setBusyAction(`role-${memberUid}`);
     setErrorMsg(null);
@@ -247,7 +254,7 @@ export function TeamManagementModal({
               <span className="text-slate-500 block">Peran Anda</span>
               <span className="font-semibold text-slate-900">
                 {membership?.displayName || 'Anggota Tim'} ·{' '}
-                {isOwnerOrAdmin ? 'Admin Tim' : 'Operator'}
+                {isOwnerOrAdmin ? 'Admin Tim' : formatRoleLabel(membership?.role ?? 'operator')}
               </span>
             </div>
           </div>
@@ -390,10 +397,11 @@ export function TeamManagementModal({
                   <select
                     aria-label="Peran default email"
                     value={emailRole}
-                    onChange={(e) => setEmailRole(e.target.value as 'admin' | 'operator')}
+                    onChange={(e) => setEmailRole(e.target.value as WorkspaceRole)}
                     className="px-2.5 py-2 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
                   >
                     <option value="operator">Operator</option>
+                    <option value="scm">SCM (Khusus Tab ROLE SCM)</option>
                     <option value="admin">Admin</option>
                   </select>
                   <button
@@ -422,8 +430,8 @@ export function TeamManagementModal({
                             <td className="px-3 py-2 font-mono text-slate-900 break-all">
                               {item.email}
                             </td>
-                            <td className="px-3 py-2 capitalize text-slate-700">
-                              {item.role === 'admin' ? 'Admin' : 'Operator'}
+                            <td className="px-3 py-2 text-slate-700">
+                              {formatRoleLabel(item.role)}
                             </td>
                             <td className="px-3 py-2 text-right">
                               <button
@@ -550,17 +558,18 @@ export function TeamManagementModal({
                                     onChange={(e) =>
                                       void handleChangeRole(
                                         m.uid,
-                                        e.target.value as 'admin' | 'operator'
+                                        e.target.value as WorkspaceRole
                                       )
                                     }
                                     className="px-2 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
                                   >
                                     <option value="operator">Operator</option>
+                                    <option value="scm">SCM (Khusus Tab ROLE SCM)</option>
                                     <option value="admin">Admin</option>
                                   </select>
                                 ) : (
-                                  <span className="capitalize">
-                                    {m.role === 'admin' ? 'Admin' : 'Operator'}
+                                  <span>
+                                    {formatRoleLabel(m.role)}
                                   </span>
                                 )}
                               </td>

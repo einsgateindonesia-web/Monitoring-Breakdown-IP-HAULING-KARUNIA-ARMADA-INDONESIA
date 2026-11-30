@@ -35,6 +35,8 @@ import {
   FleetUnit,
   HourlySlotOverride,
   RfuHistoryRecord,
+  ScmPartTrackingRecord,
+  WorkspaceRole,
   WorkspaceSheetConfig,
 } from '../types/fleet';
 import {
@@ -43,12 +45,18 @@ import {
   normalizeMrList,
 } from '../utils/fleetUtils';
 
+export function normalizeWorkspaceRole(raw: unknown): WorkspaceRole {
+  if (raw === 'admin') return 'admin';
+  if (raw === 'scm') return 'scm';
+  return 'operator';
+}
+
 export interface WorkspaceMemberInfo {
   uid: string;
   workspaceId: string;
   ownerUid: string;
   displayName: string;
-  role: 'admin' | 'operator';
+  role: WorkspaceRole;
   inviteCode: string;
   joinedAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
@@ -67,7 +75,7 @@ export interface WorkspaceAllowedEmailInfo {
   email: string;
   workspaceId: string;
   ownerUid: string;
-  role: 'admin' | 'operator';
+  role: WorkspaceRole;
   addedByUid: string;
   addedByName: string;
 }
@@ -319,7 +327,7 @@ export async function ensureWorkspaceForBootstrappedAdmin(
         workspaceId,
         ownerUid: String(data.ownerUid ?? ownerUid),
         displayName: String(data.displayName ?? actor.displayName),
-        role: data.role === 'admin' ? 'admin' : 'operator',
+        role: normalizeWorkspaceRole(data.role),
         inviteCode: String(data.inviteCode ?? DEFAULT_INVITE_CODE),
       };
     }
@@ -416,6 +424,17 @@ export async function ensureInitialBoardDocs(
         updatedByName: actor.displayName,
       });
     }
+
+    const scmRef = doc(db, 'workspaces', workspaceId, 'board', 'scmTracking');
+    const scmSnap = await getDoc(scmRef);
+    if (!scmSnap.exists()) {
+      await setDoc(scmRef, {
+        records: {},
+        updatedAt: serverTimestamp(),
+        updatedByUid: actor.uid,
+        updatedByName: actor.displayName,
+      });
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `workspaces/${workspaceId}/board`);
   }
@@ -435,7 +454,7 @@ export async function fetchMembership(
       workspaceId: String(data.workspaceId ?? workspaceId),
       ownerUid: String(data.ownerUid ?? ''),
       displayName: String(data.displayName ?? 'Operator Tim'),
-      role: data.role === 'admin' ? 'admin' : 'operator',
+      role: normalizeWorkspaceRole(data.role),
       inviteCode: String(data.inviteCode ?? ''),
     };
   } catch (err) {
@@ -561,7 +580,7 @@ export async function autoJoinIfEmailAllowed(
     const ownerUid = String(allowData.ownerUid ?? '');
     if (!ownerUid) return null;
 
-    const role: 'admin' | 'operator' = allowData.role === 'admin' ? 'admin' : 'operator';
+    const role: WorkspaceRole = normalizeWorkspaceRole(allowData.role);
     const displayName = sanitizeDisplayName(user.displayName, user.email);
     const memberRef = doc(db, 'workspaces', workspaceId, 'members', user.uid);
 
@@ -607,7 +626,7 @@ export async function listWorkspaceMembers(
         workspaceId: String(data.workspaceId ?? workspaceId),
         ownerUid: String(data.ownerUid ?? ownerUid),
         displayName: String(data.displayName ?? 'Operator Tim'),
-        role: data.role === 'admin' ? 'admin' : 'operator',
+        role: normalizeWorkspaceRole(data.role),
         inviteCode: String(data.inviteCode ?? ''),
         joinedAt: (data.joinedAt as Timestamp | undefined) ?? null,
         updatedAt: (data.updatedAt as Timestamp | undefined) ?? null,
@@ -705,7 +724,7 @@ export async function removeWorkspaceMember(
 export async function updateWorkspaceMemberRole(
   workspaceId: string,
   memberUid: string,
-  role: 'admin' | 'operator'
+  role: WorkspaceRole
 ): Promise<void> {
   const path = `workspaces/${workspaceId}/members/${memberUid}`;
   try {
@@ -736,7 +755,7 @@ export async function listAllowedEmails(
         email: String(data.email ?? ''),
         workspaceId: String(data.workspaceId ?? workspaceId),
         ownerUid: String(data.ownerUid ?? ownerUid),
-        role: data.role === 'admin' ? 'admin' : 'operator',
+        role: normalizeWorkspaceRole(data.role),
         addedByUid: String(data.addedByUid ?? ''),
         addedByName: String(data.addedByName ?? ''),
       };
@@ -750,7 +769,7 @@ export async function allowEmailInWorkspace(
   workspaceId: string,
   ownerUid: string,
   rawEmail: string,
-  role: 'admin' | 'operator',
+  role: WorkspaceRole,
   user: User
 ): Promise<WorkspaceAllowedEmailInfo> {
   const normalizedEmail = rawEmail.trim().toLowerCase().slice(0, BLUEPRINT_LIMITS.maxEmailLength);
@@ -863,6 +882,111 @@ export function subscribeBoardActiveBd(
       handleFirestoreError(error, OperationType.GET, path);
     }
   );
+}
+
+export function cleanScmTrackingRecord(rec: ScmPartTrackingRecord): ScmPartTrackingRecord {
+  return {
+    bdId: sanitizeId(rec.bdId || `bd-${Date.now()}`),
+    unitCode: String(rec.unitCode ?? '').trim().toUpperCase().slice(0, 40),
+    lines: Array.isArray(rec.lines)
+      ? rec.lines.slice(0, 40).map((pl, idx) => cleanPartLineItem(pl, idx))
+      : [],
+    scmNote: String(rec.scmNote ?? '').slice(0, 400),
+    updatedAt: String(rec.updatedAt ?? new Date().toISOString()).slice(0, 40),
+    updatedByName: String(rec.updatedByName ?? '').slice(0, 80),
+  };
+}
+
+export function subscribeBoardScmTracking(
+  workspaceId: string,
+  onData: (
+    recordsMap: Record<string, ScmPartTrackingRecord>,
+    meta: { updatedByName?: string; hasPendingWrites?: boolean }
+  ) => void
+): Unsubscribe {
+  const path = `workspaces/${workspaceId}/board/scmTracking`;
+  return onSnapshot(
+    doc(db, 'workspaces', workspaceId, 'board', 'scmTracking'),
+    { includeMetadataChanges: true },
+    (snap) => {
+      if (!snap.exists()) {
+        onData({}, { hasPendingWrites: snap.metadata.hasPendingWrites });
+        return;
+      }
+      const data = snap.data();
+      const rawRecords = (data.records ?? {}) as Record<string, ScmPartTrackingRecord>;
+      const cleanedMap: Record<string, ScmPartTrackingRecord> = {};
+      for (const [k, v] of Object.entries(rawRecords)) {
+        if (v && typeof v === 'object') {
+          cleanedMap[k] = cleanScmTrackingRecord(v);
+        }
+      }
+      onData(cleanedMap, {
+        updatedByName: typeof data.updatedByName === 'string' ? data.updatedByName : undefined,
+        hasPendingWrites: snap.metadata.hasPendingWrites,
+      });
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+  );
+}
+
+export async function upsertScmTrackingRecordCloud(
+  workspaceId: string,
+  record: ScmPartTrackingRecord,
+  user: User
+): Promise<void> {
+  const actor = toActor(user);
+  const cleaned = cleanScmTrackingRecord({
+    ...record,
+    updatedByName: actor.displayName,
+  });
+  const path = `workspaces/${workspaceId}/board/scmTracking`;
+  const ref = doc(db, 'workspaces', workspaceId, 'board', 'scmTracking');
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        records: { [cleaned.bdId]: cleaned },
+        updatedAt: serverTimestamp(),
+        updatedByUid: actor.uid,
+        updatedByName: actor.displayName,
+      });
+    } else {
+      await updateDoc(ref, {
+        [`records.${cleaned.bdId}`]: cleaned,
+        updatedAt: serverTimestamp(),
+        updatedByUid: actor.uid,
+        updatedByName: actor.displayName,
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteScmTrackingRecordCloud(
+  workspaceId: string,
+  bdId: string,
+  user: User
+): Promise<void> {
+  const actor = toActor(user);
+  const safeId = sanitizeId(bdId);
+  const path = `workspaces/${workspaceId}/board/scmTracking`;
+  const ref = doc(db, 'workspaces', workspaceId, 'board', 'scmTracking');
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    await updateDoc(ref, {
+      [`records.${safeId}`]: deleteField(),
+      updatedAt: serverTimestamp(),
+      updatedByUid: actor.uid,
+      updatedByName: actor.displayName,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
 }
 
 export function subscribeBoardMeta(

@@ -55,6 +55,19 @@ service cloud.firestore {
         || (isSignedIn() && isVerifiedEmail() && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)));
     }
 
+    function isOperationalMember(workspaceId) {
+      return isAdmin()
+        || (
+          isSignedIn()
+          && isVerifiedEmail()
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid))
+          && (
+            get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)).data.role == 'admin'
+            || get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)).data.role == 'operator'
+          )
+        );
+    }
+
     function isWorkspaceAdmin(workspaceId) {
       return isAdmin()
         || (
@@ -162,7 +175,7 @@ service cloud.firestore {
         && data.workspaceId == workspaceId
         && isValidId(data.ownerUid)
         && data.role is string
-        && (data.role == 'admin' || data.role == 'operator')
+        && (data.role == 'admin' || data.role == 'operator' || data.role == 'scm')
         && isValidId(data.addedByUid)
         && data.addedByName is string
         && data.addedByName.size() >= 1
@@ -184,7 +197,7 @@ service cloud.firestore {
         && data.displayName.size() >= 1
         && data.displayName.size() <= 80
         && data.role is string
-        && (data.role == 'admin' || data.role == 'operator')
+        && (data.role == 'admin' || data.role == 'operator' || data.role == 'scm')
         && isValidId(data.inviteCode)
         && data.inviteCode.size() <= 64
         && data.joinedAt is timestamp
@@ -207,6 +220,20 @@ service cloud.firestore {
     }
 
     function isValidActiveBdDoc(data) {
+      return data.keys().hasAll(['records', 'updatedAt', 'updatedByUid', 'updatedByName'])
+        && data.keys().hasOnly(['records', 'updatedAt', 'updatedByUid', 'updatedByName'])
+        && data.records is map
+        && data.records.size() <= 500
+        && isValidId(data.updatedByUid)
+        && data.updatedByUid == request.auth.uid
+        && data.updatedByName is string
+        && data.updatedByName.size() >= 1
+        && data.updatedByName.size() <= 80
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidScmTrackingDoc(data) {
       return data.keys().hasAll(['records', 'updatedAt', 'updatedByUid', 'updatedByName'])
         && data.keys().hasOnly(['records', 'updatedAt', 'updatedByUid', 'updatedByName'])
         && data.records is map
@@ -516,7 +543,7 @@ service cloud.firestore {
       }
 
       match /board/fleet {
-        allow get: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow get: if isValidId(workspaceId) && isOperationalMember(workspaceId);
         allow list: if false;
         allow create: if isWorkspaceAdmin(workspaceId)
           && isValidId(workspaceId)
@@ -535,37 +562,54 @@ service cloud.firestore {
           && isVerifiedEmail()
           && isValidId(workspaceId)
           && isValidActiveBdDoc(incoming())
-          && isWorkspaceMember(workspaceId);
+          && isOperationalMember(workspaceId);
         allow update: if isSignedIn()
           && isVerifiedEmail()
           && isValidId(workspaceId)
           && isValidActiveBdDoc(incoming())
+          && isOperationalMember(workspaceId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['records', 'updatedAt', 'updatedByUid', 'updatedByName']);
+        allow delete: if false;
+      }
+
+      match /board/scmTracking {
+        allow get: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow list: if false;
+        allow create: if isSignedIn()
+          && isVerifiedEmail()
+          && isValidId(workspaceId)
+          && isValidScmTrackingDoc(incoming())
+          && isWorkspaceMember(workspaceId);
+        allow update: if isSignedIn()
+          && isVerifiedEmail()
+          && isValidId(workspaceId)
+          && isValidScmTrackingDoc(incoming())
           && isWorkspaceMember(workspaceId)
           && incoming().diff(existing()).affectedKeys().hasOnly(['records', 'updatedAt', 'updatedByUid', 'updatedByName']);
         allow delete: if false;
       }
 
       match /board/meta {
-        allow get: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow get: if isValidId(workspaceId) && isOperationalMember(workspaceId);
         allow list: if false;
         allow create: if isSignedIn()
           && isVerifiedEmail()
           && isValidId(workspaceId)
           && isValidMetaDoc(incoming())
-          && isWorkspaceMember(workspaceId)
+          && isOperationalMember(workspaceId)
           && (!('targetPaPct' in incoming()) || isWorkspaceAdmin(workspaceId));
         allow update: if isSignedIn()
           && isVerifiedEmail()
           && isValidId(workspaceId)
           && isValidMetaDoc(incoming())
-          && isWorkspaceMember(workspaceId)
+          && isOperationalMember(workspaceId)
           && incoming().diff(existing()).affectedKeys().hasOnly(['rfuMonths', 'hourlyMonths', 'targetPaPct', 'updatedAt', 'updatedByUid'])
           && (!incoming().diff(existing()).affectedKeys().hasAny(['targetPaPct']) || isWorkspaceAdmin(workspaceId));
         allow delete: if false;
       }
 
       match /board/auditLog {
-        allow get: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow get: if isValidId(workspaceId) && isOperationalMember(workspaceId);
         allow list: if false;
         allow create: if isSignedIn()
           && isVerifiedEmail()
@@ -582,7 +626,7 @@ service cloud.firestore {
       }
 
       match /board/sheetConfig {
-        allow get: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow get: if isValidId(workspaceId) && isOperationalMember(workspaceId);
         allow list: if false;
         allow create: if isWorkspaceAdmin(workspaceId)
           && isValidId(workspaceId)
@@ -593,7 +637,7 @@ service cloud.firestore {
           && isVerifiedEmail()
           && isValidId(workspaceId)
           && isValidSheetConfigDoc(incoming())
-          && isWorkspaceMember(workspaceId)
+          && isOperationalMember(workspaceId)
           && incoming().spreadsheetId == existing().spreadsheetId
           && incoming().spreadsheetUrl == existing().spreadsheetUrl
           && incoming().createdByUid == existing().createdByUid
@@ -611,20 +655,20 @@ service cloud.firestore {
       }
 
       match /rfuMonths/{monthKey} {
-        allow get: if isValidId(workspaceId) && isValidId(monthKey) && isWorkspaceMember(workspaceId);
+        allow get: if isValidId(workspaceId) && isValidId(monthKey) && isOperationalMember(workspaceId);
         allow list: if false;
         allow create: if isSignedIn()
           && isVerifiedEmail()
           && isValidId(workspaceId)
           && isValidId(monthKey)
           && isValidRfuMonthDoc(incoming(), monthKey)
-          && isWorkspaceMember(workspaceId);
+          && isOperationalMember(workspaceId);
         allow update: if isSignedIn()
           && isVerifiedEmail()
           && isValidId(workspaceId)
           && isValidId(monthKey)
           && isValidRfuMonthDoc(incoming(), monthKey)
-          && isWorkspaceMember(workspaceId)
+          && isOperationalMember(workspaceId)
           && incoming().monthKey == existing().monthKey
           && incoming().diff(existing()).affectedKeys().hasOnly(['records', 'updatedAt', 'updatedByUid', 'updatedByName'])
           && (incoming().records.keys().hasAll(existing().records.keys()) || isWorkspaceAdmin(workspaceId));
@@ -632,20 +676,20 @@ service cloud.firestore {
       }
 
       match /hourlyMonths/{monthKey} {
-        allow get: if isValidId(workspaceId) && isValidId(monthKey) && isWorkspaceMember(workspaceId);
+        allow get: if isValidId(workspaceId) && isValidId(monthKey) && isOperationalMember(workspaceId);
         allow list: if false;
         allow create: if isSignedIn()
           && isVerifiedEmail()
           && isValidId(workspaceId)
           && isValidId(monthKey)
           && isValidHourlyMonthDoc(incoming(), monthKey)
-          && isWorkspaceMember(workspaceId);
+          && isOperationalMember(workspaceId);
         allow update: if isSignedIn()
           && isVerifiedEmail()
           && isValidId(workspaceId)
           && isValidId(monthKey)
           && isValidHourlyMonthDoc(incoming(), monthKey)
-          && isWorkspaceMember(workspaceId)
+          && isOperationalMember(workspaceId)
           && incoming().monthKey == existing().monthKey
           && incoming().diff(existing()).affectedKeys().hasOnly(['overrides', 'updatedAt', 'updatedByUid', 'updatedByName']);
         allow delete: if false;
