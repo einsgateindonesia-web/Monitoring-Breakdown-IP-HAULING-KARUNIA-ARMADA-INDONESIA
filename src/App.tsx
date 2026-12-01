@@ -1604,15 +1604,26 @@ export default function App() {
   };
 
   const handleCopyWaReport = async (
-    opts?: { includeReadyUnits?: boolean; includePicEtr?: boolean }
+    opts?: {
+      includeReadyUnits?: boolean;
+      includePicEtr?: boolean;
+      includeHourlyRfu?: boolean;
+      rfuStartTime?: string;
+      rfuEndTime?: string;
+    }
   ) => {
     const isPlainOpts =
       typeof opts === 'object' && opts !== null && !('nativeEvent' in opts);
     const includeReadyUnits = isPlainOpts ? opts.includeReadyUnits ?? true : true;
     const includePicEtr = isPlainOpts ? opts.includePicEtr ?? true : true;
+    const includeHourlyRfu = isPlainOpts ? opts.includeHourlyRfu ?? false : false;
     const report = buildWhatsappReport(runningUnits, bdRecords, masterUnits.length, {
       includeReadyUnits,
       includePicEtr,
+      includeHourlyRfu,
+      rfuHistory,
+      rfuStartTime: isPlainOpts ? opts.rfuStartTime : undefined,
+      rfuEndTime: isPlainOpts ? opts.rfuEndTime : undefined,
       shiftDate,
     });
     try {

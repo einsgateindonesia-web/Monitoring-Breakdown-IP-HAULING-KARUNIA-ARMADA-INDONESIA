@@ -12,7 +12,11 @@ import {
   HourlySlotOverride,
   RfuHistoryRecord,
 } from '../types/fleet';
-import { buildWhatsappReport, getEstimasiReadyBdRecords } from '../utils/fleetUtils';
+import {
+  buildWhatsappReport,
+  getEstimasiReadyBdRecords,
+  getHourlyWindowRfuRecords,
+} from '../utils/fleetUtils';
 import { AnalyticsParetoSection } from './AnalyticsParetoSection';
 import { HourlyPaMonitoringSection } from './HourlyPaMonitoringSection';
 import { Time24Input } from './Time24Input';
@@ -35,7 +39,13 @@ interface AreaDashboardBdViewProps {
     bdCount: number;
   }) => void;
   onClearHourlyOverride: (key: string) => void;
-  onCopyWaReport: (opts?: { includeReadyUnits?: boolean; includePicEtr?: boolean }) => void;
+  onCopyWaReport: (opts?: {
+    includeReadyUnits?: boolean;
+    includePicEtr?: boolean;
+    includeHourlyRfu?: boolean;
+    rfuStartTime?: string;
+    rfuEndTime?: string;
+  }) => void;
   onExportCsv: () => void;
   onOpenPdfReport: () => void;
   copiedWa: boolean;
@@ -110,6 +120,9 @@ export function AreaDashboardBdView({
 
   const [includeReadyInWa, setIncludeReadyInWa] = useState(true);
   const [includePicEtrInWa, setIncludePicEtrInWa] = useState(true);
+  const [includeHourlyRfuInWa, setIncludeHourlyRfuInWa] = useState(true);
+  const [rfuStartOverride, setRfuStartOverride] = useState('');
+  const [rfuEndOverride, setRfuEndOverride] = useState('');
   const [waClockTick, setWaClockTick] = useState(0);
 
   useEffect(() => {
@@ -120,9 +133,19 @@ export function AreaDashboardBdView({
   void waClockTick;
   const estimasiReadyRecords = getEstimasiReadyBdRecords(bdRecords);
   const estimasiReadyCount = estimasiReadyRecords.length;
+  const hourlyRfuWindow = getHourlyWindowRfuRecords(
+    rfuHistory,
+    new Date(),
+    rfuStartOverride || undefined,
+    rfuEndOverride || undefined
+  );
   const waReportText = buildWhatsappReport(runningUnits, bdRecords, totalFleetCount, {
     includeReadyUnits: includeReadyInWa,
     includePicEtr: includePicEtrInWa,
+    includeHourlyRfu: includeHourlyRfuInWa,
+    rfuHistory,
+    rfuStartTime: rfuStartOverride || undefined,
+    rfuEndTime: rfuEndOverride || undefined,
     shiftDate,
   });
 
@@ -166,6 +189,9 @@ export function AreaDashboardBdView({
               onCopyWaReport({
                 includeReadyUnits: includeReadyInWa,
                 includePicEtr: includePicEtrInWa,
+                includeHourlyRfu: includeHourlyRfuInWa,
+                rfuStartTime: rfuStartOverride || undefined,
+                rfuEndTime: rfuEndOverride || undefined,
               })
             }
             className="col-span-2 sm:col-span-1 min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 rounded-md cursor-pointer whitespace-nowrap shrink-0"
@@ -355,6 +381,9 @@ export function AreaDashboardBdView({
                   onCopyWaReport({
                     includeReadyUnits: includeReadyInWa,
                     includePicEtr: includePicEtrInWa,
+                    includeHourlyRfu: includeHourlyRfuInWa,
+                    rfuStartTime: rfuStartOverride || undefined,
+                    rfuEndTime: rfuEndOverride || undefined,
                   })
                 }
                 className="text-xs font-semibold text-blue-700 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:underline cursor-pointer shrink-0"
@@ -381,6 +410,49 @@ export function AreaDashboardBdView({
                 />
                 <span>Tampilkan Daftar Unit Ready / Running ({runningUnits.length} unit)</span>
               </label>
+              <div className="space-y-1.5">
+                <label className="inline-flex items-center gap-2 text-[11px] font-medium text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeHourlyRfuInWa}
+                    onChange={(e) => setIncludeHourlyRfuInWa(e.target.checked)}
+                    className="rounded border-slate-300 dark:border-slate-600 text-indigo-700 focus:ring-indigo-600 cursor-pointer"
+                  />
+                  <span>
+                    Tampilkan Unit Ready / RFU Jam Sebelumnya ±15m ({hourlyRfuWindow.records.length} unit)
+                  </span>
+                </label>
+                {includeHourlyRfuInWa && (
+                  <div className="pl-5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
+                    <span>Rentang:</span>
+                    <Time24Input
+                      value={rfuStartOverride || hourlyRfuWindow.defaultStart}
+                      ariaLabel="Jam mulai RFU laporan WA"
+                      onChange={(val) => setRfuStartOverride(val)}
+                      className="w-[62px] px-1.5 py-0.5 text-[11px] font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600"
+                    />
+                    <span>–</span>
+                    <Time24Input
+                      value={rfuEndOverride || hourlyRfuWindow.defaultEnd}
+                      ariaLabel="Jam selesai RFU laporan WA"
+                      onChange={(val) => setRfuEndOverride(val)}
+                      className="w-[62px] px-1.5 py-0.5 text-[11px] font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600"
+                    />
+                    {(rfuStartOverride || rfuEndOverride) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRfuStartOverride('');
+                          setRfuEndOverride('');
+                        }}
+                        className="px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 rounded cursor-pointer hover:underline"
+                      >
+                        Auto (±15m)
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
           <div className="p-4 space-y-3">

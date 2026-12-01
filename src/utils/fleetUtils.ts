@@ -470,6 +470,89 @@ export function getEstimasiReadyBdRecords(bdRecords: BreakdownRecord[]): Breakdo
   );
 }
 
+function formatDateLocalYYYYMMDD(dt: Date): string {
+  const yy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+function formatTimeHHMMFromDate(dt: Date): string {
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mi = String(dt.getMinutes()).padStart(2, '0');
+  return `${hh}:${mi}`;
+}
+
+export function getHourlyWindowRfuRecords(
+  rfuHistory: RfuHistoryRecord[],
+  now: Date = new Date(),
+  overrideStartHHMM?: string,
+  overrideEndHHMM?: string
+): {
+  records: RfuHistoryRecord[];
+  startLabel: string;
+  endLabel: string;
+  defaultStart: string;
+  defaultEnd: string;
+} {
+  const anchorHour = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    now.getHours(),
+    0,
+    0,
+    0
+  );
+  const defaultStartDt = new Date(anchorHour.getTime() - 75 * 60 * 1000); // 1 jam sebelumnya - 15 menit
+  const defaultEndDt = new Date(anchorHour.getTime() + 15 * 60 * 1000); // batas jam + 15 menit
+  const defaultStart = formatTimeHHMMFromDate(defaultStartDt);
+  const defaultEnd = formatTimeHHMMFromDate(defaultEndDt);
+
+  const cleanStart = (overrideStartHHMM ?? '').trim();
+  const cleanEnd = (overrideEndHHMM ?? '').trim();
+  const hasValidStart = /^\d{2}:\d{2}$/.test(cleanStart);
+  const hasValidEnd = /^\d{2}:\d{2}$/.test(cleanEnd);
+
+  const startLabel = hasValidStart ? cleanStart : defaultStart;
+  const endLabel = hasValidEnd ? cleanEnd : defaultEnd;
+
+  const todayStr = formatDateLocalYYYYMMDD(now);
+  let startMs = parseDateTimeToMs(todayStr, startLabel);
+  let endMs = parseDateTimeToMs(todayStr, endLabel);
+
+  if (startMs === null || endMs === null) {
+    startMs = defaultStartDt.getTime();
+    endMs = defaultEndDt.getTime();
+  } else {
+    // Handle cross-midnight window (e.g., 22:45 - 00:15)
+    if (startMs > endMs) {
+      startMs -= 24 * 3600 * 1000;
+    }
+    endMs += 59 * 1000 + 999; // inclusive of seconds within end minute
+  }
+
+  const records = rfuHistory
+    .filter((rec) => {
+      const rfuMs = parseDateTimeToMs(rec.tanggalRfu, rec.jamRfu);
+      return rfuMs !== null && rfuMs >= startMs && rfuMs <= endMs;
+    })
+    .sort((a, b) => {
+      const aMs = parseDateTimeToMs(a.tanggalRfu, a.jamRfu) ?? 0;
+      const bMs = parseDateTimeToMs(b.tanggalRfu, b.jamRfu) ?? 0;
+      if (aMs !== bMs) return aMs - bMs;
+      return a.unitCode.localeCompare(b.unitCode);
+    });
+
+  return {
+    records,
+    startLabel,
+    endLabel,
+    defaultStart,
+    defaultEnd,
+  };
+}
+
 export function buildWhatsappReport(
   runningUnits: FleetUnit[],
   bdRecords: BreakdownRecord[],
@@ -477,11 +560,16 @@ export function buildWhatsappReport(
   options?: {
     includeReadyUnits?: boolean;
     includePicEtr?: boolean;
+    includeHourlyRfu?: boolean;
+    rfuHistory?: RfuHistoryRecord[];
+    rfuStartTime?: string;
+    rfuEndTime?: string;
     shiftDate?: string;
   }
 ): string {
   const includeReadyUnits = options?.includeReadyUnits ?? true;
   const includePicEtr = options?.includePicEtr ?? true;
+  const includeHourlyRfu = options?.includeHourlyRfu ?? false;
   const now = new Date();
   const nowMs = now.getTime();
   const effectiveShiftDate = options?.shiftDate?.trim() || getOperationalShiftDateLocal(now);
@@ -650,6 +738,29 @@ export function buildWhatsappReport(
     } else {
       runningUnits.forEach((unit, idx) => {
         lines.push(`${idx + 1}. ${unit.code}`);
+      });
+    }
+  }
+
+  if (includeHourlyRfu) {
+    const rfuWindow = getHourlyWindowRfuRecords(
+      options?.rfuHistory ?? [],
+      now,
+      options?.rfuStartTime,
+      options?.rfuEndTime
+    );
+    lines.push(
+      ``,
+      `────────────────────`,
+      `*UNIT READY / RFU (${rfuWindow.startLabel} - ${rfuWindow.endLabel}) (${rfuWindow.records.length} UNIT)*`
+    );
+    if (rfuWindow.records.length === 0) {
+      lines.push(`Tidak ada unit RFU pada rentang ${rfuWindow.startLabel} - ${rfuWindow.endLabel}.`);
+    } else {
+      rfuWindow.records.forEach((rec, idx) => {
+        const jamRfu = rec.jamRfu?.trim() ? rec.jamRfu.trim() : '-';
+        const ket = rec.keterangan?.trim() ? rec.keterangan.trim() : '-';
+        lines.push(`${idx + 1}. *${rec.unitCode}* | RFU: ${jamRfu} | Ket: ${ket}`);
       });
     }
   }
