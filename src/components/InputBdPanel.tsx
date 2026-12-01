@@ -253,11 +253,21 @@ export function InputBdPanel({
     etrNote,
   ]);
 
+  type EtrFilterMode = 'ALL' | 'HAS_ETR' | 'NO_ETR' | 'OVERDUE' | 'ON_TRACK';
+  type PartFilterMode = 'ALL' | 'B1_NO_MR' | 'WAIT_PR_PO' | 'IN_TRANSIT' | 'READY_STOCK';
+  type BdSortMode = 'DEFAULT' | 'ETR_SOONEST' | 'AGING_DESC';
+
   const [bdSearch, setBdSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | BdStatus>('ALL');
   const [groupFilter, setGroupFilter] = useState<'ALL' | FleetGroup>('ALL');
   const [onlyWithMr, setOnlyWithMr] = useState(false);
   const [onlyAgingOver6h, setOnlyAgingOver6h] = useState(false);
+  const [etrFilter, setEtrFilter] = useState<EtrFilterMode>('ALL');
+  const [etrNoteFilter, setEtrNoteFilter] = useState<'ALL' | string>('ALL');
+  const [lokasiFilter, setLokasiFilter] = useState<'ALL' | '__EMPTY__' | string>('ALL');
+  const [partFilter, setPartFilter] = useState<PartFilterMode>('ALL');
+  const [picFilter, setPicFilter] = useState<'ALL' | '__EMPTY__' | string>('ALL');
+  const [sortBy, setSortBy] = useState<BdSortMode>('DEFAULT');
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [recentNewIds, setRecentNewIds] = useState<string[]>([]);
@@ -336,6 +346,37 @@ export function InputBdPanel({
     return runningUnits.filter((u) => u.code.toLowerCase().includes(q));
   }, [unitInput, runningUnits]);
 
+  const matchesPartFilter = (rec: BreakdownRecord, mode: PartFilterMode): boolean => {
+    if (mode === 'ALL') return true;
+    const partLines = getNonEmptyPartLines(rec);
+    if (mode === 'B1_NO_MR') {
+      return (
+        rec.status === 'B1' &&
+        normalizeMrList(rec.mrNumbers).length === 0 &&
+        partLines.every((pl) => !pl.mr.trim())
+      );
+    }
+    if (mode === 'WAIT_PR_PO') {
+      return (
+        rec.partStatus === 'WAITING_PR_PO' ||
+        rec.partStatus === 'PR_CREATED' ||
+        rec.partStatus === 'ORDERED' ||
+        partLines.some((pl) => /wait|menunggu|tunggu|\bpr\b|\bpo\b/i.test(pl.status))
+      );
+    }
+    if (mode === 'IN_TRANSIT') {
+      return (
+        rec.partStatus === 'IN_TRANSIT' ||
+        partLines.some((pl) => /kirim|transit/i.test(pl.status))
+      );
+    }
+    return (
+      rec.partStatus === 'READY_WAREHOUSE' ||
+      rec.partStatus === 'INSTALLED' ||
+      partLines.some((pl) => /ready|stock|terpasang|installed|tersedia/i.test(pl.status))
+    );
+  };
+
   const filteredBdRecords = useMemo(() => {
     const q = bdSearch.trim().toLowerCase();
     const matched = bdRecords.filter((rec) => {
@@ -346,6 +387,34 @@ export function InputBdPanel({
         const mins = calculateDurationMinutes(rec.tanggalBd, rec.jamBd, undefined, undefined, nowMs);
         if (mins === null || mins < 360) return false;
       }
+
+      if (etrFilter !== 'ALL') {
+        const cleanEtr = (rec.etr ?? '').trim();
+        const cleanEtrNote = (rec.etrNote ?? '').trim();
+        const etrEval = computeEtrStatus(rec.tanggalBd, rec.jamBd, rec.etr, nowMs);
+        if (etrFilter === 'HAS_ETR' && !cleanEtr && !cleanEtrNote) return false;
+        if (etrFilter === 'NO_ETR' && (Boolean(cleanEtr) || Boolean(cleanEtrNote))) return false;
+        if (etrFilter === 'OVERDUE' && !etrEval?.isOverdue) return false;
+        if (etrFilter === 'ON_TRACK' && (!etrEval || etrEval.isOverdue)) return false;
+      }
+
+      if (etrNoteFilter !== 'ALL') {
+        if ((rec.etrNote ?? '').trim() !== etrNoteFilter) return false;
+      }
+
+      if (lokasiFilter !== 'ALL') {
+        const loc = (rec.lokasi ?? '').trim();
+        if (lokasiFilter === '__EMPTY__' && loc !== '') return false;
+        if (lokasiFilter !== '__EMPTY__' && loc !== lokasiFilter) return false;
+      }
+
+      if (picFilter !== 'ALL') {
+        const pic = (rec.picMekanik ?? '').trim();
+        if (picFilter === '__EMPTY__' && pic !== '') return false;
+        if (picFilter !== '__EMPTY__' && pic !== picFilter) return false;
+      }
+
+      if (!matchesPartFilter(rec, partFilter)) return false;
 
       if (!q) return true;
       const statusLabel = (BD_STATUS_LABELS[rec.status] ?? '').toLowerCase();
@@ -366,11 +435,43 @@ export function InputBdPanel({
         partStatusLabel.includes(q) ||
         rec.keterangan.toLowerCase().includes(q) ||
         (rec.picMekanik ?? '').toLowerCase().includes(q) ||
+        (rec.etr ?? '').toLowerCase().includes(q) ||
+        (rec.etrNote ?? '').toLowerCase().includes(q) ||
         (rec.partNote ?? '').toLowerCase().includes(q) ||
         rec.status.toLowerCase().includes(q) ||
         statusLabel.includes(q)
       );
     });
+
+    if (sortBy === 'ETR_SOONEST') {
+      return [...matched].sort((a, b) => {
+        const aEtr = computeEtrStatus(a.tanggalBd, a.jamBd, a.etr, nowMs);
+        const bEtr = computeEtrStatus(b.tanggalBd, b.jamBd, b.etr, nowMs);
+        if (aEtr && bEtr) {
+          if (aEtr.expectedEtrMs !== bEtr.expectedEtrMs) {
+            return aEtr.expectedEtrMs - bEtr.expectedEtrMs;
+          }
+          return a.unitCode.localeCompare(b.unitCode);
+        }
+        if (aEtr) return -1;
+        if (bEtr) return 1;
+        const aNote = Boolean((a.etrNote ?? '').trim());
+        const bNote = Boolean((b.etrNote ?? '').trim());
+        if (aNote !== bNote) return aNote ? -1 : 1;
+        return a.unitCode.localeCompare(b.unitCode);
+      });
+    }
+
+    if (sortBy === 'AGING_DESC') {
+      return [...matched].sort((a, b) => {
+        const aMins =
+          calculateDurationMinutes(a.tanggalBd, a.jamBd, undefined, undefined, nowMs) ?? -1;
+        const bMins =
+          calculateDurationMinutes(b.tanggalBd, b.jamBd, undefined, undefined, nowMs) ?? -1;
+        if (aMins !== bMins) return bMins - aMins;
+        return a.unitCode.localeCompare(b.unitCode);
+      });
+    }
 
     if (recentNewIds.length === 0) return matched;
 
@@ -390,6 +491,12 @@ export function InputBdPanel({
     groupFilter,
     onlyWithMr,
     onlyAgingOver6h,
+    etrFilter,
+    etrNoteFilter,
+    lokasiFilter,
+    partFilter,
+    picFilter,
+    sortBy,
     nowMs,
     recentNewIds,
   ]);
@@ -407,6 +514,110 @@ export function InputBdPanel({
     () => bdRecords.filter((rec) => normalizeMrList(rec.mrNumbers).length > 0).length,
     [bdRecords]
   );
+
+  const etrStats = useMemo(() => {
+    let hasEtr = 0;
+    let noEtr = 0;
+    let overdue = 0;
+    let onTrack = 0;
+    for (const rec of bdRecords) {
+      const cleanEtr = (rec.etr ?? '').trim();
+      const cleanNote = (rec.etrNote ?? '').trim();
+      if (cleanEtr || cleanNote) {
+        hasEtr++;
+      } else {
+        noEtr++;
+      }
+      const etrEval = computeEtrStatus(rec.tanggalBd, rec.jamBd, rec.etr, nowMs);
+      if (etrEval) {
+        if (etrEval.isOverdue) overdue++;
+        else onTrack++;
+      }
+    }
+    return { hasEtr, noEtr, overdue, onTrack };
+  }, [bdRecords, nowMs]);
+
+  const partStats = useMemo(() => {
+    let b1NoMr = 0;
+    let waitPrPo = 0;
+    let inTransit = 0;
+    let readyStock = 0;
+    for (const rec of bdRecords) {
+      if (matchesPartFilter(rec, 'B1_NO_MR')) b1NoMr++;
+      if (matchesPartFilter(rec, 'WAIT_PR_PO')) waitPrPo++;
+      if (matchesPartFilter(rec, 'IN_TRANSIT')) inTransit++;
+      if (matchesPartFilter(rec, 'READY_STOCK')) readyStock++;
+    }
+    return { b1NoMr, waitPrPo, inTransit, readyStock };
+  }, [bdRecords]);
+
+  const lokasiStats = useMemo(() => {
+    const map = new Map<string, number>();
+    let emptyCount = 0;
+    for (const rec of bdRecords) {
+      const loc = (rec.lokasi ?? '').trim();
+      if (!loc) {
+        emptyCount++;
+      } else {
+        map.set(loc, (map.get(loc) ?? 0) + 1);
+      }
+    }
+    const entries = Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    return { entries, emptyCount };
+  }, [bdRecords]);
+
+  const picStats = useMemo(() => {
+    const map = new Map<string, number>();
+    let emptyCount = 0;
+    for (const rec of bdRecords) {
+      const pic = (rec.picMekanik ?? '').trim();
+      if (!pic) {
+        emptyCount++;
+      } else {
+        map.set(pic, (map.get(pic) ?? 0) + 1);
+      }
+    }
+    const entries = Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    return { entries, emptyCount };
+  }, [bdRecords]);
+
+  const etrNoteStats = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const rec of bdRecords) {
+      const note = (rec.etrNote ?? '').trim();
+      if (note) {
+        map.set(note, (map.get(note) ?? 0) + 1);
+      }
+    }
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [bdRecords]);
+
+  const hasActiveFilters =
+    bdSearch.trim() !== '' ||
+    statusFilter !== 'ALL' ||
+    groupFilter !== 'ALL' ||
+    onlyWithMr ||
+    onlyAgingOver6h ||
+    etrFilter !== 'ALL' ||
+    etrNoteFilter !== 'ALL' ||
+    lokasiFilter !== 'ALL' ||
+    partFilter !== 'ALL' ||
+    picFilter !== 'ALL' ||
+    sortBy !== 'DEFAULT';
+
+  const handleResetFilters = () => {
+    setBdSearch('');
+    setStatusFilter('ALL');
+    setGroupFilter('ALL');
+    setOnlyWithMr(false);
+    setOnlyAgingOver6h(false);
+    setEtrFilter('ALL');
+    setEtrNoteFilter('ALL');
+    setLokasiFilter('ALL');
+    setPartFilter('ALL');
+    setPicFilter('ALL');
+    setSortBy('DEFAULT');
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -448,11 +659,7 @@ export function InputBdPanel({
     setFormError('');
     setShowSuggestions(false);
     setMobileFormOpen(false);
-    setBdSearch('');
-    setStatusFilter('ALL');
-    setGroupFilter('ALL');
-    setOnlyWithMr(false);
-    setOnlyAgingOver6h(false);
+    handleResetFilters();
   };
 
   const handleClearDraft = () => {
@@ -967,8 +1174,212 @@ export function InputBdPanel({
           </div>
         </div>
 
+        {/* Row 2: Filter Estimasi, Ket. Estimasi, Lokasi, Status Part, PIC, Urutan */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 text-xs">
+          <select
+            id="bd-etr-filter"
+            aria-label="Filter estimasi ready unit BD"
+            value={etrFilter}
+            onChange={(e) => setEtrFilter(e.target.value as EtrFilterMode)}
+            className={`px-2 py-1.5 md:py-1 text-xs rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-600 ${
+              etrFilter !== 'ALL'
+                ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-900 dark:text-blue-200 font-medium'
+                : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              Estimasi: Semua ({bdRecords.length})
+            </option>
+            <option value="HAS_ETR" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              Ada Estimasi Ready ({etrStats.hasEtr})
+            </option>
+            <option value="NO_ETR" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              Belum Ada Estimasi ({etrStats.noEtr})
+            </option>
+            <option value="OVERDUE" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              ETR Lewat / Overdue ({etrStats.overdue})
+            </option>
+            <option value="ON_TRACK" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              ETR On-Track ({etrStats.onTrack})
+            </option>
+          </select>
+
+          <select
+            id="bd-etr-note-filter"
+            aria-label="Filter keterangan estimasi ready"
+            value={etrNoteFilter}
+            onChange={(e) => setEtrNoteFilter(e.target.value)}
+            className={`px-2 py-1.5 md:py-1 text-xs rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-600 ${
+              etrNoteFilter !== 'ALL'
+                ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-900 dark:text-blue-200 font-medium'
+                : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              Ket. Estimasi: Semua
+            </option>
+            {etrNoteStats.map(([note, count]) => (
+              <option key={note} value={note} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                {note} ({count})
+              </option>
+            ))}
+            {etrNoteFilter !== 'ALL' && !etrNoteStats.some(([n]) => n === etrNoteFilter) && (
+              <option value={etrNoteFilter} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                {etrNoteFilter} (0)
+              </option>
+            )}
+          </select>
+
+          <select
+            id="bd-lokasi-filter"
+            aria-label="Filter lokasi unit BD"
+            value={lokasiFilter}
+            onChange={(e) => setLokasiFilter(e.target.value)}
+            className={`px-2 py-1.5 md:py-1 text-xs rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-600 ${
+              lokasiFilter !== 'ALL'
+                ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-900 dark:text-blue-200 font-medium'
+                : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              Lokasi: Semua
+            </option>
+            {lokasiStats.emptyCount > 0 && (
+              <option value="__EMPTY__" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                Lokasi Belum Diisi ({lokasiStats.emptyCount})
+              </option>
+            )}
+            {lokasiStats.entries.map(([loc, count]) => (
+              <option key={loc} value={loc} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                {loc} ({count})
+              </option>
+            ))}
+            {lokasiFilter !== 'ALL' &&
+              lokasiFilter !== '__EMPTY__' &&
+              !lokasiStats.entries.some(([l]) => l === lokasiFilter) && (
+                <option value={lokasiFilter} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                  {lokasiFilter} (0)
+                </option>
+              )}
+          </select>
+
+          <select
+            id="bd-part-filter"
+            aria-label="Filter status part unit BD"
+            value={partFilter}
+            onChange={(e) => setPartFilter(e.target.value as PartFilterMode)}
+            className={`px-2 py-1.5 md:py-1 text-xs rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-600 ${
+              partFilter !== 'ALL'
+                ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-900 dark:text-blue-200 font-medium'
+                : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              Status Part: Semua
+            </option>
+            <option value="B1_NO_MR" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              B1 Belum Ada MR ({partStats.b1NoMr})
+            </option>
+            <option value="WAIT_PR_PO" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              Wait PR / PO ({partStats.waitPrPo})
+            </option>
+            <option value="IN_TRANSIT" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              Dalam Pengiriman ({partStats.inTransit})
+            </option>
+            <option value="READY_STOCK" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              Part Ready / Stock ({partStats.readyStock})
+            </option>
+          </select>
+
+          <select
+            id="bd-pic-filter"
+            aria-label="Filter PIC mekanik unit BD"
+            value={picFilter}
+            onChange={(e) => setPicFilter(e.target.value)}
+            className={`px-2 py-1.5 md:py-1 text-xs rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-600 ${
+              picFilter !== 'ALL'
+                ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-900 dark:text-blue-200 font-medium'
+                : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              PIC: Semua
+            </option>
+            {picStats.emptyCount > 0 && (
+              <option value="__EMPTY__" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                Tanpa PIC Mekanik ({picStats.emptyCount})
+              </option>
+            )}
+            {picStats.entries.map(([pic, count]) => (
+              <option key={pic} value={pic} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                {pic} ({count})
+              </option>
+            ))}
+            {picFilter !== 'ALL' &&
+              picFilter !== '__EMPTY__' &&
+              !picStats.entries.some(([p]) => p === picFilter) && (
+                <option value={picFilter} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                  {picFilter} (0)
+                </option>
+              )}
+          </select>
+
+          <select
+            id="bd-sort-select"
+            aria-label="Urutkan daftar unit BD"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as BdSortMode)}
+            className={`px-2 py-1.5 md:py-1 text-xs rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-600 ${
+              sortBy !== 'DEFAULT'
+                ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-800 text-indigo-900 dark:text-indigo-200 font-medium'
+                : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <option value="DEFAULT" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              Urut: Terbaru
+            </option>
+            <option value="ETR_SOONEST" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              Urut: Estimasi Terdekat
+            </option>
+            <option value="AGING_DESC" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+              Urut: Aging Terlama
+            </option>
+          </select>
+        </div>
+
+        {/* Row 3: Quick Toggle Chips, Reset & Counter */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                setEtrFilter((prev) => (prev === 'HAS_ETR' ? 'ALL' : 'HAS_ETR'))
+              }
+              className={`min-h-[30px] md:min-h-0 px-2.5 py-1 font-medium rounded border transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                etrFilter === 'HAS_ETR'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-800 font-semibold'
+                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+              }`}
+            >
+              Ada Estimasi Ready ({etrStats.hasEtr})
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setEtrFilter((prev) => (prev === 'OVERDUE' ? 'ALL' : 'OVERDUE'))
+              }
+              className={`min-h-[30px] md:min-h-0 px-2.5 py-1 font-medium rounded border transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                etrFilter === 'OVERDUE'
+                  ? 'bg-red-50 dark:bg-red-950/60 text-red-800 dark:text-red-200 border-red-300 dark:border-red-800 font-semibold'
+                  : etrStats.overdue > 0
+                  ? 'bg-white dark:bg-slate-800 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900/70 hover:bg-red-50/70 dark:hover:bg-red-950/40'
+                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+              }`}
+            >
+              ETR Lewat ({etrStats.overdue})
+            </button>
+
             <button
               type="button"
               onClick={() => setOnlyWithMr((prev) => !prev)}
@@ -994,9 +1405,21 @@ export function InputBdPanel({
             </button>
           </div>
 
-          <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-            Menampilkan {filteredBdRecords.length} dari {bdRecords.length} unit BD
-          </span>
+          <div className="flex items-center gap-2 ml-auto">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded cursor-pointer whitespace-nowrap"
+              >
+                <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                <span>Reset Filter</span>
+              </button>
+            )}
+            <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              Menampilkan {filteredBdRecords.length} dari {bdRecords.length} unit BD
+            </span>
+          </div>
         </div>
       </div>
 
@@ -1018,6 +1441,16 @@ export function InputBdPanel({
                   ? 'Ketuk Tambah Unit BD Cepat di atas atau tombol Input BD di bawah layar.'
                   : 'Ubah kata kunci pencarian atau reset filter di atas.'}
               </p>
+              {bdRecords.length > 0 && hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 rounded-md cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Reset Semua Filter</span>
+                </button>
+              )}
             </div>
           </div>
         ) : (
@@ -1366,6 +1799,16 @@ export function InputBdPanel({
                         ? 'Pilih unit dari panel Unit Running atau ketik kode unit pada form di atas untuk memindahkannya ke daftar BD.'
                         : 'Ubah kata kunci pencarian atau reset filter di atas.'}
                     </p>
+                    {bdRecords.length > 0 && hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={handleResetFilters}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded-md cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Reset Semua Filter</span>
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>
