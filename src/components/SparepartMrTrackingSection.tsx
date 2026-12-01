@@ -250,10 +250,10 @@ export function SparepartMrTrackingSection({
             <button
               type="button"
               onClick={onOpenWaitingPartPdf}
-              className="min-h-[38px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[38px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 dark:bg-red-600 dark:hover:bg-red-700 rounded-md cursor-pointer whitespace-nowrap shrink-0"
             >
               <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Export PDF Waiting Part</span>
+              <span>Export PDF / PNG Waiting Part</span>
             </button>
           )}
 

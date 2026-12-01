@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Calendar, Clock, FileText, Printer, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Calendar, Clock, FileText, ImageDown, Printer, X } from 'lucide-react';
+import { toPng } from 'html-to-image';
 import {
   BD_STATUS_CATALOG,
   BD_STATUS_LABELS,
@@ -144,10 +145,14 @@ export function PdfReportModal({
   const [groupFilter, setGroupFilter] = useState<'ALL' | FleetGroup>('ALL');
   const [authorName, setAuthorName] = useState(preparedByName);
   const [shiftNote, setShiftNote] = useState('');
+  const [exportingPng, setExportingPng] = useState(false);
+  const [pngError, setPngError] = useState<string | null>(null);
+  const printSheetRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setReportMode(defaultMode);
+      setPngError(null);
     }
   }, [isOpen, defaultMode]);
 
@@ -739,6 +744,54 @@ export function PdfReportModal({
     window.print();
   };
 
+  const handleExportPng = async () => {
+    const node = printSheetRef.current;
+    if (!node || exportingPng || nothingSelected) return;
+    setPngError(null);
+    setExportingPng(true);
+    try {
+      const dataUrl = await toPng(node, {
+        backgroundColor: '#ffffff',
+        pixelRatio: 2,
+        width: node.scrollWidth,
+        height: node.scrollHeight,
+        cacheBust: true,
+        skipFonts: true,
+        style: {
+          margin: '0',
+          boxShadow: 'none',
+          borderRadius: '0',
+        },
+      });
+      const dateStamp = getCurrentDateYYYYMMDD();
+      const timeStamp = getCurrentTimeHHMM().replace(':', '');
+      const modeSlug =
+        reportMode === 'WAITING_PART'
+          ? 'Waiting_Part'
+          : reportMode === 'HOURLY'
+          ? 'Per_Jam'
+          : reportMode === 'DAILY'
+          ? 'Harian'
+          : reportMode === 'WEEKLY'
+          ? '7_Hari'
+          : 'Bulanan';
+      const link = document.createElement('a');
+      link.download = `Laporan_${modeSlug}_IP_Hauling_${dateStamp}_${timeStamp}.png`;
+      link.href = dataUrl;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (err) {
+      setPngError(
+        err instanceof Error
+          ? `Gagal menyimpan gambar PNG: ${err.message}`
+          : 'Gagal menyimpan gambar PNG.'
+      );
+    } finally {
+      setExportingPng(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-[1px] flex items-center justify-center p-2 sm:p-4 print-modal-root"
@@ -759,11 +812,12 @@ export function PdfReportModal({
                   id="pdf-report-modal-title"
                   className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100"
                 >
-                  Unduh Laporan PDF (Berkala &amp; Khusus Waiting Part)
+                  Unduh Laporan PDF &amp; PNG (Berkala &amp; Khusus Waiting Part)
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Pilih jenis laporan berkala atau{' '}
                   <strong className="text-red-700 dark:text-red-400">Waiting Part</strong>, lalu klik{' '}
+                  <strong className="text-slate-700 dark:text-slate-200">Simpan PNG</strong> atau{' '}
                   <strong className="text-slate-700 dark:text-slate-200">Cetak / Simpan PDF</strong> untuk dibagikan via WhatsApp atau Email.
                 </p>
               </div>
@@ -1006,6 +1060,7 @@ export function PdfReportModal({
           ) : (
             <div
               id="pdf-print-sheet"
+              ref={printSheetRef}
               className="max-w-[820px] mx-auto bg-white border border-slate-200 rounded-md shadow-xs p-5 sm:p-8 text-slate-900 space-y-5 print-sheet-wrapper"
             >
               {/* Formal Document Letterhead */}
@@ -2115,18 +2170,39 @@ export function PdfReportModal({
         </div>
 
         {/* Non-Print Footer Action Bar */}
-        <div className="no-print px-4 sm:px-5 py-3 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400">
-            Tips: Pada dialog cetak browser, pilih tujuan{' '}
-            <strong className="text-slate-700 dark:text-slate-200">Save as PDF / Simpan sebagai PDF</strong>.
-          </p>
-          <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
+        <div className="no-print px-4 sm:px-5 py-3 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0">
+          <div className="min-w-0">
+            {pngError ? (
+              <p className="text-[11px] font-medium text-red-600 dark:text-red-400">
+                {pngError}
+              </p>
+            ) : (
+              <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400">
+                Tips: Pilih <strong className="text-slate-700 dark:text-slate-200">Simpan PNG</strong> untuk gambar siap kirim ke WhatsApp, atau{' '}
+                <strong className="text-slate-700 dark:text-slate-200">Save as PDF</strong> pada dialog cetak.
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={onClose}
               className="min-h-[40px] sm:min-h-0 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer"
             >
               Tutup
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExportPng()}
+              disabled={nothingSelected || exportingPng}
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700 disabled:opacity-50 rounded-md cursor-pointer whitespace-nowrap"
+            >
+              <ImageDown className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                {exportingPng
+                  ? 'Membuat PNG...'
+                  : `Simpan PNG (${MODE_LABELS[reportMode]})`}
+              </span>
             </button>
             <button
               type="button"
