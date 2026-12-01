@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, Clock, FileText, ImageDown, Printer, X } from 'lucide-react';
-import { toPng } from 'html-to-image';
+import { exportReportAsPagedPngs } from '../utils/pngReportExporter';
 import {
   BD_STATUS_CATALOG,
   BD_STATUS_LABELS,
@@ -146,6 +146,8 @@ export function PdfReportModal({
   const [authorName, setAuthorName] = useState(preparedByName);
   const [shiftNote, setShiftNote] = useState('');
   const [exportingPng, setExportingPng] = useState(false);
+  const [pngProgress, setPngProgress] = useState<string | null>(null);
+  const [pngInfo, setPngInfo] = useState<string | null>(null);
   const [pngError, setPngError] = useState<string | null>(null);
   const printSheetRef = useRef<HTMLDivElement | null>(null);
 
@@ -153,6 +155,8 @@ export function PdfReportModal({
     if (isOpen) {
       setReportMode(defaultMode);
       setPngError(null);
+      setPngInfo(null);
+      setPngProgress(null);
     }
   }, [isOpen, defaultMode]);
 
@@ -748,21 +752,10 @@ export function PdfReportModal({
     const node = printSheetRef.current;
     if (!node || exportingPng || nothingSelected) return;
     setPngError(null);
+    setPngInfo(null);
+    setPngProgress(null);
     setExportingPng(true);
     try {
-      const dataUrl = await toPng(node, {
-        backgroundColor: '#ffffff',
-        pixelRatio: 2,
-        width: node.scrollWidth,
-        height: node.scrollHeight,
-        cacheBust: true,
-        skipFonts: true,
-        style: {
-          margin: '0',
-          boxShadow: 'none',
-          borderRadius: '0',
-        },
-      });
       const dateStamp = getCurrentDateYYYYMMDD();
       const timeStamp = getCurrentTimeHHMM().replace(':', '');
       const modeSlug =
@@ -775,12 +768,31 @@ export function PdfReportModal({
           : reportMode === 'WEEKLY'
           ? '7_Hari'
           : 'Bulanan';
-      const link = document.createElement('a');
-      link.download = `Laporan_${modeSlug}_IP_Hauling_${dateStamp}_${timeStamp}.png`;
-      link.href = dataUrl;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+
+      const scopeSummary = `${isWaitingPartMode ? 'Status Data' : 'Periode'}: ${
+        periodRange.displayLabel
+      } · Cakupan: ${
+        groupFilter === 'ALL' ? 'Seluruh Armada (PMSC & PMVV)' : `Grup ${groupFilter}`
+      }`;
+
+      const result = await exportReportAsPagedPngs({
+        sourceElement: node,
+        documentTitle: DOCUMENT_TITLES[reportMode],
+        periodSummaryText: scopeSummary,
+        fileBaseName: `Laporan_${modeSlug}_IP_Hauling_${dateStamp}_${timeStamp}`,
+        pixelRatio: 2,
+        onProgress: (current, total) => {
+          setPngProgress(`Hal ${current}/${total}`);
+        },
+      });
+
+      if (result.pageCount > 1) {
+        setPngInfo(
+          `Berhasil mengunduh ${result.pageCount} gambar PNG (Hal. 1–${result.pageCount}) proporsional A4 agar tajam di WhatsApp.`
+        );
+      } else {
+        setPngInfo('Berhasil mengunduh 1 gambar PNG proporsional A4.');
+      }
     } catch (err) {
       setPngError(
         err instanceof Error
@@ -789,6 +801,7 @@ export function PdfReportModal({
       );
     } finally {
       setExportingPng(false);
+      setPngProgress(null);
     }
   };
 
@@ -1064,7 +1077,10 @@ export function PdfReportModal({
               className="max-w-[820px] mx-auto bg-white border border-slate-200 rounded-md shadow-xs p-5 sm:p-8 text-slate-900 space-y-5 print-sheet-wrapper"
             >
               {/* Formal Document Letterhead */}
-              <header className="border-b-2 border-slate-900 pb-3.5 flex flex-col sm:flex-row sm:items-end justify-between gap-3 print-avoid-break">
+              <header
+                data-png-letterhead
+                className="border-b-2 border-slate-900 pb-3.5 flex flex-col sm:flex-row sm:items-end justify-between gap-3 print-avoid-break"
+              >
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-blue-800">
                     PT KARUNIA ARMADA INDONESIA · IP HAULING
@@ -1090,7 +1106,10 @@ export function PdfReportModal({
                   </p>
                 </div>
 
-                <div className="text-[11px] text-slate-600 sm:text-right space-y-0.5 font-mono tabular-nums shrink-0">
+                <div
+                  data-png-letterhead-meta
+                  className="text-[11px] text-slate-600 sm:text-right space-y-0.5 font-mono tabular-nums shrink-0"
+                >
                   <div>
                     <span className="font-sans text-slate-500">Tanggal Cetak: </span>
                     <span className="font-semibold text-slate-900">{readablePrintDate}</span>
@@ -1131,8 +1150,9 @@ export function PdfReportModal({
 
               {/* Section: Summary & KPI */}
               {includeSummary && (
-                <section className="space-y-3 print-avoid-break">
+                <section data-png-section className="space-y-3 print-avoid-break">
                   <h2
+                    data-png-section-header
                     className={`text-xs font-bold uppercase tracking-wider text-slate-800 border-l-3 pl-2 ${
                       isWaitingPartMode ? 'border-red-700' : 'border-blue-700'
                     }`}
@@ -1437,8 +1457,8 @@ export function PdfReportModal({
 
               {/* Section: Mode-Specific Period Table (HOURLY 25-row OR WEEKLY/MONTHLY Daily Recap & Top Problems) */}
               {!isWaitingPartMode && hasDetailSection && includePeriodDetail && reportMode === 'HOURLY' && (
-                <section className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
+                <section data-png-section className="space-y-2">
+                  <div data-png-section-header className="flex items-center justify-between gap-2">
                     <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-l-3 border-indigo-700 pl-2">
                       {secNumDetail}. Tabel Monitoring PA, Populasi &amp; BD Per Jam (06:00 – 06:00)
                     </h2>
@@ -1447,7 +1467,7 @@ export function PdfReportModal({
                     </span>
                   </div>
 
-                  <div className="border border-slate-200 rounded overflow-hidden">
+                  <div data-png-table-wrap className="border border-slate-200 rounded overflow-hidden">
                     <table className="w-full text-left border-collapse text-[10px] leading-tight">
                       <thead className="bg-slate-100 border-b border-slate-300 font-semibold text-slate-700 uppercase">
                         <tr>
@@ -1532,8 +1552,8 @@ export function PdfReportModal({
               {hasDetailSection &&
                 includePeriodDetail &&
                 (reportMode === 'WEEKLY' || reportMode === 'MONTHLY') && (
-                  <section className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
+                  <section data-png-section className="space-y-3">
+                    <div data-png-section-header className="flex items-center justify-between gap-2">
                       <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-l-3 border-indigo-700 pl-2">
                         {secNumDetail}. Rekap Harian, Top Bad Actors &amp; Pareto Komponen ({MODE_LABELS[reportMode]})
                       </h2>
@@ -1547,7 +1567,7 @@ export function PdfReportModal({
                         Belum ada data operasional pada periode {periodRange.displayLabel}.
                       </div>
                     ) : (
-                      <div className="border border-slate-200 rounded overflow-hidden">
+                      <div data-png-table-wrap className="border border-slate-200 rounded overflow-hidden">
                         <table className="w-full text-left border-collapse text-[10px] leading-tight">
                           <thead className="bg-slate-100 border-b border-slate-300 font-semibold text-slate-700 uppercase">
                             <tr>
@@ -1675,8 +1695,8 @@ export function PdfReportModal({
 
               {/* Section: Dedicated Waiting Part Tables (Item | MR | PR / PO | Status per Unit) */}
               {isWaitingPartMode && includeBdList && (
-                <section className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
+                <section data-png-section className="space-y-3">
+                  <div data-png-section-header className="flex items-center justify-between gap-2">
                     <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-l-3 border-red-600 pl-2">
                       {secNumBd}. Daftar Detail Unit Waiting Part ({waitingPartFiltered.length} Unit)
                     </h2>
@@ -1690,7 +1710,7 @@ export function PdfReportModal({
                       Tidak ada unit Waiting Part / tracking sparepart yang sesuai dengan filter saat ini.
                     </div>
                   ) : (
-                    <div className="space-y-2.5">
+                    <div data-png-card-list className="space-y-2.5">
                       {waitingPartFiltered.map((rec, idx) => {
                         const split = computeBdTimeSplit(rec, nowMs);
                         const partRows = getNonEmptyPartLines(rec);
@@ -1849,8 +1869,8 @@ export function PdfReportModal({
 
               {/* Section: Active Breakdown Units */}
               {!isWaitingPartMode && includeBdList && (
-                <section className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
+                <section data-png-section className="space-y-2">
+                  <div data-png-section-header className="flex items-center justify-between gap-2">
                     <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-l-3 border-red-600 pl-2">
                       {secNumBd}. Daftar Unit Breakdown Aktif ({scopedBd.length} Unit)
                     </h2>
@@ -1864,7 +1884,7 @@ export function PdfReportModal({
                       Tidak ada unit berstatus Breakdown (BD) aktif pada cakupan periode ini.
                     </div>
                   ) : (
-                    <div className="border border-slate-200 rounded overflow-hidden">
+                    <div data-png-table-wrap className="border border-slate-200 rounded overflow-hidden">
                       <table className="w-full text-left border-collapse text-[10px] leading-snug">
                         <thead className="bg-slate-100 border-b border-slate-300 font-semibold text-slate-700 uppercase">
                           <tr>
@@ -2028,8 +2048,8 @@ export function PdfReportModal({
 
               {/* Section: RFU History */}
               {!isWaitingPartMode && includeRfuList && (
-                <section className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
+                <section data-png-section className="space-y-2">
+                  <div data-png-section-header className="flex items-center justify-between gap-2">
                     <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-l-3 border-emerald-600 pl-2">
                       {secNumRfu}. Riwayat Unit Ready For Use / RFU ({scopedRfu.length} Catatan)
                     </h2>
@@ -2043,7 +2063,7 @@ export function PdfReportModal({
                       Belum ada catatan unit RFU pada periode {periodRange.displayLabel}.
                     </div>
                   ) : (
-                    <div className="border border-slate-200 rounded overflow-hidden">
+                    <div data-png-table-wrap className="border border-slate-200 rounded overflow-hidden">
                       <table className="w-full text-left border-collapse text-[10px] leading-snug">
                         <thead className="bg-slate-100 border-b border-slate-300 font-semibold text-slate-700 uppercase">
                           <tr>
@@ -2157,7 +2177,10 @@ export function PdfReportModal({
               )}
 
               {/* Formal Document Footer */}
-              <footer className="border-t border-slate-200 pt-2.5 flex items-center justify-between text-[10px] text-slate-500 print-avoid-break">
+              <footer
+                data-png-footer
+                className="border-t border-slate-200 pt-2.5 flex items-center justify-between text-[10px] text-slate-500 print-avoid-break"
+              >
                 <span>
                   Monitoring Breakdown IP HAULING — Karunia Armada Indonesia ({MODE_LABELS[reportMode]})
                 </span>
@@ -2176,10 +2199,13 @@ export function PdfReportModal({
               <p className="text-[11px] font-medium text-red-600 dark:text-red-400">
                 {pngError}
               </p>
+            ) : pngInfo ? (
+              <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                {pngInfo}
+              </p>
             ) : (
               <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400">
-                Tips: Pilih <strong className="text-slate-700 dark:text-slate-200">Simpan PNG</strong> untuk gambar siap kirim ke WhatsApp, atau{' '}
-                <strong className="text-slate-700 dark:text-slate-200">Save as PDF</strong> pada dialog cetak.
+                Tips: <strong className="text-slate-700 dark:text-slate-200">Simpan PNG</strong> otomatis dibagi per halaman proporsional A4 (Hal. 1/N) agar tetap tajam di WhatsApp.
               </p>
             )}
           </div>
@@ -2200,7 +2226,7 @@ export function PdfReportModal({
               <ImageDown className="w-3.5 h-3.5" aria-hidden="true" />
               <span>
                 {exportingPng
-                  ? 'Membuat PNG...'
+                  ? `Membuat PNG${pngProgress ? ` (${pngProgress})` : '...'}`
                   : `Simpan PNG (${MODE_LABELS[reportMode]})`}
               </span>
             </button>
