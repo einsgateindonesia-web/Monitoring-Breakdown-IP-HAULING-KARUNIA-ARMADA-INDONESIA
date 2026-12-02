@@ -241,7 +241,7 @@ export function OnlineAuthGate({
                       type="text"
                       value={inviteInput}
                       onChange={(e) => setInviteInput(e.target.value)}
-                      placeholder="Contoh: KAI-IPHAULING, KAI-SCM, atau tempel link undangan"
+                      placeholder="Contoh: KAI-IPHAULING, KAI-SCM, KAI-VIEWER, atau tempel link"
                       maxLength={300}
                       required
                       disabled={!userEmailVerified}
@@ -249,7 +249,7 @@ export function OnlineAuthGate({
                     />
                   </div>
                   <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                    Masukkan kode/link undangan dari Admin (Operasional atau Khusus Tim SCM), <strong>atau</strong> minta Admin mendaftarkan email <span className="font-mono">{userEmail || 'pribadi Anda'}</span> di menu <em>Tim &amp; Undangan</em> lalu klik tombol cek akses di bawah.
+                    Masukkan kode/link undangan dari Admin (Operasional, Khusus Tim SCM, atau Pengunjung Hanya Lihat), <strong>atau</strong> minta Admin mendaftarkan email <span className="font-mono">{userEmail || 'pribadi Anda'}</span> di menu <em>Tim &amp; Undangan</em> lalu klik tombol cek akses di bawah.
                   </p>
                 </div>
 
@@ -272,7 +272,7 @@ export function OnlineAuthGate({
                   className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 disabled:opacity-60 rounded-md transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Users className="w-4 h-4" aria-hidden="true" />
-                  <span>{submitting ? 'Memverifikasi Kode...' : 'Gabung Tim Operasional'}</span>
+                  <span>{submitting ? 'Memverifikasi Kode...' : 'Gabung ke Monitoring Tim'}</span>
                 </button>
 
                 {onRecheckEmailAccess && userEmailVerified && (

@@ -7,6 +7,7 @@ interface UnitRunningPanelProps {
   runningUnits: FleetUnit[];
   totalFleetCount: number;
   isOwnerOrAdmin: boolean;
+  isReadOnlyViewer?: boolean;
   onSelectUnitForBd: (unitCode: string) => void;
   onAddNewUnit: (unitCode: string) => { ok: boolean; message?: string };
   onOpenPopulationManager: () => void;
@@ -16,6 +17,7 @@ export function UnitRunningPanel({
   runningUnits,
   totalFleetCount,
   isOwnerOrAdmin,
+  isReadOnlyViewer = false,
   onSelectUnitForBd,
   onAddNewUnit,
   onOpenPopulationManager,
@@ -102,7 +104,9 @@ export function UnitRunningPanel({
             </button>
           </div>
         ) : (
-          <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">Master: Admin</span>
+          <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
+            {isReadOnlyViewer ? 'Hanya Lihat' : 'Master: Admin'}
+          </span>
         )}
       </div>
 
@@ -199,13 +203,13 @@ export function UnitRunningPanel({
             <tr>
               <th className="py-2 pl-3 pr-1.5 w-9 font-mono">NO</th>
               <th className="py-2 px-1.5">UNIT</th>
-              <th className="py-2 pl-1.5 pr-3 text-right w-24">AKSI</th>
+              {!isReadOnlyViewer && <th className="py-2 pl-1.5 pr-3 text-right w-24">AKSI</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
             {filteredUnits.length === 0 ? (
               <tr>
-                <td colSpan={3} className="py-10 px-4 text-center text-slate-500 dark:text-slate-400">
+                <td colSpan={isReadOnlyViewer ? 2 : 3} className="py-10 px-4 text-center text-slate-500 dark:text-slate-400">
                   {runningUnits.length === 0
                     ? 'Seluruh unit armada sedang berstatus BD.'
                     : 'Tidak ada unit running yang cocok dengan pencarian.'}
@@ -223,16 +227,18 @@ export function UnitRunningPanel({
                   <td className="py-2 md:py-1.5 px-1.5 text-sm md:text-xs font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                     {unit.code}
                   </td>
-                  <td className="py-2 md:py-1.5 pl-1.5 pr-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => onSelectUnitForBd(unit.code)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 md:px-2 md:py-1 min-h-[36px] md:min-h-0 text-xs md:text-[11px] font-medium text-red-700 dark:text-red-300 bg-red-50/70 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-900/60 border border-red-200/80 dark:border-red-900/70 rounded transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <span>Input BD</span>
-                      <ArrowRight className="w-3 h-3" aria-hidden="true" />
-                    </button>
-                  </td>
+                  {!isReadOnlyViewer && (
+                    <td className="py-2 md:py-1.5 pl-1.5 pr-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => onSelectUnitForBd(unit.code)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 md:px-2 md:py-1 min-h-[36px] md:min-h-0 text-xs md:text-[11px] font-medium text-red-700 dark:text-red-300 bg-red-50/70 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-900/60 border border-red-200/80 dark:border-red-900/70 rounded transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <span>Input BD</span>
+                        <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))
             )}
@@ -241,7 +247,7 @@ export function UnitRunningPanel({
               <tr key={`empty-${slotNo}`} className="h-8 bg-slate-50/30 dark:bg-slate-950/30 text-slate-300 dark:text-slate-600">
                 <td className="py-1 pl-3 pr-1.5 font-mono tabular-nums">{slotNo}</td>
                 <td className="py-1 px-1.5 font-mono">—</td>
-                <td className="py-1 pl-1.5 pr-3 text-right text-[11px]">Kosong</td>
+                {!isReadOnlyViewer && <td className="py-1 pl-1.5 pr-3 text-right text-[11px]">Kosong</td>}
               </tr>
             ))}
           </tbody>

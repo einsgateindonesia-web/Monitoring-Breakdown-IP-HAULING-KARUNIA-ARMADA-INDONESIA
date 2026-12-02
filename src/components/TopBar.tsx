@@ -11,6 +11,7 @@ interface TopBarProps {
   waitingPartCount: number;
   scmB1Count: number;
   isScmOnly: boolean;
+  isReadOnlyViewer?: boolean;
   theme: ThemeMode;
   onToggleTheme: () => void;
 }
@@ -24,6 +25,7 @@ export function TopBar({
   waitingPartCount,
   scmB1Count,
   isScmOnly,
+  isReadOnlyViewer = false,
   theme,
   onToggleTheme,
 }: TopBarProps) {
@@ -124,7 +126,15 @@ export function TopBar({
 
         {/* Zone 3: Theme Toggle + Primary Action */}
         <div className="flex items-center gap-2 shrink-0">
-          {!isScmOnly ? (
+          {isScmOnly ? (
+            <span className="px-2.5 py-1 text-xs font-semibold text-blue-800 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/80 rounded whitespace-nowrap">
+              Akses Khusus SCM
+            </span>
+          ) : isReadOnlyViewer ? (
+            <span className="px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/80 rounded whitespace-nowrap">
+              Mode Pengunjung (Hanya Lihat)
+            </span>
+          ) : (
             <button
               type="button"
               onClick={onOpenInputModal}
@@ -133,10 +143,6 @@ export function TopBar({
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Input BD Unit</span>
             </button>
-          ) : (
-            <span className="px-2.5 py-1 text-xs font-semibold text-blue-800 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/80 rounded whitespace-nowrap">
-              Akses Khusus SCM
-            </span>
           )}
 
           <button

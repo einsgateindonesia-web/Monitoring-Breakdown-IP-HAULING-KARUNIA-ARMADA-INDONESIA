@@ -23,7 +23,7 @@ export type PartStatus =
   | 'READY_WAREHOUSE'
   | 'INSTALLED';
 
-export type WorkspaceRole = 'admin' | 'operator' | 'scm';
+export type WorkspaceRole = 'admin' | 'operator' | 'scm' | 'viewer';
 
 export interface PartProcurementLine {
   id: string;

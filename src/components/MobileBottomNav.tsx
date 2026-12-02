@@ -8,6 +8,7 @@ interface MobileBottomNavProps {
   waitingPartCount: number;
   scmB1Count: number;
   isScmOnly: boolean;
+  isReadOnlyViewer?: boolean;
   onChangeTab: (tab: ActiveTab) => void;
   onOpenInputModal: () => void;
 }
@@ -19,6 +20,7 @@ export function MobileBottomNav({
   waitingPartCount,
   scmB1Count,
   isScmOnly,
+  isReadOnlyViewer = false,
   onChangeTab,
   onOpenInputModal,
 }: MobileBottomNavProps) {
@@ -49,7 +51,7 @@ export function MobileBottomNav({
       aria-label="Navigasi Mobile"
       className="no-print md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe"
     >
-      <div className="grid grid-cols-7 items-center h-14 px-0.5">
+      <div className={`grid ${isReadOnlyViewer ? 'grid-cols-6' : 'grid-cols-7'} items-center h-14 px-0.5`}>
         <button
           type="button"
           onClick={() => onChangeTab('board')}
@@ -136,14 +138,16 @@ export function MobileBottomNav({
           <span className="text-[9px] leading-none whitespace-nowrap">Histori</span>
         </button>
 
-        <button
-          type="button"
-          onClick={onOpenInputModal}
-          className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-md text-red-700 dark:text-red-400 font-semibold cursor-pointer active:bg-red-50 dark:active:bg-red-950/60 transition-colors"
-        >
-          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-          <span className="text-[9px] leading-none whitespace-nowrap">Input</span>
-        </button>
+        {!isReadOnlyViewer && (
+          <button
+            type="button"
+            onClick={onOpenInputModal}
+            className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-md text-red-700 dark:text-red-400 font-semibold cursor-pointer active:bg-red-50 dark:active:bg-red-950/60 transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            <span className="text-[9px] leading-none whitespace-nowrap">Input</span>
+          </button>
+        )}
       </div>
     </nav>
   );

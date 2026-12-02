@@ -48,6 +48,7 @@ import {
 export function normalizeWorkspaceRole(raw: unknown): WorkspaceRole {
   if (raw === 'admin') return 'admin';
   if (raw === 'scm') return 'scm';
+  if (raw === 'viewer') return 'viewer';
   return 'operator';
 }
 
@@ -62,7 +63,7 @@ export interface WorkspaceMemberInfo {
   updatedAt?: Timestamp | null;
 }
 
-export type InviteRole = 'operator' | 'scm';
+export type InviteRole = 'operator' | 'scm' | 'viewer';
 
 export interface WorkspaceInviteInfo {
   code: string;
@@ -102,6 +103,7 @@ export interface SyncActor {
 
 const DEFAULT_INVITE_CODE = 'KAI-IPHAULING';
 export const DEFAULT_SCM_INVITE_CODE = 'KAI-SCM';
+export const DEFAULT_VIEWER_INVITE_CODE = 'KAI-VIEWER';
 
 function toActor(user: User): SyncActor {
   return {
@@ -378,6 +380,25 @@ export async function ensureWorkspaceForBootstrappedAdmin(
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `workspaces/${workspaceId}/invites/${DEFAULT_SCM_INVITE_CODE}`);
     }
+
+    try {
+      const viewerInviteRef = doc(db, 'workspaces', workspaceId, 'invites', DEFAULT_VIEWER_INVITE_CODE);
+      const viewerInviteSnap = await getDoc(viewerInviteRef);
+      if (!viewerInviteSnap.exists()) {
+        await setDoc(viewerInviteRef, {
+          code: DEFAULT_VIEWER_INVITE_CODE,
+          workspaceId,
+          ownerUid,
+          role: 'viewer',
+          active: true,
+          createdByUid: user.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `workspaces/${workspaceId}/invites/${DEFAULT_VIEWER_INVITE_CODE}`);
+    }
   }
 
   // Ensure initial board documents exist
@@ -554,7 +575,12 @@ export async function joinWorkspaceWithInvite(
     }
 
     const ownerUid = String(inviteData.ownerUid ?? '');
-    const assignedRole: InviteRole = inviteData.role === 'scm' ? 'scm' : 'operator';
+    const assignedRole: InviteRole =
+      inviteData.role === 'scm'
+        ? 'scm'
+        : inviteData.role === 'viewer'
+          ? 'viewer'
+          : 'operator';
     const displayName = sanitizeDisplayName(user.displayName, user.email);
     const memberRef = doc(db, 'workspaces', workspaceId, 'members', user.uid);
 
@@ -675,7 +701,12 @@ export async function listWorkspaceInvites(
     const snap = await getDocs(q);
     return snap.docs.map((d) => {
       const data = d.data();
-      const role: InviteRole = data.role === 'scm' ? 'scm' : 'operator';
+      const role: InviteRole =
+        data.role === 'scm'
+          ? 'scm'
+          : data.role === 'viewer'
+            ? 'viewer'
+            : 'operator';
       return {
         code: String(data.code ?? d.id),
         workspaceId: String(data.workspaceId ?? workspaceId),
@@ -697,7 +728,7 @@ export async function createNewInviteCode(
   role: InviteRole = 'operator'
 ): Promise<WorkspaceInviteInfo> {
   const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
-  let code = role === 'scm' ? `SCM-${suffix}` : `KAI-${suffix}`;
+  let code = role === 'scm' ? `SCM-${suffix}` : role === 'viewer' ? `VIEW-${suffix}` : `KAI-${suffix}`;
   if (role === 'scm') {
     try {
       const defaultScmRef = doc(db, 'workspaces', workspaceId, 'invites', DEFAULT_SCM_INVITE_CODE);
@@ -707,6 +738,16 @@ export async function createNewInviteCode(
       }
     } catch {
       // Fallback to generated SCM-XXXX code
+    }
+  } else if (role === 'viewer') {
+    try {
+      const defaultViewerRef = doc(db, 'workspaces', workspaceId, 'invites', DEFAULT_VIEWER_INVITE_CODE);
+      const defaultViewerSnap = await getDoc(defaultViewerRef);
+      if (!defaultViewerSnap.exists()) {
+        code = DEFAULT_VIEWER_INVITE_CODE;
+      }
+    } catch {
+      // Fallback to generated VIEW-XXXX code
     }
   }
   const path = `workspaces/${workspaceId}/invites/${code}`;

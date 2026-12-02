@@ -90,7 +90,7 @@
     },
     "WorkspaceInvite": {
       "title": "WorkspaceInvite",
-      "description": "Invite code allowing coworkers to join the workspace as operator or scm.",
+      "description": "Invite code allowing coworkers or visitors to join the workspace as operator, scm, or read-only viewer.",
       "type": "object",
       "properties": {
         "code": {
@@ -110,7 +110,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["operator", "scm"],
+          "enum": ["operator", "scm", "viewer"],
           "description": "Target role assigned when joining with this invite (defaults to operator when omitted on legacy invites)."
         },
         "active": {
@@ -158,7 +158,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["admin", "operator", "scm"]
+          "enum": ["admin", "operator", "scm", "viewer"]
         },
         "addedByUid": {
           "type": "string",
@@ -216,7 +216,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["admin", "operator", "scm"]
+          "enum": ["admin", "operator", "scm", "viewer"]
         },
         "inviteCode": {
           "type": "string",

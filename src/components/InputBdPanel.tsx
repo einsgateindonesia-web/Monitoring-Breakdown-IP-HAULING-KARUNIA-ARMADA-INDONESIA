@@ -168,6 +168,7 @@ interface InputBdPanelProps {
   onOpenUploadBd: () => void;
   onOpenPdfReport: () => void;
   copiedWa: boolean;
+  readOnly?: boolean;
 }
 
 export function InputBdPanel({
@@ -182,6 +183,7 @@ export function InputBdPanel({
   onOpenUploadBd,
   onOpenPdfReport,
   copiedWa,
+  readOnly = false,
 }: InputBdPanelProps) {
   const [initialDraft] = useState<InputBdPanelDraft | null>(() => loadPanelDraft());
   const [unitInput, setUnitInput] = useState(() => initialDraft?.unitInput ?? '');
@@ -686,22 +688,28 @@ export function InputBdPanel({
       {/* Header & Export Actions */}
       <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div>
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Input BD Unit</h2>
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            {readOnly ? 'Daftar Unit BD Aktif' : 'Input BD Unit'}
+          </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Unit yang terinput otomatis masuk di baris teratas tabel BD (dilengkapi Durasi BD real-time, PIC &amp; ETR).
+            {readOnly
+              ? 'Daftar unit Breakdown (BD) aktif beserta durasi real-time, part, PIC & ETR (mode hanya lihat).'
+              : 'Unit yang terinput otomatis masuk di baris teratas tabel BD (dilengkapi Durasi BD real-time, PIC & ETR).'}
           </p>
         </div>
 
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenUploadBd}
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Upload Excel BD</span>
-            <span className="sm:hidden">Upload XL</span>
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={onOpenUploadBd}
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Upload Excel BD</span>
+              <span className="sm:hidden">Upload XL</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -744,8 +752,10 @@ export function InputBdPanel({
         </div>
       </div>
 
-      {/* Mobile Collapsible Quick Form Toggle */}
-      <div className="md:hidden px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+      {!readOnly && (
+        <>
+          {/* Mobile Collapsible Quick Form Toggle */}
+          <div className="md:hidden px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => setMobileFormOpen((prev) => !prev)}
@@ -1120,6 +1130,8 @@ export function InputBdPanel({
           </div>
         )}
       </form>
+        </>
+      )}
 
       {/* Filter Toolbar for BD Table */}
       <div ref={listTopRef} className="px-3.5 sm:px-4 py-2 border-b border-slate-200 dark:border-slate-800 space-y-1.5">
@@ -1438,7 +1450,9 @@ export function InputBdPanel({
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {bdRecords.length === 0
-                  ? 'Ketuk Tambah Unit BD Cepat di atas atau tombol Input BD di bawah layar.'
+                  ? readOnly
+                    ? 'Belum ada unit BD yang tercatat saat ini.'
+                    : 'Ketuk Tambah Unit BD Cepat di atas atau tombol Input BD di bawah layar.'
                   : 'Ubah kata kunci pencarian atau reset filter di atas.'}
               </p>
               {bdRecords.length > 0 && hasActiveFilters && (
@@ -1500,24 +1514,26 @@ export function InputBdPanel({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => onMarkRfu(rec.id)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[38px] text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 active:bg-emerald-100 dark:active:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-900 rounded-md cursor-pointer whitespace-nowrap"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>RFU</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onCancelBd(rec.id)}
-                      aria-label={`Batalkan BD ${rec.unitCode}`}
-                      className="min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  </div>
+                  {!readOnly && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onMarkRfu(rec.id)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[38px] text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 active:bg-emerald-100 dark:active:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-900 rounded-md cursor-pointer whitespace-nowrap"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>RFU</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onCancelBd(rec.id)}
+                        aria-label={`Batalkan BD ${rec.unitCode}`}
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Jam BD & Status Row */}
@@ -1528,9 +1544,10 @@ export function InputBdPanel({
                     </label>
                     <Time24Input
                       value={rec.jamBd}
+                      disabled={readOnly}
                       ariaLabel={`Jam BD ${rec.unitCode}`}
                       onChange={(val) => onUpdateBd(rec.id, { jamBd: val })}
-                      className="w-full px-2.5 py-2 text-sm font-mono tabular-nums bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none"
+                      className="w-full px-2.5 py-2 text-sm font-mono tabular-nums bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none disabled:cursor-default"
                     />
                   </div>
                   <div>
@@ -1539,11 +1556,12 @@ export function InputBdPanel({
                     </label>
                     <select
                       value={rec.status}
+                      disabled={readOnly}
                       aria-label={`Status BD ${rec.unitCode}`}
                       onChange={(e) =>
                         onUpdateBd(rec.id, { status: e.target.value as BdStatus })
                       }
-                      className={`w-full px-2.5 py-2 text-sm font-medium rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-600 ${stStyle.bg} ${stStyle.text} ${stStyle.border}`}
+                      className={`w-full px-2.5 py-2 text-sm font-medium rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-95 disabled:cursor-default ${stStyle.bg} ${stStyle.text} ${stStyle.border}`}
                     >
                       {BD_STATUS_CATALOG.map((item) => (
                         <option key={item.code} value={item.code} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
@@ -1564,10 +1582,11 @@ export function InputBdPanel({
                       <input
                         type="text"
                         value={rec.picMekanik ?? ''}
+                        disabled={readOnly}
                         aria-label={`PIC mekanik ${rec.unitCode}`}
-                        placeholder="Nama mekanik..."
+                        placeholder={readOnly ? '—' : 'Nama mekanik...'}
                         onChange={(e) => onUpdateBd(rec.id, { picMekanik: e.target.value })}
-                        className="w-full px-2.5 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                        className="w-full px-2.5 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:cursor-default"
                       />
                     </div>
                     <div>
@@ -1577,10 +1596,11 @@ export function InputBdPanel({
                       <Time24Input
                         value={rec.etr ?? ''}
                         allowEmpty
+                        disabled={readOnly}
                         ariaLabel={`ETR ${rec.unitCode}`}
-                        placeholder="HH:mm"
+                        placeholder={readOnly ? '—' : 'HH:mm'}
                         onChange={(val) => onUpdateBd(rec.id, { etr: val })}
-                        className="w-full px-2.5 py-2 text-sm font-mono tabular-nums bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none"
+                        className="w-full px-2.5 py-2 text-sm font-mono tabular-nums bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none disabled:cursor-default"
                       />
                     </div>
                   </div>
@@ -1592,10 +1612,11 @@ export function InputBdPanel({
                       type="text"
                       list="etr-note-suggestions"
                       value={rec.etrNote ?? ''}
+                      disabled={readOnly}
                       aria-label={`Keterangan Estimasi Ready ${rec.unitCode}`}
-                      placeholder="Troubleshooting / Recommended Part..."
+                      placeholder={readOnly ? '—' : 'Troubleshooting / Recommended Part...'}
                       onChange={(e) => onUpdateBd(rec.id, { etrNote: e.target.value })}
-                      className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                      className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:cursor-default"
                     />
                   </div>
                 </div>
@@ -1610,10 +1631,11 @@ export function InputBdPanel({
                       type="text"
                       list="bd-location-suggestions"
                       value={rec.lokasi ?? ''}
+                      disabled={readOnly}
                       aria-label={`Posisi atau lokasi BD ${rec.unitCode}`}
-                      placeholder="Isi posisi / lokasi..."
+                      placeholder={readOnly ? '—' : 'Isi posisi / lokasi...'}
                       onChange={(e) => onUpdateBd(rec.id, { lokasi: e.target.value })}
-                      className="w-full px-2.5 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                      className="w-full px-2.5 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:cursor-default"
                     />
                   </div>
 
@@ -1622,13 +1644,15 @@ export function InputBdPanel({
                       <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                         ITEM · MR · PR / PO · STATUS ({getNonEmptyPartLines(rec).length} baris)
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setEditingPartRecordId(rec.id)}
-                        className="text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
-                      >
-                        Kelola Multi Baris
-                      </button>
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingPartRecordId(rec.id)}
+                          className="text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                        >
+                          Kelola Multi Baris
+                        </button>
+                      )}
                     </div>
 
                     {getNonEmptyPartLines(rec).length > 1 ? (
@@ -1653,11 +1677,17 @@ export function InputBdPanel({
                           <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
                             NOMOR MR
                           </label>
-                          <InlineTableMrCell
-                            unitCode={rec.unitCode}
-                            value={rec.mrNumbers ?? []}
-                            onChange={(nextMr) => onUpdateBd(rec.id, { mrNumbers: nextMr })}
-                          />
+                          {readOnly ? (
+                            <div className="w-full px-2.5 py-2 text-sm font-mono bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-200">
+                              {(rec.mrNumbers ?? []).join(', ') || '—'}
+                            </div>
+                          ) : (
+                            <InlineTableMrCell
+                              unitCode={rec.unitCode}
+                              value={rec.mrNumbers ?? []}
+                              onChange={(nextMr) => onUpdateBd(rec.id, { mrNumbers: nextMr })}
+                            />
+                          )}
                         </div>
 
                         <div className="grid grid-cols-2 gap-2">
@@ -1668,12 +1698,13 @@ export function InputBdPanel({
                             <input
                               type="text"
                               value={rec.prNumber ?? ''}
+                              disabled={readOnly}
                               aria-label={`Nomor PR ${rec.unitCode}`}
-                              placeholder="PR-..."
+                              placeholder={readOnly ? '—' : 'PR-...'}
                               onChange={(e) =>
                                 onUpdateBd(rec.id, { prNumber: e.target.value.toUpperCase() })
                               }
-                              className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                              className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:cursor-default"
                             />
                           </div>
                           <div>
@@ -1683,12 +1714,13 @@ export function InputBdPanel({
                             <input
                               type="text"
                               value={rec.poNumber ?? ''}
+                              disabled={readOnly}
                               aria-label={`Nomor PO ${rec.unitCode}`}
-                              placeholder="PO-..."
+                              placeholder={readOnly ? '—' : 'PO-...'}
                               onChange={(e) =>
                                 onUpdateBd(rec.id, { poNumber: e.target.value.toUpperCase() })
                               }
-                              className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                              className="w-full px-2.5 py-2 text-sm font-mono uppercase bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:cursor-default"
                             />
                           </div>
                         </div>
@@ -1699,18 +1731,19 @@ export function InputBdPanel({
                           </label>
                           <select
                             value={rec.partStatus ?? ''}
+                            disabled={readOnly}
                             aria-label={`Status part ${rec.unitCode}`}
                             onChange={(e) =>
                               onUpdateBd(rec.id, { partStatus: e.target.value as PartStatus })
                             }
-                            className={`w-full px-2.5 py-2 text-sm font-medium rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-600 ${
+                            className={`w-full px-2.5 py-2 text-sm font-medium rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-95 disabled:cursor-default ${
                               PART_STATUS_STYLES[rec.partStatus ?? ''].bg
                             } ${PART_STATUS_STYLES[rec.partStatus ?? ''].text} ${
                               PART_STATUS_STYLES[rec.partStatus ?? ''].border
                             }`}
                           >
                             <option value="" className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300">
-                              -- Pilih Status Part --
+                              {readOnly ? '—' : '-- Pilih Status Part --'}
                             </option>
                             {PART_STATUS_CATALOG.map((item) => (
                               <option key={item.code} value={item.code} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
@@ -1727,10 +1760,11 @@ export function InputBdPanel({
                           <input
                             type="text"
                             value={rec.partName ?? ''}
+                            disabled={readOnly}
                             aria-label={`Nama part utama ${rec.unitCode}`}
-                            placeholder="Nama part yang dibutuhkan..."
+                            placeholder={readOnly ? '—' : 'Nama part yang dibutuhkan...'}
                             onChange={(e) => onUpdateBd(rec.id, { partName: e.target.value })}
-                            className="w-full px-2.5 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                            className="w-full px-2.5 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:cursor-default"
                           />
                         </div>
                       </>
@@ -1752,10 +1786,11 @@ export function InputBdPanel({
                     <input
                       type="text"
                       value={rec.keterangan}
+                      disabled={readOnly}
                       aria-label={`Keterangan BD ${rec.unitCode}`}
-                      placeholder="Isi keterangan..."
+                      placeholder={readOnly ? '—' : 'Isi keterangan...'}
                       onChange={(e) => onUpdateBd(rec.id, { keterangan: e.target.value })}
-                      className="w-full px-2.5 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                      className="w-full px-2.5 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:cursor-default"
                     />
                   </div>
                 </div>
@@ -1778,13 +1813,13 @@ export function InputBdPanel({
               <th className="py-2 px-1.5 w-[116px] xl:w-[130px]">PIC &amp; ETR</th>
               <th className="py-2 px-1.5 min-w-[200px]">KETERANGAN</th>
               <th className="py-2 px-1.5 w-[146px] xl:w-[172px]">STATUS</th>
-              <th className="py-2 pl-1.5 pr-3.5 text-right w-[78px]">AKSI</th>
+              {!readOnly && <th className="py-2 pl-1.5 pr-3.5 text-right w-[78px]">AKSI</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
             {filteredBdRecords.length === 0 ? (
               <tr>
-                <td colSpan={9} className="py-16 px-4 text-center">
+                <td colSpan={readOnly ? 8 : 9} className="py-16 px-4 text-center">
                   <div className="max-w-sm mx-auto space-y-2">
                     <div className="w-9 h-9 mx-auto rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
                       <Wrench className="w-4 h-4" aria-hidden="true" />
@@ -1796,7 +1831,9 @@ export function InputBdPanel({
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       {bdRecords.length === 0
-                        ? 'Pilih unit dari panel Unit Running atau ketik kode unit pada form di atas untuk memindahkannya ke daftar BD.'
+                        ? readOnly
+                          ? 'Belum ada unit BD yang tercatat saat ini.'
+                          : 'Pilih unit dari panel Unit Running atau ketik kode unit pada form di atas untuk memindahkannya ke daftar BD.'
                         : 'Ubah kata kunci pencarian atau reset filter di atas.'}
                     </p>
                     {bdRecords.length > 0 && hasActiveFilters && (
@@ -1853,9 +1890,10 @@ export function InputBdPanel({
                       <div className="space-y-1">
                         <Time24Input
                           value={rec.jamBd}
+                          disabled={readOnly}
                           ariaLabel={`Jam BD ${rec.unitCode}`}
                           onChange={(val) => onUpdateBd(rec.id, { jamBd: val })}
-                          className="w-full px-1.5 py-0.5 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none"
+                          className="w-full px-1.5 py-0.5 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none disabled:hover:bg-transparent disabled:hover:border-transparent disabled:cursor-default"
                         />
                         <span
                           title={`BD sejak ${rec.tanggalBd} ${rec.jamBd}`}
@@ -1888,10 +1926,11 @@ export function InputBdPanel({
                         type="text"
                         list="bd-location-suggestions"
                         value={rec.lokasi ?? ''}
+                        disabled={readOnly}
                         aria-label={`Posisi atau lokasi BD ${rec.unitCode}`}
-                        placeholder="Lokasi..."
+                        placeholder={readOnly ? '—' : 'Lokasi...'}
                         onChange={(e) => onUpdateBd(rec.id, { lokasi: e.target.value })}
-                        className="w-full px-1.5 py-1 text-xs bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                        className="w-full px-1.5 py-1 text-xs bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:hover:bg-transparent disabled:hover:border-transparent disabled:cursor-default"
                       />
                     </td>
 
@@ -1915,58 +1954,69 @@ export function InputBdPanel({
                               </div>
                             ))}
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => setEditingPartRecordId(rec.id)}
-                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
-                          >
-                            <Plus className="w-3 h-3" aria-hidden="true" />
-                            <span>Kelola {getNonEmptyPartLines(rec).length} Baris Part / Excel</span>
-                          </button>
+                          {!readOnly && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingPartRecordId(rec.id)}
+                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" aria-hidden="true" />
+                              <span>Kelola {getNonEmptyPartLines(rec).length} Baris Part / Excel</span>
+                            </button>
+                          )}
                         </div>
                       ) : (
                         <>
-                          <InlineTableMrCell
-                            unitCode={rec.unitCode}
-                            value={rec.mrNumbers ?? []}
-                            onChange={(nextMr) => onUpdateBd(rec.id, { mrNumbers: nextMr })}
-                          />
+                          {readOnly ? (
+                            <div className="px-1.5 py-0.5 text-[11px] font-mono text-slate-800 dark:text-slate-200 truncate">
+                              {(rec.mrNumbers ?? []).join(', ') || '—'}
+                            </div>
+                          ) : (
+                            <InlineTableMrCell
+                              unitCode={rec.unitCode}
+                              value={rec.mrNumbers ?? []}
+                              onChange={(nextMr) => onUpdateBd(rec.id, { mrNumbers: nextMr })}
+                            />
+                          )}
                           <div className="grid grid-cols-2 gap-1">
                             <input
                               type="text"
                               value={rec.prNumber ?? ''}
+                              disabled={readOnly}
                               aria-label={`Nomor PR ${rec.unitCode}`}
-                              placeholder="PR..."
+                              placeholder={readOnly ? 'PR: —' : 'PR...'}
                               onChange={(e) =>
                                 onUpdateBd(rec.id, { prNumber: e.target.value.toUpperCase() })
                               }
-                              className="w-full px-1.5 py-0.5 text-[11px] font-mono uppercase bg-slate-50/70 dark:bg-slate-950/70 hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-slate-200/80 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-600 rounded focus:outline-none text-slate-800 dark:text-slate-200 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                              className="w-full px-1.5 py-0.5 text-[11px] font-mono uppercase bg-slate-50/70 dark:bg-slate-950/70 hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-slate-200/80 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-600 rounded focus:outline-none text-slate-800 dark:text-slate-200 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:hover:bg-slate-50/70 dark:disabled:hover:bg-slate-950/70 disabled:hover:border-slate-200/80 dark:disabled:hover:border-slate-700 disabled:cursor-default"
                             />
                             <input
                               type="text"
                               value={rec.poNumber ?? ''}
+                              disabled={readOnly}
                               aria-label={`Nomor PO ${rec.unitCode}`}
-                              placeholder="PO..."
+                              placeholder={readOnly ? 'PO: —' : 'PO...'}
                               onChange={(e) =>
                                 onUpdateBd(rec.id, { poNumber: e.target.value.toUpperCase() })
                               }
-                              className="w-full px-1.5 py-0.5 text-[11px] font-mono uppercase bg-slate-50/70 dark:bg-slate-950/70 hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-slate-200/80 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-600 rounded focus:outline-none text-slate-800 dark:text-slate-200 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                              className="w-full px-1.5 py-0.5 text-[11px] font-mono uppercase bg-slate-50/70 dark:bg-slate-950/70 hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-slate-200/80 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-600 rounded focus:outline-none text-slate-800 dark:text-slate-200 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:hover:bg-slate-50/70 dark:disabled:hover:bg-slate-950/70 disabled:hover:border-slate-200/80 dark:disabled:hover:border-slate-700 disabled:cursor-default"
                             />
                           </div>
                           <select
                             value={rec.partStatus ?? ''}
+                            disabled={readOnly}
                             aria-label={`Status part ${rec.unitCode}`}
                             onChange={(e) =>
                               onUpdateBd(rec.id, { partStatus: e.target.value as PartStatus })
                             }
-                            className={`w-full px-1.5 py-0.5 text-[11px] font-medium rounded border focus:outline-none focus:ring-1 focus:ring-blue-600 cursor-pointer ${
-                              PART_STATUS_STYLES[rec.partStatus ?? ''].bg
-                            } ${PART_STATUS_STYLES[rec.partStatus ?? ''].text} ${
-                              PART_STATUS_STYLES[rec.partStatus ?? ''].border
-                            }`}
+                            className={`w-full px-1.5 py-0.5 text-[11px] font-medium rounded border focus:outline-none focus:ring-1 focus:ring-blue-600 disabled:opacity-95 ${
+                              readOnly ? 'cursor-default' : 'cursor-pointer'
+                            } ${PART_STATUS_STYLES[rec.partStatus ?? ''].bg} ${
+                              PART_STATUS_STYLES[rec.partStatus ?? ''].text
+                            } ${PART_STATUS_STYLES[rec.partStatus ?? ''].border}`}
                           >
                             <option value="" className="bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400">
-                              -- Status Part --
+                              {readOnly ? '—' : '-- Status Part --'}
                             </option>
                             {PART_STATUS_CATALOG.map((item) => (
                               <option
@@ -1982,19 +2032,22 @@ export function InputBdPanel({
                             <input
                               type="text"
                               value={rec.partName ?? ''}
+                              disabled={readOnly}
                               aria-label={`Nama part utama ${rec.unitCode}`}
-                              placeholder="Item / Nama part..."
+                              placeholder={readOnly ? '—' : 'Item / Nama part...'}
                               onChange={(e) => onUpdateBd(rec.id, { partName: e.target.value })}
-                              className="w-full px-1.5 py-0.5 text-[11px] bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-700 dark:text-slate-300 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                              className="w-full px-1.5 py-0.5 text-[11px] bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-700 dark:text-slate-300 placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:hover:bg-transparent disabled:hover:border-transparent disabled:cursor-default"
                             />
-                            <button
-                              type="button"
-                              onClick={() => setEditingPartRecordId(rec.id)}
-                              title="Tambah multi baris Item / MR / PR-PO / Status atau tempel dari Excel"
-                              className="px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded cursor-pointer whitespace-nowrap shrink-0"
-                            >
-                              + Baris
-                            </button>
+                            {!readOnly && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingPartRecordId(rec.id)}
+                                title="Tambah multi baris Item / MR / PR-PO / Status atau tempel dari Excel"
+                                className="px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                + Baris
+                              </button>
+                            )}
                           </div>
                         </>
                       )}
@@ -2005,10 +2058,11 @@ export function InputBdPanel({
                         <input
                           type="text"
                           value={rec.picMekanik ?? ''}
+                          disabled={readOnly}
                           aria-label={`PIC Mekanik ${rec.unitCode}`}
-                          placeholder="PIC mekanik..."
+                          placeholder={readOnly ? '—' : 'PIC mekanik...'}
                           onChange={(e) => onUpdateBd(rec.id, { picMekanik: e.target.value })}
-                          className="w-full px-1.5 py-0.5 text-xs bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                          className="w-full px-1.5 py-0.5 text-xs bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:hover:bg-transparent disabled:hover:border-transparent disabled:cursor-default"
                         />
                         <div className="flex items-center gap-1 px-1.5">
                           <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 shrink-0">
@@ -2017,10 +2071,11 @@ export function InputBdPanel({
                           <Time24Input
                             value={rec.etr ?? ''}
                             allowEmpty
+                            disabled={readOnly}
                             ariaLabel={`ETR ${rec.unitCode}`}
                             placeholder="--:--"
                             onChange={(val) => onUpdateBd(rec.id, { etr: val })}
-                            className={`w-full px-1 py-0.5 text-[11px] font-mono tabular-nums bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none ${
+                            className={`w-full px-1 py-0.5 text-[11px] font-mono tabular-nums bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none disabled:hover:bg-transparent disabled:hover:border-transparent disabled:cursor-default ${
                               etrStatus?.isOverdue ? 'text-red-700 dark:text-red-400 font-semibold' : 'text-slate-700 dark:text-slate-300'
                             }`}
                           />
@@ -2034,10 +2089,11 @@ export function InputBdPanel({
                           type="text"
                           list="etr-note-suggestions"
                           value={rec.etrNote ?? ''}
+                          disabled={readOnly}
                           aria-label={`Keterangan Estimasi Ready ${rec.unitCode}`}
-                          placeholder="Ket. ETR (Troubleshoot / Rec. Part)..."
+                          placeholder={readOnly ? '—' : 'Ket. ETR (Troubleshoot / Rec. Part)...'}
                           onChange={(e) => onUpdateBd(rec.id, { etrNote: e.target.value })}
-                          className="w-full px-1.5 py-0.5 text-[11px] bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-700 dark:text-slate-300 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                          className="w-full px-1.5 py-0.5 text-[11px] bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-700 dark:text-slate-300 placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:hover:bg-transparent disabled:hover:border-transparent disabled:cursor-default"
                         />
                       </div>
                     </td>
@@ -2046,21 +2102,25 @@ export function InputBdPanel({
                       <textarea
                         rows={2}
                         value={rec.keterangan}
+                        disabled={readOnly}
                         aria-label={`Keterangan BD ${rec.unitCode}`}
-                        placeholder="Isi keterangan problem / keluhan..."
+                        placeholder={readOnly ? '—' : 'Isi keterangan problem / keluhan...'}
                         onChange={(e) => onUpdateBd(rec.id, { keterangan: e.target.value })}
-                        className="w-full px-2 py-1 text-xs leading-snug bg-slate-50/70 dark:bg-slate-950/70 hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-slate-200/80 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-600 rounded focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-y min-h-[44px]"
+                        className="w-full px-2 py-1 text-xs leading-snug bg-slate-50/70 dark:bg-slate-950/70 hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-slate-200/80 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-600 rounded focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-y min-h-[44px] disabled:hover:bg-slate-50/70 dark:disabled:hover:bg-slate-950/70 disabled:hover:border-slate-200/80 dark:disabled:hover:border-slate-700 disabled:resize-none disabled:cursor-default"
                       />
                     </td>
 
                     <td className="py-2 px-1.5">
                       <select
                         value={rec.status}
+                        disabled={readOnly}
                         aria-label={`Status BD ${rec.unitCode}`}
                         onChange={(e) =>
                           onUpdateBd(rec.id, { status: e.target.value as BdStatus })
                         }
-                        className={`w-full px-2 py-1 text-xs font-medium rounded border focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer ${stStyle.bg} ${stStyle.text} ${stStyle.border}`}
+                        className={`w-full px-2 py-1 text-xs font-medium rounded border focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-95 ${
+                          readOnly ? 'cursor-default' : 'cursor-pointer'
+                        } ${stStyle.bg} ${stStyle.text} ${stStyle.border}`}
                       >
                         {BD_STATUS_CATALOG.map((item) => (
                           <option key={item.code} value={item.code} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
@@ -2070,28 +2130,30 @@ export function InputBdPanel({
                       </select>
                     </td>
 
-                    <td className="py-2 pl-1.5 pr-3.5 text-right">
-                      <div className="inline-flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onMarkRfu(rec.id)}
-                          title="Unit selesai perbaikan (RFU) & kembali ke Unit Running"
-                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-900 rounded transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                        >
-                          <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                          <span>RFU</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onCancelBd(rec.id)}
-                          title="Batalkan input BD & kembalikan ke Unit Running"
-                          aria-label={`Batalkan BD ${rec.unitCode}`}
-                          className="p-1 text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </td>
+                    {!readOnly && (
+                      <td className="py-2 pl-1.5 pr-3.5 text-right">
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onMarkRfu(rec.id)}
+                            title="Unit selesai perbaikan (RFU) & kembali ke Unit Running"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-900 rounded transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                          >
+                            <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                            <span>RFU</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onCancelBd(rec.id)}
+                            title="Batalkan input BD & kembalikan ke Unit Running"
+                            aria-label={`Batalkan BD ${rec.unitCode}`}
+                            className="p-1 text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 );
               })
@@ -2101,7 +2163,7 @@ export function InputBdPanel({
       </div>
 
       <PartLinesEditorModal
-        isOpen={Boolean(editingPartRecordId)}
+        isOpen={!readOnly && Boolean(editingPartRecordId)}
         record={bdRecords.find((r) => r.id === editingPartRecordId) ?? null}
         onClose={() => setEditingPartRecordId(null)}
         onSave={(bdId, nextLines, nextNote) =>

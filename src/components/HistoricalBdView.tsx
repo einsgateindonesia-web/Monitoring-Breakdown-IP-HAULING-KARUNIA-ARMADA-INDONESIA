@@ -46,6 +46,7 @@ interface HistoricalBdViewProps {
   onOpenUploadHistorical: () => void;
   onOpenPdfReport: () => void;
   onBackToBoard: () => void;
+  readOnly?: boolean;
 }
 
 type DatePreset = 'ALL' | 'TODAY' | '7D' | '30D' | 'THIS_MONTH' | 'LAST_MONTH' | 'CUSTOM';
@@ -81,6 +82,7 @@ export function HistoricalBdView({
   onOpenUploadHistorical,
   onOpenPdfReport,
   onBackToBoard,
+  readOnly = false,
 }: HistoricalBdViewProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -320,11 +322,11 @@ export function HistoricalBdView({
             Historical Breakdown &amp; Rekam Medis Unit
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Gabungan histori BD aktif &amp; RFU, deteksi otomatis{' '}
+            Gabungan histori BD aktif &amp; RFU serta deteksi otomatis{' '}
             <strong className="text-slate-700 dark:text-slate-200">
               Repeat Breakdown ≤ {REPEAT_BD_THRESHOLD_HOURS} jam
             </strong>{' '}
-            pasca RFU, serta import Excel histori lama.
+            pasca RFU{readOnly ? '.' : ', serta import Excel histori lama.'}
           </p>
         </div>
 
@@ -337,14 +339,16 @@ export function HistoricalBdView({
             Kembali ke Board
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenUploadHistorical}
-            className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-950/80 border border-blue-200 dark:border-blue-800 rounded-md cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Import Excel Histori</span>
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={onOpenUploadHistorical}
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-950/80 border border-blue-200 dark:border-blue-800 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Import Excel Histori</span>
+            </button>
+          )}
 
           <button
             type="button"

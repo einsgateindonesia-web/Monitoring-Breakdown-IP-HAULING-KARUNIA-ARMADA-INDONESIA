@@ -465,7 +465,13 @@ export default function App() {
               if (typeof window !== 'undefined' && window.location.search) {
                 window.history.replaceState({}, '', window.location.pathname);
               }
-              showToast('Email Anda terdaftar — berhasil masuk ke tim operasional.');
+              showToast(
+                allowedMember.role === 'viewer'
+                  ? 'Email Anda terdaftar — berhasil masuk sebagai Pengunjung (Mode Hanya Lihat).'
+                  : allowedMember.role === 'scm'
+                  ? 'Email Anda terdaftar — berhasil masuk sebagai Tim SCM.'
+                  : 'Email Anda terdaftar — berhasil masuk ke tim operasional.'
+              );
             }
           }
 
@@ -482,6 +488,8 @@ export default function App() {
               showToast(
                 joinRes.membership.role === 'scm'
                   ? 'Berhasil bergabung sebagai Tim SCM (akses khusus tab ROLE SCM).'
+                  : joinRes.membership.role === 'viewer'
+                  ? 'Berhasil bergabung sebagai Pengunjung (Mode Hanya Lihat).'
                   : 'Berhasil bergabung ke tim operasional online.'
               );
             } else if (joinRes.message) {
@@ -549,6 +557,7 @@ export default function App() {
   );
 
   const isScmOnly = Boolean(membership?.role === 'scm' && !isOwnerOrAdmin);
+  const isReadOnlyViewer = Boolean(membership?.role === 'viewer' && !isOwnerOrAdmin);
 
   useEffect(() => {
     if (isScmOnly && activeTab !== 'scm_role') {
@@ -609,17 +618,19 @@ export default function App() {
           setBoardMeta(meta);
         });
 
-    const unsubAudit = isScmOnly
-      ? noop
-      : subscribeBoardAuditLog(workspaceId, (entries) => {
-          setAuditLogs(entries);
-        });
+    const unsubAudit =
+      isScmOnly || isReadOnlyViewer
+        ? noop
+        : subscribeBoardAuditLog(workspaceId, (entries) => {
+            setAuditLogs(entries);
+          });
 
-    const unsubSheetConfig = isScmOnly
-      ? noop
-      : subscribeBoardSheetConfig(workspaceId, (cfg) => {
-          setSheetConfig(cfg);
-        });
+    const unsubSheetConfig =
+      isScmOnly || isReadOnlyViewer
+        ? noop
+        : subscribeBoardSheetConfig(workspaceId, (cfg) => {
+            setSheetConfig(cfg);
+          });
 
     const unsubInSync = onSnapshotsInSync(db, () => {
       if (
@@ -646,7 +657,7 @@ export default function App() {
       unsubSheetConfig();
       unsubInSync();
     };
-  }, [authReady, currentUser, membership, isScmOnly, workspaceId, showToast]);
+  }, [authReady, currentUser, membership, isScmOnly, isReadOnlyViewer, workspaceId, showToast]);
 
   // Real-time Monthly RFU & Hourly Shards Subscriptions (operational members only)
   const rfuSubsRef = useRef<Map<string, Unsubscribe>>(new Map());
@@ -778,6 +789,8 @@ export default function App() {
         showToast(
           res.membership.role === 'scm'
             ? 'Berhasil bergabung sebagai Tim SCM (akses khusus tab ROLE SCM).'
+            : res.membership.role === 'viewer'
+            ? 'Berhasil bergabung sebagai Pengunjung (Mode Hanya Lihat).'
             : 'Berhasil bergabung ke tim operasional.'
         );
         return { ok: true };
@@ -802,7 +815,13 @@ export default function App() {
         setMembership(existingMember);
         const ws = await fetchWorkspaceInfo(workspaceId);
         setWorkspaceInfo(ws);
-        showToast('Akses ditemukan — berhasil masuk ke tim operasional.');
+        showToast(
+          existingMember.role === 'viewer'
+            ? 'Akses Pengunjung ditemukan — masuk dalam Mode Hanya Lihat.'
+            : existingMember.role === 'scm'
+            ? 'Akses SCM ditemukan — berhasil masuk ke tab ROLE SCM.'
+            : 'Akses ditemukan — berhasil masuk ke tim operasional.'
+        );
         return { ok: true };
       }
       return {
@@ -861,7 +880,15 @@ export default function App() {
   }, [masterUnits, bdRecords, rfuHistory, hourlyOverrides, isOwnerOrAdmin, sheetModalOpen]);
 
   useEffect(() => {
-    if (!authReady || !currentUser || !membership || isScmOnly || !sheetConfig || !autoCheckSheets) {
+    if (
+      !authReady ||
+      !currentUser ||
+      !membership ||
+      isScmOnly ||
+      isReadOnlyViewer ||
+      !sheetConfig ||
+      !autoCheckSheets
+    ) {
       return;
     }
 
@@ -907,7 +934,7 @@ export default function App() {
       cancelled = true;
       clearInterval(intervalId);
     };
-  }, [authReady, currentUser, membership, isScmOnly, sheetConfig, autoCheckSheets]);
+  }, [authReady, currentUser, membership, isScmOnly, isReadOnlyViewer, sheetConfig, autoCheckSheets]);
 
   const partTrackCount = useMemo(
     () =>
@@ -927,7 +954,7 @@ export default function App() {
 
   const handleSaveScmUnit = useCallback(
     (bd: BreakdownRecord, lines: PartProcurementLine[], scmNote: string) => {
-      if (!currentUser) return;
+      if (!currentUser || isReadOnlyViewer) return;
       const actorName = sanitizeDisplayName(currentUser.displayName, currentUser.email);
       const nextRec: ScmPartTrackingRecord = {
         bdId: bd.id,
@@ -963,7 +990,7 @@ export default function App() {
         summary: `SCM update tracking part B1 (${filledCount} baris item/MR)`,
       });
     },
-    [currentUser, workspaceId, runCloudTask, logAuditDebounced]
+    [currentUser, isReadOnlyViewer, workspaceId, runCloudTask, logAuditDebounced]
   );
 
   const handleAddBd = (payload: {
@@ -982,6 +1009,9 @@ export default function App() {
     etrNote?: string;
   }): { ok: boolean; message?: string } => {
     if (!currentUser) return { ok: false, message: 'Sesi login tidak aktif.' };
+    if (isReadOnlyViewer) {
+      return { ok: false, message: 'Akun Pengunjung hanya memiliki akses lihat (read-only).' };
+    }
 
     const normalizedCode = payload.unitCode.trim().toUpperCase().replace(/\s+/g, ' ');
     if (!normalizedCode) {
@@ -1094,7 +1124,7 @@ export default function App() {
       >
     >
   ) => {
-    if (!currentUser) return;
+    if (!currentUser || isReadOnlyViewer) return;
     const existing = bdRecords.find((r) => r.id === id);
     if (!existing) return;
 
@@ -1288,7 +1318,7 @@ export default function App() {
   };
 
   const handleMarkRfu = (id: string) => {
-    if (!currentUser) return;
+    if (!currentUser || isReadOnlyViewer) return;
     const target = bdRecords.find((r) => r.id === id);
     if (!target) return;
 
@@ -1351,7 +1381,7 @@ export default function App() {
   };
 
   const handleCancelBd = (id: string) => {
-    if (!currentUser) return;
+    if (!currentUser || isReadOnlyViewer) return;
     const target = bdRecords.find((r) => r.id === id);
     if (!target) return;
 
@@ -1641,7 +1671,7 @@ export default function App() {
     totalPopulasi: number;
     bdCount: number;
   }) => {
-    if (!currentUser) return;
+    if (!currentUser || isReadOnlyViewer) return;
     const key = `${slot.shiftDate}__${slot.slotIndex}`;
     const override: HourlySlotOverride = {
       key,
@@ -1666,7 +1696,7 @@ export default function App() {
   };
 
   const handleClearHourlyOverride = (key: string) => {
-    if (!currentUser) return;
+    if (!currentUser || isReadOnlyViewer) return;
     const shiftDatePart = key.split('__')[0] ?? '';
     const mKey = getMonthKeyFromDate(shiftDatePart);
     setHourlyByMonth((prev) => {
@@ -1697,7 +1727,7 @@ export default function App() {
     id: string,
     patch: Partial<Omit<RfuHistoryRecord, 'id' | 'fleetGroup'>>
   ) => {
-    if (!currentUser) return;
+    if (!currentUser || isReadOnlyViewer) return;
     const existing = rfuHistory.find((r) => r.id === id);
     if (!existing) return;
 
@@ -1775,6 +1805,9 @@ export default function App() {
     picMekanik?: string;
   }): { ok: boolean; message?: string } => {
     if (!currentUser) return { ok: false, message: 'Sesi login tidak aktif.' };
+    if (isReadOnlyViewer) {
+      return { ok: false, message: 'Akun Pengunjung hanya memiliki akses lihat (read-only).' };
+    }
 
     const code = payload.unitCode.trim().toUpperCase().replace(/\s+/g, ' ');
     if (!code) {
@@ -1834,7 +1867,7 @@ export default function App() {
   };
 
   const handleOpenModalForUnit = (unitCode: string | null) => {
-    if (isScmOnly) return;
+    if (isScmOnly || isReadOnlyViewer) return;
     setModalUnitCode(unitCode);
     setModalOpen(true);
   };
@@ -1843,6 +1876,9 @@ export default function App() {
     payload: BdBulkImportPayload
   ): { ok: boolean; message?: string } => {
     if (!currentUser) return { ok: false, message: 'Sesi login tidak aktif.' };
+    if (isReadOnlyViewer) {
+      return { ok: false, message: 'Akun Pengunjung hanya memiliki akses lihat (read-only).' };
+    }
 
     const nowIso = new Date().toISOString();
     const nowTime = getCurrentTimeHHMM();
@@ -2029,6 +2065,9 @@ export default function App() {
     payload: HistoricalBulkImportPayload
   ): { ok: boolean; message?: string } => {
     if (!currentUser) return { ok: false, message: 'Sesi login tidak aktif.' };
+    if (isReadOnlyViewer) {
+      return { ok: false, message: 'Akun Pengunjung hanya memiliki akses lihat (read-only).' };
+    }
     if (payload.rows.length === 0) {
       return { ok: false, message: 'Tidak ada baris data histori untuk diimpor.' };
     }
@@ -2123,7 +2162,7 @@ export default function App() {
   };
 
   const handleMigrateLocalToCloud = async () => {
-    if (!currentUser) return;
+    if (!currentUser || isReadOnlyViewer) return;
     await migrateLocalSnapshotToCloud(
       workspaceId,
       {
@@ -2146,8 +2185,8 @@ export default function App() {
   };
 
   const handleApplyPulledChanges = async (preview: SheetPullDiffPreview) => {
-    if (!currentUser) {
-      throw new Error('Sesi login tidak aktif.');
+    if (!currentUser || isReadOnlyViewer) {
+      throw new Error('Akses tulis tidak tersedia untuk akun Pengunjung.');
     }
 
     const unitsToAdd = isOwnerOrAdmin ? preview.newUnits : [];
@@ -2316,6 +2355,7 @@ export default function App() {
         waitingPartCount={partTrackCount}
         scmB1Count={scmB1Count}
         isScmOnly={isScmOnly}
+        isReadOnlyViewer={isReadOnlyViewer}
         theme={theme}
         onToggleTheme={toggleTheme}
       />
@@ -2358,7 +2398,13 @@ export default function App() {
               <strong className="font-semibold text-slate-800 dark:text-slate-200">
                 {membership.displayName}
               </strong>{' '}
-              ({isOwnerOrAdmin ? 'Admin' : membership.role === 'scm' ? 'Role SCM' : 'Operator'})
+              ({isOwnerOrAdmin
+                ? 'Admin'
+                : membership.role === 'scm'
+                ? 'Role SCM'
+                : membership.role === 'viewer'
+                ? 'Pengunjung · Hanya Lihat'
+                : 'Operator'})
             </span>
             {lastEditorName && (
               <>
@@ -2371,7 +2417,7 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {!isScmOnly && localSnapshot.hasData && (
+            {!isScmOnly && !isReadOnlyViewer && localSnapshot.hasData && (
               <button
                 type="button"
                 onClick={() => void handleMigrateLocalToCloud()}
@@ -2381,7 +2427,7 @@ export default function App() {
                 <span>Unggah Data Lokal</span>
               </button>
             )}
-            {!isScmOnly && (
+            {!isScmOnly && !isReadOnlyViewer && (
               <>
                 <button
                   type="button"
@@ -2429,7 +2475,7 @@ export default function App() {
         </div>
 
         {/* Non-intrusive offline / queued-sync safety banner */}
-        {!isBrowserOnline && !offlineBannerDismissed && (
+        {!isBrowserOnline && !offlineBannerDismissed && !isReadOnlyViewer && (
           <div
             role="status"
             className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-md text-xs text-red-950 dark:text-red-200"
@@ -2451,7 +2497,7 @@ export default function App() {
         )}
 
         {/* Non-intrusive banner when periodic Spreadsheet inspection detects changes */}
-        {!isScmOnly && sheetConfig && sheetPullPreview && sheetPullPreview.totalChanges > 0 && (
+        {!isScmOnly && !isReadOnlyViewer && sheetConfig && sheetPullPreview && sheetPullPreview.totalChanges > 0 && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-md text-xs text-amber-950 dark:text-amber-200">
             <div className="flex items-start sm:items-center gap-2 min-w-0">
               <ArrowDownToLine className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
@@ -2539,6 +2585,7 @@ export default function App() {
                   runningUnits={runningUnits}
                   totalFleetCount={masterUnits.length}
                   isOwnerOrAdmin={isOwnerOrAdmin}
+                  isReadOnlyViewer={isReadOnlyViewer}
                   onSelectUnitForBd={(code) => handleOpenModalForUnit(code)}
                   onAddNewUnit={handleAddNewUnit}
                   onOpenPopulationManager={() => {
@@ -2567,6 +2614,7 @@ export default function App() {
                     setPdfModalOpen(true);
                   }}
                   copiedWa={copiedWa}
+                  readOnly={isReadOnlyViewer}
                 />
               </div>
             </div>
@@ -2582,6 +2630,7 @@ export default function App() {
               setPdfModalOpen(true);
             }}
             onBackToBoard={() => handleTabChange('board')}
+            readOnly={isReadOnlyViewer}
           />
         )}
 
@@ -2592,6 +2641,7 @@ export default function App() {
             isScmOnly={isScmOnly}
             onSaveScmUnit={handleSaveScmUnit}
             onBackToBoard={() => handleTabChange('board')}
+            readOnly={isReadOnlyViewer}
           />
         )}
 
@@ -2619,6 +2669,7 @@ export default function App() {
             onUpdateBd={handleUpdateBd}
             onBackToBoard={() => handleTabChange('board')}
             onOpenHistoricalTab={() => handleTabChange('historical')}
+            readOnly={isReadOnlyViewer}
           />
         )}
 
@@ -2652,6 +2703,7 @@ export default function App() {
               showToast('Seluruh log riwayat RFU dibersihkan.');
             }}
             onBackToBoard={() => handleTabChange('board')}
+            readOnly={isReadOnlyViewer}
           />
         )}
 
@@ -2666,11 +2718,28 @@ export default function App() {
               setPdfModalOpen(true);
             }}
             onBackToBoard={() => handleTabChange('board')}
+            readOnly={isReadOnlyViewer}
           />
         )}
       </main>
 
       {!isScmOnly && (
+        <PdfReportModal
+          isOpen={pdfModalOpen}
+          onClose={() => setPdfModalOpen(false)}
+          runningUnits={runningUnits}
+          bdRecords={bdRecords}
+          rfuHistory={rfuHistory}
+          hourlyOverrides={hourlyOverrides}
+          totalFleetCount={masterUnits.length}
+          targetPaPct={boardMeta.targetPaPct}
+          defaultShiftDate={shiftDate}
+          preparedByName={membership.displayName}
+          defaultMode={pdfModalMode}
+        />
+      )}
+
+      {!isScmOnly && !isReadOnlyViewer && (
         <>
           <InputBdModal
             isOpen={modalOpen}
@@ -2748,6 +2817,8 @@ export default function App() {
               showToast(
                 role === 'scm'
                   ? `Kode undangan khusus Team SCM dibuat: ${created.code}`
+                  : role === 'viewer'
+                  ? `Kode undangan Pengunjung (Hanya Lihat) dibuat: ${created.code}`
                   : `Kode undangan Operator dibuat: ${created.code}`
               );
               return created;
@@ -2764,7 +2835,13 @@ export default function App() {
                 currentUser
               );
               const roleLabel =
-                role === 'admin' ? 'Admin' : role === 'scm' ? 'SCM' : 'Operator';
+                role === 'admin'
+                  ? 'Admin'
+                  : role === 'scm'
+                  ? 'SCM'
+                  : role === 'viewer'
+                  ? 'Pengunjung (Hanya Lihat)'
+                  : 'Operator';
               logAudit({
                 actionType: 'TEAM_ROLE',
                 summary: `Mendaftarkan email rekan kerja (${added.email}) sebagai ${roleLabel}`,
@@ -2783,7 +2860,13 @@ export default function App() {
             onUpdateMemberRole={async (memberUid, nextRole) => {
               await updateWorkspaceMemberRole(workspaceId, memberUid, nextRole);
               const roleLabel =
-                nextRole === 'admin' ? 'Admin' : nextRole === 'scm' ? 'SCM' : 'Operator';
+                nextRole === 'admin'
+                  ? 'Admin'
+                  : nextRole === 'scm'
+                  ? 'SCM'
+                  : nextRole === 'viewer'
+                  ? 'Pengunjung (Hanya Lihat)'
+                  : 'Operator';
               logAudit({
                 actionType: 'TEAM_ROLE',
                 summary: `Mengubah peran anggota tim menjadi ${roleLabel}`,
@@ -2799,20 +2882,6 @@ export default function App() {
               showToast('Akses anggota tim dicabut.');
             }}
             onMigrateLocalToCloud={handleMigrateLocalToCloud}
-          />
-
-          <PdfReportModal
-            isOpen={pdfModalOpen}
-            onClose={() => setPdfModalOpen(false)}
-            runningUnits={runningUnits}
-            bdRecords={bdRecords}
-            rfuHistory={rfuHistory}
-            hourlyOverrides={hourlyOverrides}
-            totalFleetCount={masterUnits.length}
-            targetPaPct={boardMeta.targetPaPct}
-            defaultShiftDate={shiftDate}
-            preparedByName={membership.displayName}
-            defaultMode={pdfModalMode}
           />
 
           <SpreadsheetLinkModal
@@ -2862,6 +2931,7 @@ export default function App() {
         waitingPartCount={partTrackCount}
         scmB1Count={scmB1Count}
         isScmOnly={isScmOnly}
+        isReadOnlyViewer={isReadOnlyViewer}
         onChangeTab={handleTabChange}
         onOpenInputModal={() => handleOpenModalForUnit(null)}
       />

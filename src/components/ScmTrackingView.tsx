@@ -42,6 +42,7 @@ interface ScmTrackingViewProps {
     scmNote: string
   ) => void;
   onBackToBoard?: () => void;
+  readOnly?: boolean;
 }
 
 type ScmFilter = 'ALL' | 'NO_MR' | 'WAIT_PR_PO' | 'WITH_VENDOR_ETA' | 'PART_READY';
@@ -95,6 +96,7 @@ export function ScmTrackingView({
   isScmOnly,
   onSaveScmUnit,
   onBackToBoard,
+  readOnly = false,
 }: ScmTrackingViewProps) {
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState<ScmFilter>('ALL');
@@ -297,7 +299,11 @@ export function ScmTrackingView({
             </span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Menampilkan khusus unit breakdown berstatus <strong>B1 (Waiting Part)</strong>. Tim SCM memperbarui Nama Item/Part, MR, PR/PO, Status Part, Vendor, Estimasi Tiba (ETA), dan Catatan SCM.
+            {readOnly ? (
+              <>Menampilkan khusus unit breakdown berstatus <strong>B1 (Waiting Part)</strong> beserta Nama Item/Part, MR, PR/PO, Status Part, Vendor, ETA, dan Catatan SCM (mode hanya lihat).</>
+            ) : (
+              <>Menampilkan khusus unit breakdown berstatus <strong>B1 (Waiting Part)</strong>. Tim SCM memperbarui Nama Item/Part, MR, PR/PO, Status Part, Vendor, Estimasi Tiba (ETA), dan Catatan SCM.</>
+            )}
           </p>
         </div>
 
@@ -490,32 +496,34 @@ export function ScmTrackingView({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPasteError('');
-                        setPasteBuffer('');
-                        setPasteOpenForId(isPasteOpen ? null : rec.id);
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded cursor-pointer whitespace-nowrap"
-                    >
-                      <ClipboardPaste className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" aria-hidden="true" />
-                      <span>Paste Excel</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleAddRow(rec)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded cursor-pointer whitespace-nowrap"
-                    >
-                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Tambah Baris Part</span>
-                    </button>
-                  </div>
+                  {!readOnly && (
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPasteError('');
+                          setPasteBuffer('');
+                          setPasteOpenForId(isPasteOpen ? null : rec.id);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded cursor-pointer whitespace-nowrap"
+                      >
+                        <ClipboardPaste className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" aria-hidden="true" />
+                        <span>Paste Excel</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAddRow(rec)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded cursor-pointer whitespace-nowrap"
+                      >
+                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Tambah Baris Part</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Paste Excel Drawer */}
-                {isPasteOpen && (
+                {!readOnly && isPasteOpen && (
                   <div className="px-4 py-3 bg-blue-50/70 dark:bg-blue-950/30 border-b border-blue-200 dark:border-blue-900/60 space-y-2">
                     <p className="text-xs font-semibold text-blue-950 dark:text-blue-200">
                       Tempel langsung dari Excel (format 6 kolom: Nama Item/Part | MR | PR/PO | Status Part | Vendor | ETA)
@@ -570,9 +578,11 @@ export function ScmTrackingView({
                         <th className="px-2.5 py-2 font-semibold min-w-[145px]">
                           Estimasi Tiba (ETA)
                         </th>
-                        <th className="px-2.5 py-2 font-semibold w-12 text-center">
-                          Hapus
-                        </th>
+                        {!readOnly && (
+                          <th className="px-2.5 py-2 font-semibold w-12 text-center">
+                            Hapus
+                          </th>
+                        )}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -587,36 +597,39 @@ export function ScmTrackingView({
                               <input
                                 type="text"
                                 value={row.item ?? ''}
+                                disabled={readOnly}
                                 onChange={(e) =>
                                   handleFieldChange(rec, rowIdx, 'item', e.target.value)
                                 }
-                                placeholder="Nama part / komponen..."
+                                placeholder={readOnly ? '—' : 'Nama part / komponen...'}
                                 maxLength={120}
-                                className="w-full px-2 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                                className="w-full px-2 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:cursor-default"
                               />
                             </td>
                             <td className="px-2 py-1.5">
                               <input
                                 type="text"
                                 value={row.mr}
+                                disabled={readOnly}
                                 onChange={(e) =>
                                   handleFieldChange(rec, rowIdx, 'mr', e.target.value)
                                 }
-                                placeholder="MR1326..."
+                                placeholder={readOnly ? '—' : 'MR1326...'}
                                 maxLength={60}
-                                className="w-full px-2 py-1.5 text-xs font-mono uppercase bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                                className="w-full px-2 py-1.5 text-xs font-mono uppercase bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 placeholder:normal-case placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:cursor-default"
                               />
                             </td>
                             <td className="px-2 py-1.5">
                               <input
                                 type="text"
                                 value={row.prPo}
+                                disabled={readOnly}
                                 onChange={(e) =>
                                   handleFieldChange(rec, rowIdx, 'prPo', e.target.value)
                                 }
-                                placeholder="PR... > PO..."
+                                placeholder={readOnly ? '—' : 'PR... > PO...'}
                                 maxLength={160}
-                                className="w-full px-2 py-1.5 text-xs font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                                className="w-full px-2 py-1.5 text-xs font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:cursor-default"
                               />
                             </td>
                             <td className="px-2 py-1.5">
@@ -624,12 +637,13 @@ export function ScmTrackingView({
                                 type="text"
                                 list="scm-part-status-options"
                                 value={row.status}
+                                disabled={readOnly}
                                 onChange={(e) =>
                                   handleFieldChange(rec, rowIdx, 'status', e.target.value)
                                 }
-                                placeholder="WAIT PO / In Transit..."
+                                placeholder={readOnly ? '—' : 'WAIT PO / In Transit...'}
                                 maxLength={120}
-                                className={`w-full px-2 py-1.5 text-xs font-medium border rounded placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 ${
+                                className={`w-full px-2 py-1.5 text-xs font-medium border rounded placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:cursor-default ${
                                   row.status.trim()
                                     ? `${statusTone.bg} ${statusTone.text} ${statusTone.border}`
                                     : 'bg-white dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100'
@@ -640,37 +654,41 @@ export function ScmTrackingView({
                               <input
                                 type="text"
                                 value={row.vendor ?? ''}
+                                disabled={readOnly}
                                 onChange={(e) =>
                                   handleFieldChange(rec, rowIdx, 'vendor', e.target.value)
                                 }
-                                placeholder="Nama supplier / vendor"
+                                placeholder={readOnly ? '—' : 'Nama supplier / vendor'}
                                 maxLength={100}
-                                className="w-full px-2 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                                className="w-full px-2 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:cursor-default"
                               />
                             </td>
                             <td className="px-2 py-1.5">
                               <input
                                 type="text"
                                 value={row.eta ?? ''}
+                                disabled={readOnly}
                                 onChange={(e) =>
                                   handleFieldChange(rec, rowIdx, 'eta', e.target.value)
                                 }
-                                placeholder="cth: 30 Nov / Besok 14:00"
+                                placeholder={readOnly ? '—' : 'cth: 30 Nov / Besok 14:00'}
                                 maxLength={80}
-                                className="w-full px-2 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                                className="w-full px-2 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:cursor-default"
                               />
                             </td>
-                            <td className="px-2 py-1.5 text-center">
-                              <button
-                                type="button"
-                                title="Hapus baris"
-                                aria-label={`Hapus baris ${rowIdx + 1}`}
-                                onClick={() => handleRemoveRow(rec, rowIdx)}
-                                className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-red-700 dark:hover:text-red-400 rounded cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </td>
+                            {!readOnly && (
+                              <td className="px-2 py-1.5 text-center">
+                                <button
+                                  type="button"
+                                  title="Hapus baris"
+                                  aria-label={`Hapus baris ${rowIdx + 1}`}
+                                  onClick={() => handleRemoveRow(rec, rowIdx)}
+                                  className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-red-700 dark:hover:text-red-400 rounded cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            )}
                           </tr>
                         );
                       })}
@@ -679,23 +697,26 @@ export function ScmTrackingView({
                 </div>
 
                 {/* SCM Note Row */}
-                <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center gap-2">
-                  <label
-                    htmlFor={`scm-note-${rec.id}`}
-                    className="text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap"
-                  >
-                    Catatan SCM:
-                  </label>
-                  <input
-                    id={`scm-note-${rec.id}`}
-                    type="text"
-                    value={noteVal}
-                    onChange={(e) => handleNoteChange(rec, e.target.value)}
-                    placeholder="Tambahkan catatan pengiriman, kendala vendor, atau informasi part..."
-                    maxLength={400}
-                    className="flex-1 px-2.5 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  />
-                </div>
+                {(!readOnly || noteVal.trim()) && (
+                  <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center gap-2">
+                    <label
+                      htmlFor={`scm-note-${rec.id}`}
+                      className="text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap"
+                    >
+                      Catatan SCM:
+                    </label>
+                    <input
+                      id={`scm-note-${rec.id}`}
+                      type="text"
+                      value={noteVal}
+                      disabled={readOnly}
+                      onChange={(e) => handleNoteChange(rec, e.target.value)}
+                      placeholder="Tambahkan catatan pengiriman, kendala vendor, atau informasi part..."
+                      maxLength={400}
+                      className="flex-1 px-2.5 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:cursor-default"
+                    />
+                  </div>
+                )}
               </div>
             );
           })}

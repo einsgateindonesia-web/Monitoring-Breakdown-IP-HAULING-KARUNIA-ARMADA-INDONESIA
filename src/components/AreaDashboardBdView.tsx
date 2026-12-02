@@ -55,6 +55,7 @@ interface AreaDashboardBdViewProps {
   ) => void;
   onBackToBoard: () => void;
   onOpenHistoricalTab?: () => void;
+  readOnly?: boolean;
 }
 
 export function AreaDashboardBdView({
@@ -77,6 +78,7 @@ export function AreaDashboardBdView({
   onUpdateBd,
   onBackToBoard,
   onOpenHistoricalTab,
+  readOnly = false,
 }: AreaDashboardBdViewProps) {
   const groups: FleetGroup[] = ['PMSC', 'PMVV', 'LAINNYA'];
   const groupStats = groups
@@ -456,7 +458,7 @@ export function AreaDashboardBdView({
             </div>
           </div>
           <div className="p-4 space-y-3">
-            {includePicEtrInWa && estimasiReadyRecords.length > 0 && onUpdateBd && (
+            {!readOnly && includePicEtrInWa && estimasiReadyRecords.length > 0 && onUpdateBd && (
               <div className="border border-slate-200 dark:border-slate-700 rounded-md bg-slate-50/70 dark:bg-slate-800/60 p-2.5 space-y-2">
                 <datalist id="wa-etr-note-suggestions">
                   {ETR_NOTE_SUGGESTIONS.map((note) => (
@@ -554,6 +556,7 @@ export function AreaDashboardBdView({
         overrides={hourlyOverrides}
         onSetOverride={onSetHourlyOverride}
         onClearOverride={onClearHourlyOverride}
+        readOnly={readOnly}
       />
     </div>
   );

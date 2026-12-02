@@ -30,6 +30,7 @@ interface HourlyPaMonitoringSectionProps {
     bdCount: number;
   }) => void;
   onClearOverride: (key: string) => void;
+  readOnly?: boolean;
 }
 
 type ShiftFilter = 'ALL' | 'SHIFT_1' | 'SHIFT_2';
@@ -46,6 +47,7 @@ export function HourlyPaMonitoringSection({
   overrides,
   onSetOverride,
   onClearOverride,
+  readOnly = false,
 }: HourlyPaMonitoringSectionProps) {
   const [shiftFilter, setShiftFilter] = useState<ShiftFilter>('ALL');
   const [hoveredSlotIndex, setHoveredSlotIndex] = useState<number | null>(null);
@@ -138,7 +140,9 @@ export function HourlyPaMonitoringSection({
             Kondisi PA Unit, Total Populasi &amp; BD Per Jam (06:00 Shift 1 – 06:00 Shift 2)
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Rekam otomatis setiap jam dari awal Shift 1 (06:00) hingga akhir Shift 2 (06:00), dapat disesuaikan manual jika perlu koreksi shift.
+            {readOnly
+              ? 'Rekam otomatis setiap jam dari awal Shift 1 (06:00) hingga akhir Shift 2 (06:00).'
+              : 'Rekam otomatis setiap jam dari awal Shift 1 (06:00) hingga akhir Shift 2 (06:00), dapat disesuaikan manual jika perlu koreksi shift.'}
           </p>
         </div>
 
@@ -158,7 +162,7 @@ export function HourlyPaMonitoringSection({
             />
           </div>
 
-          {isOwnerOrAdmin && onUpdateTargetPa ? (
+          {!readOnly && isOwnerOrAdmin && onUpdateTargetPa ? (
             <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md px-2 py-1">
               <label htmlFor="target-pa-input" className="text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">
                 Target PA:
@@ -436,10 +440,12 @@ export function HourlyPaMonitoringSection({
           </div>
         </div>
 
-        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-          Nilai <span className="font-semibold text-slate-700 dark:text-slate-200">Populasi</span> &amp;{' '}
-          <span className="font-semibold text-slate-700 dark:text-slate-200">BD</span> per jam dapat diubah langsung jika ingin koreksi laporan shift.
-        </p>
+        {!readOnly && (
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Nilai <span className="font-semibold text-slate-700 dark:text-slate-200">Populasi</span> &amp;{' '}
+            <span className="font-semibold text-slate-700 dark:text-slate-200">BD</span> per jam dapat diubah langsung jika ingin koreksi laporan shift.
+          </p>
+        )}
       </div>
 
       {/* Mobile Hourly Card View (< md) */}
@@ -495,7 +501,7 @@ export function HourlyPaMonitoringSection({
                   <span className={`text-sm font-mono font-bold tabular-nums ${paColor}`}>
                     {active ? `${row.paPct.toFixed(1)}%` : '—'}
                   </span>
-                  {row.isManual ? (
+                  {row.isManual && !readOnly ? (
                     <button
                       type="button"
                       onClick={() => onClearOverride(row.key)}
@@ -506,7 +512,7 @@ export function HourlyPaMonitoringSection({
                     </button>
                   ) : (
                     <span className="text-[10px] text-slate-400 dark:text-slate-500">
-                      {active ? 'Auto' : 'Nanti'}
+                      {active ? (row.isManual ? 'Manual' : 'Auto') : 'Nanti'}
                     </span>
                   )}
                 </div>
@@ -528,6 +534,7 @@ export function HourlyPaMonitoringSection({
                     type="number"
                     min={0}
                     max={999}
+                    disabled={readOnly}
                     aria-label={`Total populasi jam ${row.hourLabel}`}
                     value={active ? row.totalPopulasi : ''}
                     placeholder={String(totalPopulasi)}
@@ -541,7 +548,7 @@ export function HourlyPaMonitoringSection({
                         bdCount: active ? row.bdCount : 0,
                       });
                     }}
-                    className="w-full min-h-[40px] px-2.5 py-1.5 text-sm font-mono tabular-nums bg-slate-50 dark:bg-slate-950 focus:bg-white dark:focus:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-300 dark:placeholder:text-slate-600"
+                    className="w-full min-h-[40px] px-2.5 py-1.5 text-sm font-mono tabular-nums bg-slate-50 dark:bg-slate-950 focus:bg-white dark:focus:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-300 dark:placeholder:text-slate-600 disabled:cursor-default"
                   />
                 </div>
 
@@ -562,6 +569,7 @@ export function HourlyPaMonitoringSection({
                     type="number"
                     min={0}
                     max={999}
+                    disabled={readOnly}
                     aria-label={`Jumlah unit BD jam ${row.hourLabel}`}
                     value={active ? row.bdCount : ''}
                     placeholder="0"
@@ -575,7 +583,7 @@ export function HourlyPaMonitoringSection({
                         bdCount: Math.max(0, Math.floor(val)),
                       });
                     }}
-                    className={`w-full min-h-[40px] px-2.5 py-1.5 text-sm font-mono tabular-nums font-semibold bg-slate-50 dark:bg-slate-950 focus:bg-white dark:focus:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:border-blue-600 rounded focus:outline-none placeholder:text-slate-300 dark:placeholder:text-slate-600 ${
+                    className={`w-full min-h-[40px] px-2.5 py-1.5 text-sm font-mono tabular-nums font-semibold bg-slate-50 dark:bg-slate-950 focus:bg-white dark:focus:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:border-blue-600 rounded focus:outline-none placeholder:text-slate-300 dark:placeholder:text-slate-600 disabled:cursor-default ${
                       active && row.bdCount > 0 ? 'text-red-700 dark:text-red-400' : 'text-slate-700 dark:text-slate-300'
                     }`}
                   />
@@ -670,6 +678,7 @@ export function HourlyPaMonitoringSection({
                       type="number"
                       min={0}
                       max={999}
+                      disabled={readOnly}
                       aria-label={`Total populasi jam ${row.hourLabel}`}
                       value={active ? row.totalPopulasi : ''}
                       placeholder={String(totalPopulasi)}
@@ -683,7 +692,7 @@ export function HourlyPaMonitoringSection({
                           bdCount: active ? row.bdCount : 0,
                         });
                       }}
-                      className="w-16 px-1.5 py-1 text-right text-xs font-mono tabular-nums bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-300 dark:placeholder:text-slate-600"
+                      className="w-16 px-1.5 py-1 text-right text-xs font-mono tabular-nums bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-300 dark:placeholder:text-slate-600 disabled:hover:bg-transparent disabled:hover:border-transparent disabled:cursor-default"
                     />
                   </td>
                   <td className="py-2 px-2 text-right font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
@@ -694,6 +703,7 @@ export function HourlyPaMonitoringSection({
                       type="number"
                       min={0}
                       max={999}
+                      disabled={readOnly}
                       aria-label={`Jumlah unit BD jam ${row.hourLabel}`}
                       value={active ? row.bdCount : ''}
                       placeholder="0"
@@ -707,7 +717,7 @@ export function HourlyPaMonitoringSection({
                           bdCount: Math.max(0, Math.floor(val)),
                         });
                       }}
-                      className={`w-14 px-1.5 py-1 text-right text-xs font-mono tabular-nums font-semibold bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none placeholder:text-slate-300 dark:placeholder:text-slate-600 ${
+                      className={`w-14 px-1.5 py-1 text-right text-xs font-mono tabular-nums font-semibold bg-transparent hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-600 rounded focus:outline-none placeholder:text-slate-300 dark:placeholder:text-slate-600 disabled:hover:bg-transparent disabled:hover:border-transparent disabled:cursor-default ${
                         active && row.bdCount > 0 ? 'text-red-700 dark:text-red-400' : 'text-slate-700 dark:text-slate-300'
                       }`}
                     />
@@ -740,7 +750,7 @@ export function HourlyPaMonitoringSection({
                       : '—'}
                   </td>
                   <td className="py-2 pl-2 pr-4 text-right whitespace-nowrap">
-                    {row.isManual ? (
+                    {row.isManual && !readOnly ? (
                       <button
                         type="button"
                         onClick={() => onClearOverride(row.key)}
@@ -752,7 +762,7 @@ export function HourlyPaMonitoringSection({
                       </button>
                     ) : (
                       <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                        {active ? 'Otomatis' : 'Menunggu'}
+                        {active ? (row.isManual ? 'Manual' : 'Otomatis') : 'Menunggu'}
                       </span>
                     )}
                   </td>

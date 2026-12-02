@@ -2,6 +2,7 @@ import {
   Check,
   CloudUpload,
   Copy,
+  Eye,
   KeyRound,
   Link2,
   Mail,
@@ -25,6 +26,7 @@ import { WorkspaceRole } from '../types/fleet';
 function formatRoleLabel(role: WorkspaceRole): string {
   if (role === 'admin') return 'Admin';
   if (role === 'scm') return 'SCM (Tracking Part)';
+  if (role === 'viewer') return 'Pengunjung (Hanya Lihat)';
   return 'Operator';
 }
 
@@ -106,11 +108,13 @@ export function TeamManagementModal({
 
   const activeOperatorInvite = invites.find((inv) => inv.active && inv.role === 'operator');
   const activeScmInvite = invites.find((inv) => inv.active && inv.role === 'scm');
+  const activeViewerInvite = invites.find((inv) => inv.active && inv.role === 'viewer');
   const shareCode =
     activeOperatorInvite?.code ||
-    (membership?.role !== 'scm' ? membership?.inviteCode : '') ||
+    (membership?.role !== 'scm' && membership?.role !== 'viewer' ? membership?.inviteCode : '') ||
     '';
   const scmShareCode = activeScmInvite?.code || '';
+  const viewerShareCode = activeViewerInvite?.code || '';
   const originUrl = typeof window !== 'undefined' ? window.location.origin : '';
   const wsId = workspace?.id || DEFAULT_WORKSPACE_ID;
   const inviteLink = shareCode
@@ -118,6 +122,9 @@ export function TeamManagementModal({
     : originUrl;
   const scmInviteLink = scmShareCode
     ? `${originUrl}/?ws=${encodeURIComponent(wsId)}&invite=${encodeURIComponent(scmShareCode)}`
+    : '';
+  const viewerInviteLink = viewerShareCode
+    ? `${originUrl}/?ws=${encodeURIComponent(wsId)}&invite=${encodeURIComponent(viewerShareCode)}`
     : '';
   const scmWhatsappText = scmShareCode
     ? [
@@ -128,6 +135,17 @@ export function TeamManagementModal({
         scmInviteLink,
         '',
         `Kode Undangan SCM: *${scmShareCode}*`,
+      ].join('\n')
+    : '';
+  const viewerWhatsappText = viewerShareCode
+    ? [
+        '*UNDANGAN PENGUNJUNG (HANYA LIHAT / READ-ONLY)*',
+        '*Monitoring Breakdown IP HAULING KARUNIA ARMADA INDONESIA*',
+        '',
+        'Silakan buka link di bawah dan login menggunakan akun Google pribadi Anda untuk memantau Board Operasi, PA Per Jam, Waiting Part, dan Riwayat RFU (akses hanya lihat & ekspor laporan, tanpa izin ubah data):',
+        viewerInviteLink,
+        '',
+        `Kode Undangan Pengunjung: *${viewerShareCode}*`,
       ].join('\n')
     : '';
 
@@ -153,7 +171,9 @@ export function TeamManagementModal({
       setErrorMsg(
         role === 'scm'
           ? 'Gagal membuat kode undangan khusus Team SCM.'
-          : 'Gagal membuat kode undangan baru.'
+          : role === 'viewer'
+            ? 'Gagal membuat kode undangan khusus Pengunjung.'
+            : 'Gagal membuat kode undangan baru.'
       );
     } finally {
       setBusyAction(null);
@@ -482,6 +502,118 @@ export function TeamManagementModal({
             </div>
           )}
 
+          {/* Dedicated Share Link & Invite Code Section: Visitor (Pengunjung Read-Only) */}
+          {isOwnerOrAdmin && (
+            <div className="border border-emerald-200 dark:border-emerald-900 bg-emerald-50/40 dark:bg-emerald-950/30 rounded-md p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Eye className="w-4 h-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+                  <div>
+                    <h3 className="text-xs font-bold text-emerald-950 dark:text-emerald-200 uppercase tracking-wide">
+                      Undangan Khusus Pengunjung (Hanya Lihat / Read-Only)
+                    </h3>
+                    <p className="text-[11px] text-emerald-900/80 dark:text-emerald-300/90">
+                      Cocok untuk manajemen, pengawas tamu, atau KTT — bisa memantau seluruh tab &amp; unduh laporan PDF/CSV/WA, namun tidak bisa mengubah data apa pun.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={busyAction === 'create-invite-viewer'}
+                  onClick={() => void handleGenerateInvite('viewer')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-200 bg-white dark:bg-emerald-950/70 hover:bg-emerald-100 dark:hover:bg-emerald-900 border border-emerald-300 dark:border-emerald-800 rounded cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    {busyAction === 'create-invite-viewer'
+                      ? 'Membuat...'
+                      : viewerShareCode
+                        ? 'Buat Kode Pengunjung Baru'
+                        : 'Buat Undangan Pengunjung'}
+                  </span>
+                </button>
+              </div>
+
+              {viewerShareCode ? (
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="block text-[11px] font-medium text-emerald-950 dark:text-emerald-200 mb-1">
+                      Link Masuk Otomatis Pengunjung (Hanya Lihat)
+                    </label>
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                      <input
+                        type="text"
+                        readOnly
+                        value={viewerInviteLink}
+                        className="w-full sm:flex-1 min-w-0 text-xs font-mono bg-white dark:bg-slate-950 border border-emerald-200 dark:border-emerald-800 rounded px-2.5 py-2 sm:py-1.5 text-slate-800 dark:text-slate-100"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(viewerInviteLink, 'viewer-link')}
+                        className="w-full sm:w-auto min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {copiedKey === 'viewer-link' ? (
+                          <Check className="w-3.5 h-3.5" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>{copiedKey === 'viewer-link' ? 'Link Pengunjung Tersalin' : 'Salin Link Pengunjung'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="text-xs text-emerald-950 dark:text-emerald-200">
+                      Kode Undangan Pengunjung Aktif:{' '}
+                      <span className="font-mono font-bold text-emerald-900 dark:text-emerald-100">{viewerShareCode}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(viewerShareCode, 'viewer-code')}
+                        className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1 px-3 py-1.5 sm:py-1 text-xs font-medium text-emerald-900 dark:text-emerald-200 bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950 rounded cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {copiedKey === 'viewer-code' ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>{copiedKey === 'viewer-code' ? 'Kode Tersalin' : 'Salin Kode'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(viewerWhatsappText, 'viewer-wa')}
+                        className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1 px-3 py-1.5 sm:py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-white dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-950 rounded cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {copiedKey === 'viewer-wa' ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>{copiedKey === 'viewer-wa' ? 'Undangan WA Tersalin' : 'Salin Undangan WA'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                  <p className="text-xs text-emerald-900/80 dark:text-emerald-300">
+                    Belum ada kode undangan khusus Pengunjung yang aktif.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={busyAction === 'create-invite-viewer'}
+                    onClick={() => void handleGenerateInvite('viewer')}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Buat Kode Undangan Pengunjung</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Local Migration Utility */}
           {hasLocalMigrationData && (
             <div className="border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/40 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -548,6 +680,7 @@ export function TeamManagementModal({
                     className="px-2.5 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
                   >
                     <option value="operator" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Operator</option>
+                    <option value="viewer" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Pengunjung (Hanya Lihat)</option>
                     <option value="scm" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">SCM (Khusus Tab ROLE SCM)</option>
                     <option value="admin" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Admin</option>
                   </select>
@@ -643,6 +776,10 @@ export function TeamManagementModal({
                                 <span className="font-semibold text-indigo-800 dark:text-indigo-300">
                                   SCM (Khusus ROLE SCM)
                                 </span>
+                              ) : inv.role === 'viewer' ? (
+                                <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+                                  Pengunjung (Hanya Lihat)
+                                </span>
                               ) : (
                                 <span>Operator</span>
                               )}
@@ -735,6 +872,7 @@ export function TeamManagementModal({
                                     className="px-2 py-1 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
                                   >
                                     <option value="operator" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Operator</option>
+                                    <option value="viewer" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Pengunjung (Hanya Lihat)</option>
                                     <option value="scm" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">SCM (Khusus Tab ROLE SCM)</option>
                                     <option value="admin" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Admin</option>
                                   </select>

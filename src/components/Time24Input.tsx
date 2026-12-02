@@ -9,6 +9,7 @@ interface Time24InputProps {
   allowEmpty?: boolean;
   className?: string;
   placeholder?: string;
+  disabled?: boolean;
 }
 
 /**
@@ -60,6 +61,7 @@ export function Time24Input({
   allowEmpty = false,
   className = '',
   placeholder = '00:00',
+  disabled = false,
 }: Time24InputProps) {
   const [draft, setDraft] = useState(value);
 
@@ -95,10 +97,12 @@ export function Time24Input({
       inputMode="numeric"
       maxLength={5}
       required={required}
+      disabled={disabled}
       aria-label={ariaLabel}
       value={draft}
       placeholder={placeholder}
       onChange={(e) => {
+        if (disabled) return;
         const raw = allowEmpty
           ? e.target.value.replace(/[^0-9:.-]/g, '')
           : e.target.value.replace(/[^0-9:.]/g, '');

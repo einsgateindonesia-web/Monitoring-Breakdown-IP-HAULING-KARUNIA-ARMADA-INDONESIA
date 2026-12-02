@@ -68,6 +68,26 @@ service cloud.firestore {
         );
     }
 
+    function isBoardViewerMember(workspaceId) {
+      return isOperationalMember(workspaceId)
+        || (
+          isSignedIn()
+          && isVerifiedEmail()
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid))
+          && get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)).data.role == 'viewer'
+        );
+    }
+
+    function isScmOrOperationalMember(workspaceId) {
+      return isOperationalMember(workspaceId)
+        || (
+          isSignedIn()
+          && isVerifiedEmail()
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid))
+          && get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)).data.role == 'scm'
+        );
+    }
+
     function isWorkspaceAdmin(workspaceId) {
       return isAdmin()
         || (
@@ -136,7 +156,7 @@ service cloud.firestore {
         && isValidId(data.workspaceId)
         && data.workspaceId == workspaceId
         && isValidId(data.ownerUid)
-        && (!('role' in data) || (data.role is string && (data.role == 'operator' || data.role == 'scm')))
+        && (!('role' in data) || (data.role is string && (data.role == 'operator' || data.role == 'scm' || data.role == 'viewer')))
         && data.active is bool
         && isValidId(data.createdByUid)
         && data.createdAt is timestamp
@@ -176,7 +196,7 @@ service cloud.firestore {
         && data.workspaceId == workspaceId
         && isValidId(data.ownerUid)
         && data.role is string
-        && (data.role == 'admin' || data.role == 'operator' || data.role == 'scm')
+        && (data.role == 'admin' || data.role == 'operator' || data.role == 'scm' || data.role == 'viewer')
         && isValidId(data.addedByUid)
         && data.addedByName is string
         && data.addedByName.size() >= 1
@@ -198,7 +218,7 @@ service cloud.firestore {
         && data.displayName.size() >= 1
         && data.displayName.size() <= 80
         && data.role is string
-        && (data.role == 'admin' || data.role == 'operator' || data.role == 'scm')
+        && (data.role == 'admin' || data.role == 'operator' || data.role == 'scm' || data.role == 'viewer')
         && isValidId(data.inviteCode)
         && data.inviteCode.size() <= 64
         && data.joinedAt is timestamp
@@ -503,7 +523,7 @@ service cloud.firestore {
             || isWorkspaceAdmin(workspaceId)
             || (
               request.auth.uid == memberUid
-              && (incoming().role == 'operator' || incoming().role == 'scm')
+              && (incoming().role == 'operator' || incoming().role == 'scm' || incoming().role == 'viewer')
               && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteCode))
               && get(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteCode)).data.active == true
               && get(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(incoming().inviteCode)).data.ownerUid == incoming().ownerUid
@@ -556,7 +576,7 @@ service cloud.firestore {
       }
 
       match /board/fleet {
-        allow get: if isValidId(workspaceId) && isOperationalMember(workspaceId);
+        allow get: if isValidId(workspaceId) && isBoardViewerMember(workspaceId);
         allow list: if false;
         allow create: if isWorkspaceAdmin(workspaceId)
           && isValidId(workspaceId)
@@ -592,18 +612,18 @@ service cloud.firestore {
           && isVerifiedEmail()
           && isValidId(workspaceId)
           && isValidScmTrackingDoc(incoming())
-          && isWorkspaceMember(workspaceId);
+          && isScmOrOperationalMember(workspaceId);
         allow update: if isSignedIn()
           && isVerifiedEmail()
           && isValidId(workspaceId)
           && isValidScmTrackingDoc(incoming())
-          && isWorkspaceMember(workspaceId)
+          && isScmOrOperationalMember(workspaceId)
           && incoming().diff(existing()).affectedKeys().hasOnly(['records', 'updatedAt', 'updatedByUid', 'updatedByName']);
         allow delete: if false;
       }
 
       match /board/meta {
-        allow get: if isValidId(workspaceId) && isOperationalMember(workspaceId);
+        allow get: if isValidId(workspaceId) && isBoardViewerMember(workspaceId);
         allow list: if false;
         allow create: if isSignedIn()
           && isVerifiedEmail()
@@ -628,12 +648,12 @@ service cloud.firestore {
           && isVerifiedEmail()
           && isValidId(workspaceId)
           && isValidAuditLogDoc(incoming())
-          && isWorkspaceMember(workspaceId);
+          && isScmOrOperationalMember(workspaceId);
         allow update: if isSignedIn()
           && isVerifiedEmail()
           && isValidId(workspaceId)
           && isValidAuditLogDoc(incoming())
-          && isWorkspaceMember(workspaceId)
+          && isScmOrOperationalMember(workspaceId)
           && incoming().diff(existing()).affectedKeys().hasOnly(['entries', 'updatedAt', 'updatedByUid', 'updatedByName']);
         allow delete: if false;
       }
@@ -668,7 +688,7 @@ service cloud.firestore {
       }
 
       match /rfuMonths/{monthKey} {
-        allow get: if isValidId(workspaceId) && isValidId(monthKey) && isOperationalMember(workspaceId);
+        allow get: if isValidId(workspaceId) && isValidId(monthKey) && isBoardViewerMember(workspaceId);
         allow list: if false;
         allow create: if isSignedIn()
           && isVerifiedEmail()
@@ -689,7 +709,7 @@ service cloud.firestore {
       }
 
       match /hourlyMonths/{monthKey} {
-        allow get: if isValidId(workspaceId) && isValidId(monthKey) && isOperationalMember(workspaceId);
+        allow get: if isValidId(workspaceId) && isValidId(monthKey) && isBoardViewerMember(workspaceId);
         allow list: if false;
         allow create: if isSignedIn()
           && isVerifiedEmail()
