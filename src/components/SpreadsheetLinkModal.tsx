@@ -13,10 +13,12 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AuditLogEntry,
   BreakdownRecord,
   FleetUnit,
   HourlySlotOverride,
   RfuHistoryRecord,
+  ScmPartTrackingRecord,
   WorkspaceSheetConfig,
 } from '../types/fleet';
 import {
@@ -44,6 +46,8 @@ interface SpreadsheetLinkModalProps {
   bdRecords: BreakdownRecord[];
   rfuHistory: RfuHistoryRecord[];
   hourlyOverrides: Record<string, HourlySlotOverride>;
+  scmTrackingMap?: Record<string, ScmPartTrackingRecord>;
+  auditLogs?: AuditLogEntry[];
   targetPaPct: number;
   activeShiftDate: string;
   autoCheckEnabled: boolean;
@@ -81,6 +85,8 @@ export function SpreadsheetLinkModal({
   bdRecords,
   rfuHistory,
   hourlyOverrides,
+  scmTrackingMap = {},
+  auditLogs = [],
   targetPaPct,
   activeShiftDate,
   autoCheckEnabled,
@@ -260,6 +266,8 @@ export function SpreadsheetLinkModal({
         bdRecords,
         rfuHistory,
         hourlyOverrides,
+        scmTrackingMap,
+        auditLogs,
         targetPaPct,
         activeShiftDate,
       });
@@ -356,6 +364,7 @@ export function SpreadsheetLinkModal({
     activeShiftDate,
     ...Object.values(hourlyOverrides).map((o) => o.shiftDate).filter(Boolean),
   ]).size;
+  const b1ScmCount = bdRecords.filter((rec) => rec.status === 'B1').length;
 
   const pendingChangesCount = externalPreview?.totalChanges ?? 0;
 
@@ -381,7 +390,7 @@ export function SpreadsheetLinkModal({
                 1 Link Spreadsheet Resmi (Sinkronisasi 2 Arah)
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Seluruh data Board BD, Riwayat RFU, Historical BD, PA Per Jam, dan Populasi Armada terhubung dalam 1 file Google Spreadsheet yang sama.
+                Seluruh data Board BD, Riwayat RFU, Role SCM (B1), Detail Part, PA Per Jam, Populasi Armada, dan Log Aktivitas terhubung dalam 1 file Google Spreadsheet yang sama.
               </p>
             </div>
           </div>
@@ -423,20 +432,23 @@ export function SpreadsheetLinkModal({
                   </p>
                   <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
                     {pendingAction.type === 'CREATE_NEW'
-                      ? 'Aplikasi akan membuat 1 Google Spreadsheet resmi baru dan mengisi seluruh data operasional saat ini ke dalam 5 sheet:'
+                      ? 'Aplikasi akan membuat 1 Google Spreadsheet resmi baru dan mengisi seluruh data operasional saat ini ke dalam 8 sheet:'
                       : pendingAction.type === 'LINK_EXISTING'
-                      ? 'Aplikasi akan menautkan spreadsheet tersebut sebagai 1 link resmi tim dan memperbarui isi 5 sheet di dalamnya:'
-                      : 'Seluruh isi 5 sheet pada spreadsheet resmi di bawah ini akan diperbarui/ditimpa dengan data operasional terbaru dari aplikasi:'}
+                      ? 'Aplikasi akan menautkan spreadsheet tersebut sebagai 1 link resmi tim dan memperbarui isi 8 sheet di dalamnya:'
+                      : 'Seluruh isi 8 sheet pada spreadsheet resmi di bawah ini akan diperbarui/ditimpa dengan data operasional terbaru dari aplikasi:'}
                   </p>
                 </div>
               </div>
 
               <ul className="pl-6 list-disc text-[11px] text-slate-800 dark:text-slate-200 space-y-0.5 font-mono">
                 <li>Ringkasan (KPI Live, Target PA {targetPaPct.toFixed(1)}%, PMSC/PMVV)</li>
-                <li>Unit_BD_Aktif ({bdRecords.length} baris)</li>
+                <li>Unit_BD_Aktif ({bdRecords.length} baris + Ket. Estimasi Ready)</li>
                 <li>Riwayat_RFU ({rfuHistory.length} baris riwayat &amp; histori)</li>
+                <li>ROLE_SCM ({b1ScmCount} unit BD B1: Vendor, ETA, Catatan SCM)</li>
+                <li>Detail_Part (Rincian multi-baris item part BD &amp; RFU)</li>
                 <li>PA_Per_Jam ({totalHourlyDates} tanggal shift × 25 slot jam)</li>
                 <li>Populasi_Unit ({masterUnits.length} unit terdaftar)</li>
+                <li>Log_Aktivitas ({auditLogs.length} catatan aktivitas tim)</li>
               </ul>
 
               {sheetConfig && (
@@ -872,11 +884,14 @@ export function SpreadsheetLinkModal({
                       Kirim Data Terbaru dari Aplikasi Web ke Google Spreadsheet
                     </p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      Memperbarui seluruh 5 sheet (<span className="font-mono">Ringkasan</span>,{' '}
+                      Memperbarui seluruh 8 sheet (<span className="font-mono">Ringkasan</span>,{' '}
                       <span className="font-mono">Unit_BD_Aktif</span>,{' '}
                       <span className="font-mono">Riwayat_RFU</span>,{' '}
+                      <span className="font-mono">ROLE_SCM</span>,{' '}
+                      <span className="font-mono">Detail_Part</span>,{' '}
                       <span className="font-mono">PA_Per_Jam</span>,{' '}
-                      <span className="font-mono">Populasi_Unit</span>) pada 1 link resmi sesuai data web saat ini.
+                      <span className="font-mono">Populasi_Unit</span>,{' '}
+                      <span className="font-mono">Log_Aktivitas</span>) pada 1 link resmi sesuai data web saat ini.
                     </p>
                   </div>
 
@@ -906,7 +921,7 @@ export function SpreadsheetLinkModal({
                       Siapkan 1 Link Spreadsheet Resmi untuk Workspace Ini
                     </p>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                      Setelah dibuat, link ini dikunci menjadi satu-satunya spreadsheet resmi untuk seluruh anggota tim (berisi tab: <span className="font-mono">Ringkasan</span>, <span className="font-mono">Unit_BD_Aktif</span>, <span className="font-mono">Riwayat_RFU</span>, <span className="font-mono">PA_Per_Jam</span>, dan <span className="font-mono">Populasi_Unit</span>).
+                      Setelah dibuat, link ini dikunci menjadi satu-satunya spreadsheet resmi untuk seluruh anggota tim (berisi 8 tab: <span className="font-mono">Ringkasan</span>, <span className="font-mono">Unit_BD_Aktif</span>, <span className="font-mono">Riwayat_RFU</span>, <span className="font-mono">ROLE_SCM</span>, <span className="font-mono">Detail_Part</span>, <span className="font-mono">PA_Per_Jam</span>, <span className="font-mono">Populasi_Unit</span>, dan <span className="font-mono">Log_Aktivitas</span>).
                     </p>
                     <button
                       type="button"

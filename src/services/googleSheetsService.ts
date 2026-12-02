@@ -8,6 +8,7 @@ import {
   normalizePartStatus,
 } from '../data/initialUnits';
 import {
+  AuditLogEntry,
   BdStatus,
   BreakdownRecord,
   FleetGroup,
@@ -15,6 +16,7 @@ import {
   HourlySlotOverride,
   PartStatus,
   RfuHistoryRecord,
+  ScmPartTrackingRecord,
 } from '../types/fleet';
 import {
   computeBdTimeSplit,
@@ -24,6 +26,7 @@ import {
   formatMrNumbers,
   getCurrentDateYYYYMMDD,
   getCurrentTimeHHMM,
+  getEffectiveScmLines,
   getNonEmptyPartLines,
   isActivelyWaitingPart,
   normalizeMrList,
@@ -39,8 +42,11 @@ export const SHEET_TABS = [
   'Ringkasan',
   'Unit_BD_Aktif',
   'Riwayat_RFU',
+  'ROLE_SCM',
+  'Detail_Part',
   'PA_Per_Jam',
   'Populasi_Unit',
+  'Log_Aktivitas',
 ] as const;
 
 export type MasterSheetTabName = (typeof SHEET_TABS)[number];
@@ -67,7 +73,7 @@ export function buildSpreadsheetUrl(spreadsheetId: string): string {
   return `https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}/edit`;
 }
 
-function quoteSheetRange(sheetTitle: string, range = 'A1:Z'): string {
+function quoteSheetRange(sheetTitle: string, range = 'A1:AZ'): string {
   const safe = sheetTitle.replace(/'/g, "''");
   return `'${safe}'!${range}`;
 }
@@ -168,6 +174,8 @@ export interface SyncWorkspaceSheetsParams {
   bdRecords: BreakdownRecord[];
   rfuHistory: RfuHistoryRecord[];
   hourlyOverrides: Record<string, HourlySlotOverride>;
+  scmTrackingMap?: Record<string, ScmPartTrackingRecord>;
+  auditLogs?: AuditLogEntry[];
   targetPaPct: number;
   activeShiftDate: string;
 }
@@ -180,8 +188,11 @@ export interface SyncWorkspaceSheetsResult {
   counts: {
     activeBd: number;
     rfuHistory: number;
+    scmRows: number;
+    detailPartRows: number;
     hourlyRows: number;
     population: number;
+    auditRows: number;
   };
 }
 
@@ -196,6 +207,8 @@ export async function syncAllDataToSingleSpreadsheet(
     bdRecords,
     rfuHistory,
     hourlyOverrides,
+    scmTrackingMap = {},
+    auditLogs = [],
     targetPaPct,
     activeShiftDate,
   } = params;
@@ -284,19 +297,23 @@ export async function syncAllDataToSingleSpreadsheet(
   }
   const totalRepeatCount = timeline.filter((ev) => ev.isRepeatBd).length;
 
+  const b1ScmRecords = bdRecords.filter((rec) => rec.status === 'B1');
+
   const ringkasanRows: (string | number)[][] = [
     ['METRIK / KATEGORI', 'NILAI', 'KETERANGAN'],
-    ['Judul Sistem', 'Monitoring Breakdown IP HAULING — Karunia Armada Indonesia', 'Sinkronisasi Resmi (1 Link Tunggal)'],
+    ['Judul Sistem', 'Monitoring Breakdown IP HAULING — Karunia Armada Indonesia', 'Sinkronisasi Resmi (1 Link Tunggal · 8 Sheet)'],
     ['Terakhir Disinkronkan', `${todayStr} ${nowTimeStr}`, 'Waktu sinkronisasi terakhir dari aplikasi'],
     ['Total Populasi Armada', totalPop, 'Unit terdaftar aktif'],
     ['Unit Running Saat Ini', runningUnits.length, 'Unit beroperasi normal'],
     ['Unit Breakdown (BD) Aktif', bdRecords.length, `Overdue ETR: ${overdueEtrCount} unit`],
+    ['Unit BD Status B1 (SCM / Waiting Part)', b1ScmRecords.length, 'Tracking procurement part khusus di tab ROLE_SCM'],
     ['Physical Availability (PA %) Saat Ini', livePaPct, `Target PA: ${targetPaPct.toFixed(1)}%`],
     ['Armada PMSC', `${pmscRun} Running / ${pmscBd} BD`, `Total ${pmscRun + pmscBd} unit`],
     ['Armada PMVV', `${pmvvRun} Running / ${pmvvBd} BD`, `Total ${pmvvRun + pmvvBd} unit`],
     ['Total Riwayat RFU & Histori BD', rfuHistory.length, `Repeat BD <=72 jam tercatat: ${totalRepeatCount} kejadian`],
     ['Akumulasi Kerja Mekanik (Menit)', activeRepairMinsTotal, formatDurationId(activeRepairMinsTotal)],
     ['Akumulasi Tunggu Part / Logistik (Menit)', waitingPartMinsTotal, formatDurationId(waitingPartMinsTotal)],
+    ['Total Log Aktivitas Tercatat', auditLogs.length, 'Jejak perubahan operasional di tab Log_Aktivitas'],
   ];
 
   // 3. Build Sheet 2: Unit_BD_Aktif
@@ -323,6 +340,7 @@ export async function syncAllDataToSingleSpreadsheet(
       'Catatan Part',
       'PIC Mekanik',
       'ETR',
+      'Ket. Estimasi Ready',
       'Keterangan Problem',
       'Aksi (BD / RFU / BATAL)',
       'Terakhir Diubah',
@@ -370,6 +388,7 @@ export async function syncAllDataToSingleSpreadsheet(
       rec.partNote ?? '',
       rec.picMekanik ?? '',
       rec.etr ?? '',
+      rec.etrNote ?? '',
       rec.keterangan ?? '',
       'BD',
       rec.updatedAt ?? '',
@@ -404,6 +423,7 @@ export async function syncAllDataToSingleSpreadsheet(
       'Activity Perbaikan',
       'PIC Mekanik',
       'ETR',
+      'Ket. Estimasi Ready',
       'Keterangan Problem',
       'Repeat BD <=72 Jam',
     ],
@@ -455,9 +475,181 @@ export async function syncAllDataToSingleSpreadsheet(
       item.activityPerbaikan ?? '',
       item.picMekanik ?? '',
       item.etr ?? '',
+      item.etrNote ?? '',
       item.keterangan ?? '',
       isRepeat ? 'YA (Repeat <=72j)' : 'Normal',
     ]);
+  });
+
+  // 4b. Build Sheet 4: ROLE_SCM (B1 Waiting Part Tracking & Vendor/ETA)
+  const scmRows: (string | number)[][] = [
+    [
+      'No',
+      'ID BD',
+      'Kode Unit',
+      'Grup Armada',
+      'Tanggal BD',
+      'Jam BD',
+      'Aging BD',
+      'Problem / Ket',
+      'Nama Item / Part',
+      'Nomor MR',
+      'PR / PO',
+      'Status Part',
+      'Vendor',
+      'Estimasi Tiba (ETA)',
+      'Catatan SCM',
+      'Update Terakhir SCM',
+      'Petugas Update SCM',
+    ],
+  ];
+  let scmRowNo = 0;
+  b1ScmRecords.forEach((rec) => {
+    const scmRec = scmTrackingMap[rec.id];
+    const split = computeBdTimeSplit(rec, nowMs);
+    const durText = formatDurationId(split.totalMinutes);
+    const partLines = getEffectiveScmLines(rec, scmRec).filter(
+      (l) =>
+        Boolean(l.item?.trim()) ||
+        Boolean(l.mr.trim()) ||
+        Boolean(l.prPo.trim()) ||
+        Boolean(l.status.trim()) ||
+        Boolean(l.vendor?.trim()) ||
+        Boolean(l.eta?.trim())
+    );
+    const scmNote = scmRec?.scmNote?.trim() || rec.partNote?.trim() || '';
+    const updatedAtText = scmRec?.updatedAt
+      ? new Date(scmRec.updatedAt).toLocaleString('id-ID')
+      : '';
+    const updatedByName = scmRec?.updatedByName ?? '';
+
+    if (partLines.length === 0) {
+      scmRowNo += 1;
+      scmRows.push([
+        scmRowNo,
+        rec.id,
+        rec.unitCode,
+        rec.fleetGroup,
+        rec.tanggalBd,
+        rec.jamBd,
+        durText,
+        rec.keterangan ?? '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        scmNote,
+        updatedAtText,
+        updatedByName,
+      ]);
+    } else {
+      partLines.forEach((pl) => {
+        scmRowNo += 1;
+        scmRows.push([
+          scmRowNo,
+          rec.id,
+          rec.unitCode,
+          rec.fleetGroup,
+          rec.tanggalBd,
+          rec.jamBd,
+          durText,
+          rec.keterangan ?? '',
+          pl.item ?? '',
+          pl.mr ?? '',
+          pl.prPo ?? '',
+          pl.status ?? '',
+          pl.vendor ?? '',
+          pl.eta ?? '',
+          scmNote,
+          updatedAtText,
+          updatedByName,
+        ]);
+      });
+    }
+  });
+
+  // 4c. Build Sheet 5: Detail_Part (Normalized 1 row per part line across BD Aktif & Riwayat RFU)
+  const detailPartRows: (string | number)[][] = [
+    [
+      'No',
+      'Sumber',
+      'ID Record',
+      'Kode Unit',
+      'Grup Armada',
+      'Tanggal BD',
+      'Jam BD',
+      'Status BD / Akhir',
+      'Nama Item / Part',
+      'Nomor MR',
+      'PR / PO',
+      'Status Part',
+      'Vendor',
+      'Estimasi Tiba (ETA)',
+      'Catatan Part / SCM',
+    ],
+  ];
+  let detailPartNo = 0;
+  bdRecords.forEach((rec) => {
+    const scmRec = rec.status === 'B1' ? scmTrackingMap[rec.id] : undefined;
+    const lines = (
+      rec.status === 'B1'
+        ? getEffectiveScmLines(rec, scmRec)
+        : getNonEmptyPartLines(rec)
+    ).filter(
+      (l) =>
+        Boolean(l.item?.trim()) ||
+        Boolean(l.mr.trim()) ||
+        Boolean(l.prPo.trim()) ||
+        Boolean(l.status.trim()) ||
+        Boolean(l.vendor?.trim()) ||
+        Boolean(l.eta?.trim())
+    );
+    const note = scmRec?.scmNote?.trim() || rec.partNote?.trim() || '';
+    lines.forEach((pl) => {
+      detailPartNo += 1;
+      detailPartRows.push([
+        detailPartNo,
+        'BD AKTIF',
+        rec.id,
+        rec.unitCode,
+        rec.fleetGroup,
+        rec.tanggalBd,
+        rec.jamBd,
+        formatBdStatus(rec.status),
+        pl.item ?? '',
+        pl.mr ?? '',
+        pl.prPo ?? '',
+        pl.status ?? '',
+        pl.vendor ?? '',
+        pl.eta ?? '',
+        note,
+      ]);
+    });
+  });
+  rfuHistory.forEach((item) => {
+    const lines = getNonEmptyPartLines(item);
+    lines.forEach((pl) => {
+      detailPartNo += 1;
+      detailPartRows.push([
+        detailPartNo,
+        'RIWAYAT RFU',
+        item.id,
+        item.unitCode,
+        item.fleetGroup,
+        item.tanggalBd,
+        item.jamBd,
+        formatBdStatus(item.lastStatus),
+        pl.item ?? '',
+        pl.mr ?? '',
+        pl.prPo ?? '',
+        pl.status ?? '',
+        pl.vendor ?? '',
+        pl.eta ?? '',
+        '',
+      ]);
+    });
   });
 
   // 5. Build Sheet 4: PA_Per_Jam (all shift dates from overrides + activeShiftDate + today operational)
@@ -530,7 +722,30 @@ export async function syncAllDataToSingleSpreadsheet(
     ]);
   });
 
-  // 7. Clear previous contents & write all 5 sheets atomically
+  // 7. Build Sheet 8: Log_Aktivitas
+  const sortedAuditLogs = [...auditLogs].sort((a, b) =>
+    a.timestamp < b.timestamp ? 1 : a.timestamp > b.timestamp ? -1 : 0
+  );
+  const auditRows: (string | number)[][] = [
+    ['No', 'Waktu (Lokal)', 'Timestamp ISO', 'Pelaku', 'Jenis Aksi', 'Kode Unit', 'Ringkasan Perubahan'],
+  ];
+  sortedAuditLogs.forEach((entry, idx) => {
+    const parsedMs = Date.parse(entry.timestamp);
+    const localTime = Number.isFinite(parsedMs)
+      ? new Date(parsedMs).toLocaleString('id-ID')
+      : entry.timestamp;
+    auditRows.push([
+      idx + 1,
+      localTime,
+      entry.timestamp,
+      entry.actorName ?? '',
+      entry.actionType ?? '',
+      entry.unitCode ?? '',
+      entry.summary ?? '',
+    ]);
+  });
+
+  // 8. Clear previous contents & write all 8 sheets atomically
   await sheetsFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId
@@ -539,7 +754,7 @@ export async function syncAllDataToSingleSpreadsheet(
     {
       method: 'POST',
       body: JSON.stringify({
-        ranges: SHEET_TABS.map((t) => quoteSheetRange(t, 'A1:Z')),
+        ranges: SHEET_TABS.map((t) => quoteSheetRange(t, 'A1:AZ')),
       }),
     }
   );
@@ -557,14 +772,17 @@ export async function syncAllDataToSingleSpreadsheet(
           { range: quoteSheetRange('Ringkasan', 'A1'), values: ringkasanRows },
           { range: quoteSheetRange('Unit_BD_Aktif', 'A1'), values: bdRows },
           { range: quoteSheetRange('Riwayat_RFU', 'A1'), values: rfuRows },
+          { range: quoteSheetRange('ROLE_SCM', 'A1'), values: scmRows },
+          { range: quoteSheetRange('Detail_Part', 'A1'), values: detailPartRows },
           { range: quoteSheetRange('PA_Per_Jam', 'A1'), values: hourlyRows },
           { range: quoteSheetRange('Populasi_Unit', 'A1'), values: populationRows },
+          { range: quoteSheetRange('Log_Aktivitas', 'A1'), values: auditRows },
         ],
       }),
     }
   );
 
-  // 8. Style frozen header rows cleanly (best-effort)
+  // 9. Style frozen header rows cleanly (best-effort)
   const formatRequests = SHEET_TABS.map((tab) => {
     const sheetId = existingTitles.get(tab);
     if (sheetId === undefined) return null;
@@ -613,7 +831,7 @@ export async function syncAllDataToSingleSpreadsheet(
     });
   }
 
-  const lastRowSummary = `${bdRecords.length} BD aktif · ${rfuHistory.length} Riwayat RFU · ${hourlyRows.length - 1} slot PA per jam · ${masterUnits.length} unit`;
+  const lastRowSummary = `${bdRecords.length} BD aktif · ${rfuHistory.length} Riwayat RFU · ${b1ScmRecords.length} B1 SCM · ${detailPartRows.length - 1} baris part · ${hourlyRows.length - 1} slot PA jam · ${masterUnits.length} unit · ${sortedAuditLogs.length} log`;
 
   return {
     spreadsheetId,
@@ -623,8 +841,11 @@ export async function syncAllDataToSingleSpreadsheet(
     counts: {
       activeBd: bdRecords.length,
       rfuHistory: rfuHistory.length,
+      scmRows: scmRows.length - 1,
+      detailPartRows: detailPartRows.length - 1,
       hourlyRows: hourlyRows.length - 1,
       population: masterUnits.length,
+      auditRows: sortedAuditLogs.length,
     },
   };
 }
@@ -798,7 +1019,7 @@ export async function inspectSpreadsheetChanges(params: {
   const rowsByTab = new Map<string, unknown[][]>();
   if (tabsToRead.length > 0) {
     const rangesQuery = tabsToRead
-      .map((t) => `ranges=${encodeURIComponent(quoteSheetRange(t, 'A1:Z'))}`)
+      .map((t) => `ranges=${encodeURIComponent(quoteSheetRange(t, 'A1:AZ'))}`)
       .join('&');
     const batchRes = await sheetsFetch<BatchGetValuesResponse>(
       `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
@@ -905,7 +1126,10 @@ export async function inspectSpreadsheetChanges(params: {
       const partNote = cellStr(row, h.get('catatan part') ?? 18);
       const picMekanik = cellStr(row, h.get('pic mekanik') ?? 19);
       const etr = normalizeSheetTime(cellStr(row, h.get('etr') ?? 20), cellStr(row, h.get('etr') ?? 20));
-      const keterangan = cellStr(row, h.get('keterangan problem') ?? 21);
+      const etrNote = h.has('ket. estimasi ready')
+        ? cellStr(row, h.get('ket. estimasi ready'))
+        : existing?.etrNote ?? '';
+      const keterangan = cellStr(row, h.get('keterangan problem') ?? 22);
 
       if (existing) {
         if (actionRaw === 'RFU') {
@@ -935,6 +1159,7 @@ export async function inspectSpreadsheetChanges(params: {
               lastStatus: status,
               picMekanik,
               etr,
+              etrNote,
               partStatus,
               waitingPartMinutes: split.waitingPartMinutes,
             },
@@ -971,6 +1196,7 @@ export async function inspectSpreadsheetChanges(params: {
         if (partNote !== (existing.partNote ?? '')) changedFields.push('Catatan Part');
         if (picMekanik !== (existing.picMekanik ?? '')) changedFields.push('PIC Mekanik');
         if (etr !== (existing.etr ?? '')) changedFields.push('ETR');
+        if (etrNote !== (existing.etrNote ?? '')) changedFields.push('Ket. Estimasi');
         if (keterangan !== (existing.keterangan ?? '')) changedFields.push('Keterangan');
 
         if (changedFields.length > 0) {
@@ -1006,6 +1232,7 @@ export async function inspectSpreadsheetChanges(params: {
               partNote,
               picMekanik,
               etr,
+              etrNote,
               keterangan,
               waitingPartStartedAt: nextStartedAt,
               waitingPartAccumulatedMinutes: nextAccumulated,
@@ -1044,6 +1271,7 @@ export async function inspectSpreadsheetChanges(params: {
           status,
           picMekanik,
           etr,
+          etrNote,
           partStatus,
           partNote,
           waitingPartStartedAt: startsWaiting ? nowIso : '',
@@ -1115,7 +1343,10 @@ export async function inspectSpreadsheetChanges(params: {
       const activityPerbaikan = cellStr(row, h.get('activity perbaikan') ?? 22);
       const picMekanik = cellStr(row, h.get('pic mekanik') ?? 23);
       const etr = normalizeSheetTime(cellStr(row, h.get('etr') ?? 24), cellStr(row, h.get('etr') ?? 24));
-      const keterangan = cellStr(row, h.get('keterangan problem') ?? 25);
+      const etrNote = h.has('ket. estimasi ready')
+        ? cellStr(row, h.get('ket. estimasi ready'))
+        : existing?.etrNote ?? '';
+      const keterangan = cellStr(row, h.get('keterangan problem') ?? 26);
       const fleetGroup = parseSheetFleetGroup(
         cellStr(row, h.get('grup armada') ?? 3),
         unitCode
@@ -1144,6 +1375,7 @@ export async function inspectSpreadsheetChanges(params: {
         if (activityPerbaikan !== (existing.activityPerbaikan ?? '')) changedFields.push('Activity');
         if (picMekanik !== (existing.picMekanik ?? '')) changedFields.push('PIC');
         if (etr !== (existing.etr ?? '')) changedFields.push('ETR');
+        if (etrNote !== (existing.etrNote ?? '')) changedFields.push('Ket. Estimasi');
         if (keterangan !== (existing.keterangan ?? '')) changedFields.push('Keterangan');
         if (waitingPartMinutes !== (existing.waitingPartMinutes ?? 0)) {
           changedFields.push('Tunggu Part');
@@ -1168,6 +1400,7 @@ export async function inspectSpreadsheetChanges(params: {
               lastStatus,
               picMekanik,
               etr,
+              etrNote,
               keterangan,
               waitingPartMinutes,
             },
@@ -1202,6 +1435,7 @@ export async function inspectSpreadsheetChanges(params: {
           lastStatus,
           picMekanik,
           etr,
+          etrNote,
           waitingPartMinutes,
         };
         newRfuRecords.push(newEntry);

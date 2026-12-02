@@ -752,10 +752,10 @@ export function buildWhatsappReport(
     lines.push(
       ``,
       `────────────────────`,
-      `*UNIT READY / RFU (${rfuWindow.startLabel} - ${rfuWindow.endLabel}) (${rfuWindow.records.length} UNIT)*`
+      `*LAST RFU (${rfuWindow.records.length} UNIT)*`
     );
     if (rfuWindow.records.length === 0) {
-      lines.push(`Tidak ada unit RFU pada rentang ${rfuWindow.startLabel} - ${rfuWindow.endLabel}.`);
+      lines.push(`Tidak ada unit Last RFU.`);
     } else {
       rfuWindow.records.forEach((rec, idx) => {
         const jamRfu = rec.jamRfu?.trim() ? rec.jamRfu.trim() : '-';

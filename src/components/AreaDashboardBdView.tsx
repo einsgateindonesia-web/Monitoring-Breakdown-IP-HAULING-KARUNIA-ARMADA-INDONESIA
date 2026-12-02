@@ -419,7 +419,7 @@ export function AreaDashboardBdView({
                     className="rounded border-slate-300 dark:border-slate-600 text-indigo-700 focus:ring-indigo-600 cursor-pointer"
                   />
                   <span>
-                    Tampilkan Unit Ready / RFU Jam Sebelumnya ±15m ({hourlyRfuWindow.records.length} unit)
+                    Tampilkan Last RFU Jam Sebelumnya ±15m ({hourlyRfuWindow.records.length} unit)
                   </span>
                 </label>
                 {includeHourlyRfuInWa && (

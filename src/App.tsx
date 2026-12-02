@@ -2825,6 +2825,8 @@ export default function App() {
             bdRecords={bdRecords}
             rfuHistory={rfuHistory}
             hourlyOverrides={hourlyOverrides}
+            scmTrackingMap={scmTrackingMap}
+            auditLogs={auditLogs}
             targetPaPct={boardMeta.targetPaPct}
             activeShiftDate={shiftDate}
             autoCheckEnabled={autoCheckSheets}
