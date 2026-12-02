@@ -24,6 +24,7 @@ import {
   computeRfuTimeSplit,
   formatDurationId,
   formatMrNumbers,
+  formatReadableDateId,
   getCurrentDateYYYYMMDD,
   getCurrentTimeHHMM,
   getEffectiveScmLines,
@@ -126,6 +127,136 @@ interface BatchGetValuesResponse {
     range?: string;
     values?: unknown[][];
   }>;
+}
+
+interface SheetsColor {
+  red: number;
+  green: number;
+  blue: number;
+}
+
+function hexColor(hex: string): SheetsColor {
+  const clean = hex.replace('#', '');
+  const num = parseInt(clean, 16);
+  return {
+    red: ((num >> 16) & 255) / 255,
+    green: ((num >> 8) & 255) / 255,
+    blue: (num & 255) / 255,
+  };
+}
+
+const SHEET_COLORS = {
+  navy: hexColor('#0F172A'),
+  slateDark: hexColor('#1E293B'),
+  slateText: hexColor('#1E293B'),
+  slateMuted: hexColor('#475569'),
+  slateSoft: hexColor('#F1F5F9'),
+  zebra: hexColor('#F8FAFC'),
+  white: hexColor('#FFFFFF'),
+  borderLight: hexColor('#CBD5E1'),
+  borderHeader: hexColor('#334155'),
+  borderSection: hexColor('#94A3B8'),
+  // Badges & status highlights
+  greenBg: hexColor('#DCFCE7'),
+  greenText: hexColor('#166534'),
+  redBg: hexColor('#FEE2E2'),
+  redText: hexColor('#991B1B'),
+  roseBg: hexColor('#FFE4E6'),
+  roseText: hexColor('#BE123C'),
+  amberBg: hexColor('#FEF3C7'),
+  amberText: hexColor('#92400E'),
+  blueBg: hexColor('#DBEAFE'),
+  blueText: hexColor('#1E40AF'),
+  skyBg: hexColor('#E0F2FE'),
+  skyText: hexColor('#0369A1'),
+  indigoBg: hexColor('#E0E7FF'),
+  indigoText: hexColor('#3730A3'),
+  violetBg: hexColor('#EDE9FE'),
+  violetText: hexColor('#5B21B6'),
+};
+
+const TAB_COLORS: Record<MasterSheetTabName, SheetsColor> = {
+  Ringkasan: hexColor('#0F172A'),
+  Unit_BD_Aktif: hexColor('#DC2626'),
+  Riwayat_RFU: hexColor('#059669'),
+  ROLE_SCM: hexColor('#D97706'),
+  Detail_Part: hexColor('#2563EB'),
+  PA_Per_Jam: hexColor('#4F46E5'),
+  Populasi_Unit: hexColor('#0D9488'),
+  Log_Aktivitas: hexColor('#475569'),
+};
+
+function makeThinBorder(color: SheetsColor) {
+  return { style: 'SOLID', color };
+}
+
+function makeAllBorders(color: SheetsColor) {
+  const b = makeThinBorder(color);
+  return { top: b, bottom: b, left: b, right: b, innerHorizontal: b, innerVertical: b };
+}
+
+function makeCellStyleRequest(
+  sheetId: number,
+  startRowIndex: number,
+  endRowIndex: number,
+  startColumnIndex: number,
+  endColumnIndex: number,
+  options: {
+    bg?: SheetsColor;
+    fg?: SheetsColor;
+    bold?: boolean;
+    italic?: boolean;
+    fontSize?: number;
+    hAlign?: 'LEFT' | 'CENTER' | 'RIGHT';
+    vAlign?: 'TOP' | 'MIDDLE' | 'BOTTOM';
+    numberFormat?: { type: 'NUMBER' | 'PERCENT'; pattern: string };
+  }
+) {
+  const userEnteredFormat: Record<string, unknown> = {
+    wrapStrategy: 'WRAP',
+    verticalAlignment: options.vAlign ?? 'MIDDLE',
+  };
+  const fields: string[] = [
+    'userEnteredFormat.wrapStrategy',
+    'userEnteredFormat.verticalAlignment',
+  ];
+
+  if (options.bg) {
+    userEnteredFormat.backgroundColor = options.bg;
+    fields.push('userEnteredFormat.backgroundColor');
+  }
+  if (options.hAlign) {
+    userEnteredFormat.horizontalAlignment = options.hAlign;
+    fields.push('userEnteredFormat.horizontalAlignment');
+  }
+  if (options.numberFormat) {
+    userEnteredFormat.numberFormat = options.numberFormat;
+    fields.push('userEnteredFormat.numberFormat');
+  }
+
+  const textFormat: Record<string, unknown> = {
+    fontFamily: 'Roboto',
+  };
+  if (options.fg) textFormat.foregroundColor = options.fg;
+  if (options.bold !== undefined) textFormat.bold = options.bold;
+  if (options.italic !== undefined) textFormat.italic = options.italic;
+  if (options.fontSize !== undefined) textFormat.fontSize = options.fontSize;
+  userEnteredFormat.textFormat = textFormat;
+  fields.push('userEnteredFormat.textFormat');
+
+  return {
+    repeatCell: {
+      range: {
+        sheetId,
+        startRowIndex,
+        endRowIndex,
+        startColumnIndex,
+        endColumnIndex,
+      },
+      cell: { userEnteredFormat },
+      fields: fields.join(','),
+    },
+  };
 }
 
 export async function createOfficialMasterSpreadsheet(
@@ -298,23 +429,75 @@ export async function syncAllDataToSingleSpreadsheet(
   const totalRepeatCount = timeline.filter((ev) => ev.isRepeatBd).length;
 
   const b1ScmRecords = bdRecords.filter((rec) => rec.status === 'B1');
+  const pmscTotal = pmscRun + pmscBd;
+  const pmvvTotal = pmvvRun + pmvvBd;
+  const pmscPaPct = pmscTotal > 0 ? Number(((pmscRun / pmscTotal) * 100).toFixed(1)) : 0;
+  const pmvvPaPct = pmvvTotal > 0 ? Number(((pmvvRun / pmvvTotal) * 100).toFixed(1)) : 0;
 
-  const ringkasanRows: (string | number)[][] = [
-    ['METRIK / KATEGORI', 'NILAI', 'KETERANGAN'],
-    ['Judul Sistem', 'Monitoring Breakdown IP HAULING — Karunia Armada Indonesia', 'Sinkronisasi Resmi (1 Link Tunggal · 8 Sheet)'],
-    ['Terakhir Disinkronkan', `${todayStr} ${nowTimeStr}`, 'Waktu sinkronisasi terakhir dari aplikasi'],
+  const activeStatusBreakdown = BD_STATUS_CATALOG.map((meta) => {
+    const count = bdRecords.filter((r) => r.status === meta.code).length;
+    return { code: meta.code, label: meta.label, count };
+  }).filter((item) => item.count > 0);
+
+  // Build 2-panel executive dashboard layout on Ringkasan (Cols A-C = KPI Live, Col D = Gutter, Cols E-G = Armada & Status BD)
+  const leftTableRows: Array<[string, string | number, string]> = [
+    ['METRIK OPERASIONAL', 'NILAI', 'KETERANGAN / TARGET'],
     ['Total Populasi Armada', totalPop, 'Unit terdaftar aktif'],
-    ['Unit Running Saat Ini', runningUnits.length, 'Unit beroperasi normal'],
+    ['Unit Running Saat Ini', runningUnits.length, `${livePaPct.toFixed(1)}% siap operasi`],
     ['Unit Breakdown (BD) Aktif', bdRecords.length, `Overdue ETR: ${overdueEtrCount} unit`],
-    ['Unit BD Status B1 (SCM / Waiting Part)', b1ScmRecords.length, 'Tracking procurement part khusus di tab ROLE_SCM'],
-    ['Physical Availability (PA %) Saat Ini', livePaPct, `Target PA: ${targetPaPct.toFixed(1)}%`],
-    ['Armada PMSC', `${pmscRun} Running / ${pmscBd} BD`, `Total ${pmscRun + pmscBd} unit`],
-    ['Armada PMVV', `${pmvvRun} Running / ${pmvvBd} BD`, `Total ${pmvvRun + pmvvBd} unit`],
-    ['Total Riwayat RFU & Histori BD', rfuHistory.length, `Repeat BD <=72 jam tercatat: ${totalRepeatCount} kejadian`],
+    ['Unit BD B1 (Waiting Part / SCM)', b1ScmRecords.length, 'Dipantau khusus di tab ROLE_SCM'],
+    [
+      'Physical Availability (PA %)',
+      livePaPct,
+      `Target: ${targetPaPct.toFixed(1)}% (${livePaPct >= targetPaPct ? 'MEMENUHI TARGET' : 'DI BAWAH TARGET'})`,
+    ],
+    ['Total Riwayat RFU & Histori BD', rfuHistory.length, 'Rekap perbaikan selesai'],
+    ['Repeat BD (<= 72 Jam)', totalRepeatCount, totalRepeatCount > 0 ? 'Perlu perhatian khusus' : 'Terkendali'],
     ['Akumulasi Kerja Mekanik (Menit)', activeRepairMinsTotal, formatDurationId(activeRepairMinsTotal)],
-    ['Akumulasi Tunggu Part / Logistik (Menit)', waitingPartMinsTotal, formatDurationId(waitingPartMinsTotal)],
-    ['Total Log Aktivitas Tercatat', auditLogs.length, 'Jejak perubahan operasional di tab Log_Aktivitas'],
+    ['Akumulasi Tunggu Part (Menit)', waitingPartMinsTotal, formatDurationId(waitingPartMinsTotal)],
+    ['Total Log Aktivitas Tim', auditLogs.length, 'Tercatat di tab Log_Aktivitas'],
   ];
+
+  const rightTableRows: Array<[string, string | number, string]> = [
+    ['ARMADA / KATEGORI', 'KOMPOSISI', 'PA / KETERANGAN'],
+    ['Armada PMSC', `${pmscRun} Run / ${pmscBd} BD`, `PA ${pmscPaPct.toFixed(1)}% (${pmscTotal} unit)`],
+    ['Armada PMVV', `${pmvvRun} Run / ${pmvvBd} BD`, `PA ${pmvvPaPct.toFixed(1)}% (${pmvvTotal} unit)`],
+    [`DISTRIBUSI STATUS BD AKTIF (${bdRecords.length} UNIT)`, '', ''],
+    ['KODE & STATUS BD', 'JUMLAH', 'PORSI DARI TOTAL BD'],
+    ...(activeStatusBreakdown.length > 0
+      ? activeStatusBreakdown.map(
+          (st): [string, number, string] => [
+            `${st.code} - ${st.label}`,
+            st.count,
+            bdRecords.length > 0
+              ? `${((st.count / bdRecords.length) * 100).toFixed(1)}% dari BD aktif`
+              : '0.0%',
+          ]
+        )
+      : [['Tidak ada unit BD aktif', 0, '100% Armada Running'] as [string, number, string]]),
+  ];
+
+  const totalRingkasanBodyRows = Math.max(leftTableRows.length, rightTableRows.length);
+  const ringkasanRows: (string | number)[][] = [
+    ['DASHBOARD MONITORING BREAKDOWN & RFU — IP HAULING KAI', '', '', '', '', '', ''],
+    [
+      `Sinkronisasi Terakhir: ${todayStr} ${nowTimeStr}  |  Shift Aktif: ${formatReadableDateId(activeShiftDate)}  |  Target PA: ${targetPaPct.toFixed(1)}%  |  PT Karunia Armada Indonesia`,
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+    ],
+    ['', '', '', '', '', '', ''],
+    ['RINGKASAN KINERJA & KPI LIVE', '', '', '', 'KOMPOSISI ARMADA & STATUS BD', '', ''],
+  ];
+
+  for (let i = 0; i < totalRingkasanBodyRows; i++) {
+    const left = leftTableRows[i] ?? ['', '', ''];
+    const right = rightTableRows[i] ?? ['', '', ''];
+    ringkasanRows.push([left[0], left[1], left[2], '', right[0], right[1], right[2]]);
+  }
 
   // 3. Build Sheet 2: Unit_BD_Aktif
   const bdRows: (string | number)[][] = [
@@ -782,53 +965,960 @@ export async function syncAllDataToSingleSpreadsheet(
     }
   );
 
-  // 9. Style frozen header rows cleanly (best-effort)
-  const formatRequests = SHEET_TABS.map((tab) => {
-    const sheetId = existingTitles.get(tab);
-    if (sheetId === undefined) return null;
-    return [
-      {
-        updateSheetProperties: {
-          properties: {
-            sheetId,
-            gridProperties: { frozenRowCount: 1 },
-          },
-          fields: 'gridProperties.frozenRowCount',
+  // 9. Apply rich visual layout, column widths, borders, zebra rows, status colors & AutoFilters
+  const formatRequests: unknown[] = [];
+
+  // Helper to configure a standard data table sheet
+  const styleDataSheet = (
+    tabName: MasterSheetTabName,
+    rows: (string | number)[][],
+    colWidths: number[],
+    opts?: {
+      centerCols?: number[];
+      rightCols?: number[];
+      decimalCols?: number[];
+      integerCols?: number[];
+      boldCols?: number[];
+      perRowStyler?: (rowIdx: number, row: (string | number)[]) => void;
+    }
+  ) => {
+    const sheetId = existingTitles.get(tabName);
+    if (sheetId === undefined) return;
+    const rowCount = rows.length;
+    const colCount = colWidths.length;
+
+    // Sheet tab color & frozen header row
+    formatRequests.push({
+      updateSheetProperties: {
+        properties: {
+          sheetId,
+          gridProperties: { frozenRowCount: 1, hideGridlines: false },
+          tabColorStyle: { rgbColor: TAB_COLORS[tabName] },
         },
+        fields: 'gridProperties.frozenRowCount,gridProperties.hideGridlines,tabColorStyle',
       },
-      {
-        repeatCell: {
-          range: { sheetId, startRowIndex: 0, endRowIndex: 1 },
-          cell: {
-            userEnteredFormat: {
-              backgroundColor: { red: 0.06, green: 0.09, blue: 0.16 },
-              textFormat: {
-                foregroundColor: { red: 1, green: 1, blue: 1 },
-                bold: true,
-              },
+    });
+
+    // Clear stale formatting & borders across entire sheet so shrunk tables leave zero ghost styling
+    formatRequests.push({
+      repeatCell: {
+        range: { sheetId },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: SHEET_COLORS.white,
+            textFormat: {
+              fontFamily: 'Roboto',
+              fontSize: 9.5,
+              bold: false,
+              italic: false,
+              foregroundColor: SHEET_COLORS.slateText,
             },
+            verticalAlignment: 'MIDDLE',
+            horizontalAlignment: 'LEFT',
+            wrapStrategy: 'WRAP',
           },
-          fields: 'userEnteredFormat(backgroundColor,textFormat)',
+        },
+        fields: 'userEnteredFormat',
+      },
+    });
+    formatRequests.push({
+      updateBorders: {
+        range: { sheetId },
+        top: { style: 'NONE' },
+        bottom: { style: 'NONE' },
+        left: { style: 'NONE' },
+        right: { style: 'NONE' },
+        innerHorizontal: { style: 'NONE' },
+        innerVertical: { style: 'NONE' },
+      },
+    });
+
+    // Column widths
+    colWidths.forEach((px, cIdx) => {
+      formatRequests.push({
+        updateDimensionProperties: {
+          range: {
+            sheetId,
+            dimension: 'COLUMNS',
+            startIndex: cIdx,
+            endIndex: cIdx + 1,
+          },
+          properties: { pixelSize: px },
+          fields: 'pixelSize',
+        },
+      });
+    });
+
+    // Header row (Row 0) styling & height
+    formatRequests.push({
+      updateDimensionProperties: {
+        range: { sheetId, dimension: 'ROWS', startIndex: 0, endIndex: 1 },
+        properties: { pixelSize: 36 },
+        fields: 'pixelSize',
+      },
+    });
+    formatRequests.push(
+      makeCellStyleRequest(sheetId, 0, 1, 0, colCount, {
+        bg: SHEET_COLORS.navy,
+        fg: SHEET_COLORS.white,
+        bold: true,
+        fontSize: 10,
+        hAlign: 'CENTER',
+        vAlign: 'MIDDLE',
+      })
+    );
+
+    if (rowCount > 1) {
+      // Zebra stripes on data rows
+      for (let r = 1; r < rowCount; r++) {
+        if (r % 2 === 0) {
+          formatRequests.push(
+            makeCellStyleRequest(sheetId, r, r + 1, 0, colCount, {
+              bg: SHEET_COLORS.zebra,
+              fg: SHEET_COLORS.slateText,
+              fontSize: 9.5,
+            })
+          );
+        }
+      }
+
+      // Column alignments, bold columns & numeric formatting
+      for (const c of opts?.centerCols ?? []) {
+        formatRequests.push(
+          makeCellStyleRequest(sheetId, 1, rowCount, c, c + 1, { hAlign: 'CENTER' })
+        );
+      }
+      for (const c of opts?.rightCols ?? []) {
+        formatRequests.push(
+          makeCellStyleRequest(sheetId, 1, rowCount, c, c + 1, { hAlign: 'RIGHT' })
+        );
+      }
+      for (const c of opts?.integerCols ?? []) {
+        formatRequests.push(
+          makeCellStyleRequest(sheetId, 1, rowCount, c, c + 1, {
+            hAlign: 'RIGHT',
+            numberFormat: { type: 'NUMBER', pattern: '0' },
+          })
+        );
+      }
+      for (const c of opts?.decimalCols ?? []) {
+        formatRequests.push(
+          makeCellStyleRequest(sheetId, 1, rowCount, c, c + 1, {
+            hAlign: 'RIGHT',
+            numberFormat: { type: 'NUMBER', pattern: '0.0' },
+          })
+        );
+      }
+      for (const c of opts?.boldCols ?? []) {
+        formatRequests.push(
+          makeCellStyleRequest(sheetId, 1, rowCount, c, c + 1, {
+            bold: true,
+            fg: SHEET_COLORS.navy,
+          })
+        );
+      }
+
+      // Per-row semantic status badges
+      if (opts?.perRowStyler) {
+        for (let r = 1; r < rowCount; r++) {
+          opts.perRowStyler(r, rows[r]);
+        }
+      }
+
+      // Auto-fit row heights for multi-line wrapped text (with minimum comfortable row height)
+      formatRequests.push({
+        updateDimensionProperties: {
+          range: { sheetId, dimension: 'ROWS', startIndex: 1, endIndex: rowCount },
+          properties: { pixelSize: 26 },
+          fields: 'pixelSize',
+        },
+      });
+      formatRequests.push({
+        autoResizeDimensions: {
+          dimensions: {
+            sheetId,
+            dimension: 'ROWS',
+            startIndex: 1,
+            endIndex: rowCount,
+          },
+        },
+      });
+    }
+
+    // Crisp table grid borders
+    formatRequests.push({
+      updateBorders: {
+        range: {
+          sheetId,
+          startRowIndex: 0,
+          endRowIndex: rowCount,
+          startColumnIndex: 0,
+          endColumnIndex: colCount,
+        },
+        ...makeAllBorders(SHEET_COLORS.borderLight),
+      },
+    });
+    formatRequests.push({
+      updateBorders: {
+        range: {
+          sheetId,
+          startRowIndex: 0,
+          endRowIndex: 1,
+          startColumnIndex: 0,
+          endColumnIndex: colCount,
+        },
+        top: makeThinBorder(SHEET_COLORS.borderHeader),
+        bottom: { style: 'SOLID_MEDIUM', color: SHEET_COLORS.borderHeader },
+        left: makeThinBorder(SHEET_COLORS.borderHeader),
+        right: makeThinBorder(SHEET_COLORS.borderHeader),
+        innerVertical: makeThinBorder(SHEET_COLORS.borderHeader),
+      },
+    });
+
+    // Built-in Google Sheets Filter funnel on header row
+    formatRequests.push({
+      setBasicFilter: {
+        filter: {
+          range: {
+            sheetId,
+            startRowIndex: 0,
+            endRowIndex: rowCount,
+            startColumnIndex: 0,
+            endColumnIndex: colCount,
+          },
         },
       },
+    });
+  };
+
+  // --- Style Sheet 1: Ringkasan (Executive Dashboard) ---
+  const ringkasanSheetId = existingTitles.get('Ringkasan');
+  if (ringkasanSheetId !== undefined) {
+    formatRequests.push({
+      updateSheetProperties: {
+        properties: {
+          sheetId: ringkasanSheetId,
+          gridProperties: { frozenRowCount: 2, hideGridlines: true },
+          tabColorStyle: { rgbColor: TAB_COLORS.Ringkasan },
+        },
+        fields: 'gridProperties.frozenRowCount,gridProperties.hideGridlines,tabColorStyle',
+      },
+    });
+    formatRequests.push({ clearBasicFilter: { sheetId: ringkasanSheetId } });
+    formatRequests.push({
+      unmergeCells: {
+        range: {
+          sheetId: ringkasanSheetId,
+          startRowIndex: 0,
+          endRowIndex: 60,
+          startColumnIndex: 0,
+          endColumnIndex: 12,
+        },
+      },
+    });
+    formatRequests.push({
+      repeatCell: {
+        range: { sheetId: ringkasanSheetId },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: SHEET_COLORS.white,
+            textFormat: {
+              fontFamily: 'Roboto',
+              fontSize: 10,
+              bold: false,
+              foregroundColor: SHEET_COLORS.slateText,
+            },
+            verticalAlignment: 'MIDDLE',
+            horizontalAlignment: 'LEFT',
+            wrapStrategy: 'WRAP',
+          },
+        },
+        fields: 'userEnteredFormat',
+      },
+    });
+    formatRequests.push({
+      updateBorders: {
+        range: { sheetId: ringkasanSheetId },
+        top: { style: 'NONE' },
+        bottom: { style: 'NONE' },
+        left: { style: 'NONE' },
+        right: { style: 'NONE' },
+        innerHorizontal: { style: 'NONE' },
+        innerVertical: { style: 'NONE' },
+      },
+    });
+
+    // Column widths A..G
+    [255, 130, 260, 28, 240, 135, 210].forEach((px, cIdx) => {
+      formatRequests.push({
+        updateDimensionProperties: {
+          range: {
+            sheetId: ringkasanSheetId,
+            dimension: 'COLUMNS',
+            startIndex: cIdx,
+            endIndex: cIdx + 1,
+          },
+          properties: { pixelSize: px },
+          fields: 'pixelSize',
+        },
+      });
+    });
+
+    // Merges for Banner, Subtitle & Section Headers
+    const ringkasanMerges = [
+      { r1: 0, r2: 1, c1: 0, c2: 7 }, // Title A1:G1
+      { r1: 1, r2: 2, c1: 0, c2: 7 }, // Subtitle A2:G2
+      { r1: 3, r2: 4, c1: 0, c2: 3 }, // Left section A4:C4
+      { r1: 3, r2: 4, c1: 4, c2: 7 }, // Right section E4:G4
+      { r1: 7, r2: 8, c1: 4, c2: 7 }, // Right sub-section E8:G8
     ];
-  })
-    .flat()
-    .filter(Boolean);
+    for (const m of ringkasanMerges) {
+      formatRequests.push({
+        mergeCells: {
+          range: {
+            sheetId: ringkasanSheetId,
+            startRowIndex: m.r1,
+            endRowIndex: m.r2,
+            startColumnIndex: m.c1,
+            endColumnIndex: m.c2,
+          },
+          mergeType: 'MERGE_ALL',
+        },
+      });
+    }
+
+    // Row heights
+    formatRequests.push(
+      {
+        updateDimensionProperties: {
+          range: { sheetId: ringkasanSheetId, dimension: 'ROWS', startIndex: 0, endIndex: 1 },
+          properties: { pixelSize: 44 },
+          fields: 'pixelSize',
+        },
+      },
+      {
+        updateDimensionProperties: {
+          range: { sheetId: ringkasanSheetId, dimension: 'ROWS', startIndex: 1, endIndex: 2 },
+          properties: { pixelSize: 26 },
+          fields: 'pixelSize',
+        },
+      },
+      {
+        updateDimensionProperties: {
+          range: { sheetId: ringkasanSheetId, dimension: 'ROWS', startIndex: 2, endIndex: 3 },
+          properties: { pixelSize: 14 },
+          fields: 'pixelSize',
+        },
+      },
+      {
+        updateDimensionProperties: {
+          range: { sheetId: ringkasanSheetId, dimension: 'ROWS', startIndex: 3, endIndex: 5 },
+          properties: { pixelSize: 32 },
+          fields: 'pixelSize',
+        },
+      },
+      {
+        updateDimensionProperties: {
+          range: {
+            sheetId: ringkasanSheetId,
+            dimension: 'ROWS',
+            startIndex: 5,
+            endIndex: ringkasanRows.length,
+          },
+          properties: { pixelSize: 28 },
+          fields: 'pixelSize',
+        },
+      }
+    );
+
+    // Banner & Section styling
+    formatRequests.push(
+      makeCellStyleRequest(ringkasanSheetId, 0, 1, 0, 7, {
+        bg: SHEET_COLORS.navy,
+        fg: SHEET_COLORS.white,
+        bold: true,
+        fontSize: 13,
+        hAlign: 'LEFT',
+      }),
+      makeCellStyleRequest(ringkasanSheetId, 1, 2, 0, 7, {
+        bg: SHEET_COLORS.slateSoft,
+        fg: SHEET_COLORS.slateMuted,
+        italic: true,
+        fontSize: 9.5,
+        hAlign: 'LEFT',
+      }),
+      makeCellStyleRequest(ringkasanSheetId, 3, 4, 0, 3, {
+        bg: SHEET_COLORS.slateDark,
+        fg: SHEET_COLORS.white,
+        bold: true,
+        fontSize: 10,
+        hAlign: 'LEFT',
+      }),
+      makeCellStyleRequest(ringkasanSheetId, 3, 4, 4, 7, {
+        bg: SHEET_COLORS.slateDark,
+        fg: SHEET_COLORS.white,
+        bold: true,
+        fontSize: 10,
+        hAlign: 'LEFT',
+      }),
+      makeCellStyleRequest(ringkasanSheetId, 4, 5, 0, 3, {
+        bg: SHEET_COLORS.blueBg,
+        fg: SHEET_COLORS.navy,
+        bold: true,
+        fontSize: 9.5,
+        hAlign: 'CENTER',
+      }),
+      makeCellStyleRequest(ringkasanSheetId, 4, 5, 4, 7, {
+        bg: SHEET_COLORS.blueBg,
+        fg: SHEET_COLORS.navy,
+        bold: true,
+        fontSize: 9.5,
+        hAlign: 'CENTER',
+      }),
+      // Right Sub-section header (Row 7 & Row 8)
+      makeCellStyleRequest(ringkasanSheetId, 7, 8, 4, 7, {
+        bg: SHEET_COLORS.slateDark,
+        fg: SHEET_COLORS.white,
+        bold: true,
+        fontSize: 9.5,
+        hAlign: 'LEFT',
+      }),
+      makeCellStyleRequest(ringkasanSheetId, 8, 9, 4, 7, {
+        bg: SHEET_COLORS.slateSoft,
+        fg: SHEET_COLORS.navy,
+        bold: true,
+        fontSize: 9.5,
+        hAlign: 'CENTER',
+      })
+    );
+
+    // Left KPI table borders & formatting (rows 4..4+leftTableRows.length-1)
+    const leftEndRow = 4 + leftTableRows.length;
+    formatRequests.push({
+      updateBorders: {
+        range: {
+          sheetId: ringkasanSheetId,
+          startRowIndex: 3,
+          endRowIndex: leftEndRow,
+          startColumnIndex: 0,
+          endColumnIndex: 3,
+        },
+        ...makeAllBorders(SHEET_COLORS.borderLight),
+      },
+    });
+    for (let r = 5; r < leftEndRow; r++) {
+      const isEven = r % 2 === 0;
+      if (isEven) {
+        formatRequests.push(
+          makeCellStyleRequest(ringkasanSheetId, r, r + 1, 0, 3, { bg: SHEET_COLORS.zebra })
+        );
+      }
+      formatRequests.push(
+        makeCellStyleRequest(ringkasanSheetId, r, r + 1, 0, 1, {
+          bold: true,
+          fg: SHEET_COLORS.slateText,
+        }),
+        makeCellStyleRequest(ringkasanSheetId, r, r + 1, 1, 2, {
+          bold: true,
+          hAlign: 'RIGHT',
+          numberFormat:
+            r === 9
+              ? { type: 'NUMBER', pattern: '0.0"%"' }
+              : { type: 'NUMBER', pattern: '#,##0' },
+        })
+      );
+    }
+
+    // Highlight key KPI rows on Left Table
+    // Row 6: Unit Running (Green), Row 7: Unit BD (Red if >0 else Green), Row 8: B1 SCM (Amber if >0), Row 9: PA% (Green/Red vs Target), Row 11: Repeat BD (Rose if >0)
+    formatRequests.push(
+      makeCellStyleRequest(ringkasanSheetId, 6, 7, 1, 3, {
+        bg: SHEET_COLORS.greenBg,
+        fg: SHEET_COLORS.greenText,
+        bold: true,
+      }),
+      makeCellStyleRequest(ringkasanSheetId, 7, 8, 1, 3, {
+        bg: bdRecords.length > 0 ? SHEET_COLORS.redBg : SHEET_COLORS.greenBg,
+        fg: bdRecords.length > 0 ? SHEET_COLORS.redText : SHEET_COLORS.greenText,
+        bold: true,
+      }),
+      ...(b1ScmRecords.length > 0
+        ? [
+            makeCellStyleRequest(ringkasanSheetId, 8, 9, 1, 3, {
+              bg: SHEET_COLORS.amberBg,
+              fg: SHEET_COLORS.amberText,
+              bold: true,
+            }),
+          ]
+        : []),
+      makeCellStyleRequest(ringkasanSheetId, 9, 10, 1, 3, {
+        bg: livePaPct >= targetPaPct ? SHEET_COLORS.greenBg : SHEET_COLORS.redBg,
+        fg: livePaPct >= targetPaPct ? SHEET_COLORS.greenText : SHEET_COLORS.redText,
+        bold: true,
+      }),
+      ...(totalRepeatCount > 0
+        ? [
+            makeCellStyleRequest(ringkasanSheetId, 11, 12, 1, 3, {
+              bg: SHEET_COLORS.roseBg,
+              fg: SHEET_COLORS.roseText,
+              bold: true,
+            }),
+          ]
+        : [])
+    );
+
+    // Right table borders & styling
+    const rightEndRow = 4 + rightTableRows.length;
+    formatRequests.push({
+      updateBorders: {
+        range: {
+          sheetId: ringkasanSheetId,
+          startRowIndex: 3,
+          endRowIndex: rightEndRow,
+          startColumnIndex: 4,
+          endColumnIndex: 7,
+        },
+        ...makeAllBorders(SHEET_COLORS.borderLight),
+      },
+    });
+    // Armada rows (5, 6)
+    formatRequests.push(
+      makeCellStyleRequest(ringkasanSheetId, 5, 7, 4, 5, { bold: true }),
+      makeCellStyleRequest(ringkasanSheetId, 5, 7, 5, 6, { hAlign: 'CENTER', bold: true }),
+      makeCellStyleRequest(ringkasanSheetId, 5, 6, 6, 7, {
+        bg: pmscPaPct >= targetPaPct ? SHEET_COLORS.greenBg : SHEET_COLORS.amberBg,
+        fg: pmscPaPct >= targetPaPct ? SHEET_COLORS.greenText : SHEET_COLORS.amberText,
+        bold: true,
+      }),
+      makeCellStyleRequest(ringkasanSheetId, 6, 7, 6, 7, {
+        bg: pmvvPaPct >= targetPaPct ? SHEET_COLORS.greenBg : SHEET_COLORS.amberBg,
+        fg: pmvvPaPct >= targetPaPct ? SHEET_COLORS.greenText : SHEET_COLORS.amberText,
+        bold: true,
+      })
+    );
+    for (let r = 9; r < rightEndRow; r++) {
+      if (r % 2 === 0) {
+        formatRequests.push(
+          makeCellStyleRequest(ringkasanSheetId, r, r + 1, 4, 7, { bg: SHEET_COLORS.zebra })
+        );
+      }
+      formatRequests.push(
+        makeCellStyleRequest(ringkasanSheetId, r, r + 1, 4, 5, { bold: true }),
+        makeCellStyleRequest(ringkasanSheetId, r, r + 1, 5, 6, {
+          hAlign: 'CENTER',
+          bold: true,
+          numberFormat: { type: 'NUMBER', pattern: '#,##0' },
+        })
+      );
+    }
+  }
+
+  // --- Style Sheet 2: Unit_BD_Aktif ---
+  const bdSheetId = existingTitles.get('Unit_BD_Aktif');
+  styleDataSheet(
+    'Unit_BD_Aktif',
+    bdRows,
+    [48, 130, 105, 78, 100, 72, 100, 95, 95, 95, 78, 175, 130, 140, 120, 120, 135, 190, 200, 125, 72, 185, 250, 115, 155],
+    {
+      centerCols: [0, 3, 4, 5, 10, 20, 23],
+      integerCols: [7, 8, 9],
+      boldCols: [2],
+      perRowStyler: (r, row) => {
+        if (bdSheetId === undefined) return;
+        const totalMins = Number(row[7]);
+        if (Number.isFinite(totalMins) && totalMins >= 720) {
+          formatRequests.push(
+            makeCellStyleRequest(bdSheetId, r, r + 1, 6, 8, {
+              bg: SHEET_COLORS.redBg,
+              fg: SHEET_COLORS.redText,
+              bold: true,
+            })
+          );
+        } else if (Number.isFinite(totalMins) && totalMins >= 360) {
+          formatRequests.push(
+            makeCellStyleRequest(bdSheetId, r, r + 1, 6, 8, {
+              bg: SHEET_COLORS.amberBg,
+              fg: SHEET_COLORS.amberText,
+              bold: true,
+            })
+          );
+        }
+        const statusCode = String(row[10] ?? '').toUpperCase();
+        if (statusCode === 'B1') {
+          formatRequests.push(
+            makeCellStyleRequest(bdSheetId, r, r + 1, 10, 12, {
+              bg: SHEET_COLORS.amberBg,
+              fg: SHEET_COLORS.amberText,
+              bold: true,
+            })
+          );
+        } else if (statusCode === 'BS') {
+          formatRequests.push(
+            makeCellStyleRequest(bdSheetId, r, r + 1, 10, 12, {
+              bg: SHEET_COLORS.violetBg,
+              fg: SHEET_COLORS.violetText,
+              bold: true,
+            })
+          );
+        } else if (statusCode === 'B0' || statusCode === 'B2' || statusCode === 'B3') {
+          formatRequests.push(
+            makeCellStyleRequest(bdSheetId, r, r + 1, 10, 12, {
+              bg: SHEET_COLORS.redBg,
+              fg: SHEET_COLORS.redText,
+              bold: true,
+            })
+          );
+        } else if (statusCode) {
+          formatRequests.push(
+            makeCellStyleRequest(bdSheetId, r, r + 1, 10, 12, {
+              bg: SHEET_COLORS.skyBg,
+              fg: SHEET_COLORS.skyText,
+              bold: true,
+            })
+          );
+        }
+        // Highlight Aksi trigger column
+        formatRequests.push(
+          makeCellStyleRequest(bdSheetId, r, r + 1, 23, 24, {
+            bg: SHEET_COLORS.blueBg,
+            fg: SHEET_COLORS.blueText,
+            bold: true,
+            hAlign: 'CENTER',
+          })
+        );
+      },
+    }
+  );
+
+  // --- Style Sheet 3: Riwayat_RFU ---
+  const rfuSheetId = existingTitles.get('Riwayat_RFU');
+  styleDataSheet(
+    'Riwayat_RFU',
+    rfuRows,
+    [48, 130, 105, 78, 100, 72, 100, 72, 100, 95, 95, 95, 165, 125, 140, 120, 120, 135, 190, 140, 140, 150, 180, 125, 72, 180, 250, 145],
+    {
+      centerCols: [0, 3, 4, 5, 6, 7, 24, 27],
+      integerCols: [9, 10, 11],
+      boldCols: [2],
+      perRowStyler: (r, row) => {
+        if (rfuSheetId === undefined) return;
+        const repeatText = String(row[27] ?? '');
+        if (repeatText.startsWith('YA')) {
+          formatRequests.push(
+            makeCellStyleRequest(rfuSheetId, r, r + 1, 27, 28, {
+              bg: SHEET_COLORS.roseBg,
+              fg: SHEET_COLORS.roseText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        } else {
+          formatRequests.push(
+            makeCellStyleRequest(rfuSheetId, r, r + 1, 27, 28, {
+              bg: SHEET_COLORS.greenBg,
+              fg: SHEET_COLORS.greenText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        }
+      },
+    }
+  );
+
+  // --- Style Sheet 4: ROLE_SCM ---
+  const scmSheetId = existingTitles.get('ROLE_SCM');
+  styleDataSheet(
+    'ROLE_SCM',
+    scmRows,
+    [48, 130, 105, 78, 100, 72, 95, 220, 200, 135, 145, 155, 155, 130, 210, 145, 135],
+    {
+      centerCols: [0, 3, 4, 5, 6, 11, 13],
+      boldCols: [2],
+      perRowStyler: (r, row) => {
+        if (scmSheetId === undefined) return;
+        const statusUpper = String(row[11] ?? '').toUpperCase();
+        if (!statusUpper) return;
+        if (
+          statusUpper.includes('READY') ||
+          statusUpper.includes('WAREHOUSE') ||
+          statusUpper.includes('STOCK') ||
+          statusUpper.includes('INSTALLED')
+        ) {
+          formatRequests.push(
+            makeCellStyleRequest(scmSheetId, r, r + 1, 11, 12, {
+              bg: SHEET_COLORS.greenBg,
+              fg: SHEET_COLORS.greenText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        } else if (statusUpper.includes('TRANSIT') || statusUpper.includes('KIRIM') || statusUpper.includes('OTW')) {
+          formatRequests.push(
+            makeCellStyleRequest(scmSheetId, r, r + 1, 11, 12, {
+              bg: SHEET_COLORS.skyBg,
+              fg: SHEET_COLORS.skyText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        } else if (statusUpper.includes('ORDER') || statusUpper.includes('PO') || statusUpper.includes('PR')) {
+          formatRequests.push(
+            makeCellStyleRequest(scmSheetId, r, r + 1, 11, 12, {
+              bg: SHEET_COLORS.indigoBg,
+              fg: SHEET_COLORS.indigoText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        } else {
+          formatRequests.push(
+            makeCellStyleRequest(scmSheetId, r, r + 1, 11, 12, {
+              bg: SHEET_COLORS.amberBg,
+              fg: SHEET_COLORS.amberText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        }
+      },
+    }
+  );
+
+  // --- Style Sheet 5: Detail_Part ---
+  const partSheetId = existingTitles.get('Detail_Part');
+  styleDataSheet(
+    'Detail_Part',
+    detailPartRows,
+    [48, 115, 130, 105, 78, 100, 72, 165, 200, 135, 145, 150, 150, 125, 210],
+    {
+      centerCols: [0, 1, 4, 5, 6, 11, 13],
+      boldCols: [3],
+      perRowStyler: (r, row) => {
+        if (partSheetId === undefined) return;
+        const src = String(row[1] ?? '');
+        if (src === 'BD AKTIF') {
+          formatRequests.push(
+            makeCellStyleRequest(partSheetId, r, r + 1, 1, 2, {
+              bg: SHEET_COLORS.redBg,
+              fg: SHEET_COLORS.redText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        } else if (src === 'RIWAYAT RFU') {
+          formatRequests.push(
+            makeCellStyleRequest(partSheetId, r, r + 1, 1, 2, {
+              bg: SHEET_COLORS.greenBg,
+              fg: SHEET_COLORS.greenText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        }
+      },
+    }
+  );
+
+  // --- Style Sheet 6: PA_Per_Jam ---
+  const hourlySheetId = existingTitles.get('PA_Per_Jam');
+  styleDataSheet(
+    'PA_Per_Jam',
+    hourlyRows,
+    [110, 72, 115, 110, 105, 105, 90, 88, 105, 320],
+    {
+      centerCols: [0, 1, 2, 3, 8],
+      integerCols: [4, 5, 6],
+      decimalCols: [7],
+      boldCols: [1, 7],
+      perRowStyler: (r, row) => {
+        if (hourlySheetId === undefined) return;
+        const shiftText = String(row[3] ?? '');
+        if (shiftText === 'Shift 1') {
+          formatRequests.push(
+            makeCellStyleRequest(hourlySheetId, r, r + 1, 3, 4, {
+              bg: SHEET_COLORS.skyBg,
+              fg: SHEET_COLORS.skyText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        } else if (shiftText === 'Shift 2') {
+          formatRequests.push(
+            makeCellStyleRequest(hourlySheetId, r, r + 1, 3, 4, {
+              bg: SHEET_COLORS.indigoBg,
+              fg: SHEET_COLORS.indigoText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        } else if (shiftText.includes('Akhir')) {
+          formatRequests.push(
+            makeCellStyleRequest(hourlySheetId, r, r + 1, 3, 4, {
+              bg: SHEET_COLORS.slateSoft,
+              fg: SHEET_COLORS.navy,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        }
+        const paVal = row[7];
+        if (typeof paVal === 'number' && Number.isFinite(paVal)) {
+          const isGood = paVal >= targetPaPct;
+          const isWarn = !isGood && paVal >= targetPaPct - 5;
+          formatRequests.push(
+            makeCellStyleRequest(hourlySheetId, r, r + 1, 7, 8, {
+              bg: isGood ? SHEET_COLORS.greenBg : isWarn ? SHEET_COLORS.amberBg : SHEET_COLORS.redBg,
+              fg: isGood ? SHEET_COLORS.greenText : isWarn ? SHEET_COLORS.amberText : SHEET_COLORS.redText,
+              bold: true,
+            })
+          );
+        }
+        const srcText = String(row[8] ?? '');
+        if (srcText === 'Manual') {
+          formatRequests.push(
+            makeCellStyleRequest(hourlySheetId, r, r + 1, 8, 9, {
+              bg: SHEET_COLORS.amberBg,
+              fg: SHEET_COLORS.amberText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        }
+      },
+    }
+  );
+
+  // --- Style Sheet 7: Populasi_Unit ---
+  const popSheetId = existingTitles.get('Populasi_Unit');
+  styleDataSheet('Populasi_Unit', populationRows, [52, 165, 125, 110, 140, 80], {
+    centerCols: [0, 3, 4],
+    integerCols: [5],
+    boldCols: [2],
+    perRowStyler: (r, row) => {
+      if (popSheetId === undefined) return;
+      const grp = String(row[3] ?? '').toUpperCase();
+      if (grp === 'PMSC') {
+        formatRequests.push(
+          makeCellStyleRequest(popSheetId, r, r + 1, 3, 4, {
+            bg: SHEET_COLORS.skyBg,
+            fg: SHEET_COLORS.skyText,
+            bold: true,
+            hAlign: 'CENTER',
+          })
+        );
+      } else if (grp === 'PMVV') {
+        formatRequests.push(
+          makeCellStyleRequest(popSheetId, r, r + 1, 3, 4, {
+            bg: SHEET_COLORS.violetBg,
+            fg: SHEET_COLORS.violetText,
+            bold: true,
+            hAlign: 'CENTER',
+          })
+        );
+      }
+      const st = String(row[4] ?? '').toUpperCase();
+      if (st === 'RUNNING') {
+        formatRequests.push(
+          makeCellStyleRequest(popSheetId, r, r + 1, 4, 5, {
+            bg: SHEET_COLORS.greenBg,
+            fg: SHEET_COLORS.greenText,
+            bold: true,
+            hAlign: 'CENTER',
+          })
+        );
+      } else if (st === 'BREAKDOWN') {
+        formatRequests.push(
+          makeCellStyleRequest(popSheetId, r, r + 1, 4, 5, {
+            bg: SHEET_COLORS.redBg,
+            fg: SHEET_COLORS.redText,
+            bold: true,
+            hAlign: 'CENTER',
+          })
+        );
+      }
+    },
+  });
+
+  // --- Style Sheet 8: Log_Aktivitas ---
+  const logSheetId = existingTitles.get('Log_Aktivitas');
+  styleDataSheet(
+    'Log_Aktivitas',
+    auditRows,
+    [48, 155, 185, 150, 145, 110, 360],
+    {
+      centerCols: [0, 4, 5],
+      boldCols: [5],
+      perRowStyler: (r, row) => {
+        if (logSheetId === undefined) return;
+        const act = String(row[4] ?? '').toUpperCase();
+        if (act === 'MARK_RFU') {
+          formatRequests.push(
+            makeCellStyleRequest(logSheetId, r, r + 1, 4, 5, {
+              bg: SHEET_COLORS.greenBg,
+              fg: SHEET_COLORS.greenText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        } else if (act === 'INPUT_BD') {
+          formatRequests.push(
+            makeCellStyleRequest(logSheetId, r, r + 1, 4, 5, {
+              bg: SHEET_COLORS.redBg,
+              fg: SHEET_COLORS.redText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        } else if (act === 'UPDATE_PART') {
+          formatRequests.push(
+            makeCellStyleRequest(logSheetId, r, r + 1, 4, 5, {
+              bg: SHEET_COLORS.amberBg,
+              fg: SHEET_COLORS.amberText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        } else if (act === 'SHEET_SYNC') {
+          formatRequests.push(
+            makeCellStyleRequest(logSheetId, r, r + 1, 4, 5, {
+              bg: SHEET_COLORS.blueBg,
+              fg: SHEET_COLORS.blueText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        } else {
+          formatRequests.push(
+            makeCellStyleRequest(logSheetId, r, r + 1, 4, 5, {
+              bg: SHEET_COLORS.slateSoft,
+              fg: SHEET_COLORS.slateMuted,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        }
+      },
+    }
+  );
 
   if (formatRequests.length > 0) {
-    void sheetsFetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-        spreadsheetId
-      )}:batchUpdate`,
-      accessToken,
-      {
-        method: 'POST',
-        body: JSON.stringify({ requests: formatRequests }),
-      }
-    ).catch(() => {
-      // Non-critical styling failure
-    });
+    const CHUNK_SIZE = 400;
+    for (let i = 0; i < formatRequests.length; i += CHUNK_SIZE) {
+      const chunk = formatRequests.slice(i, i + CHUNK_SIZE);
+      await sheetsFetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+          spreadsheetId
+        )}:batchUpdate`,
+        accessToken,
+        {
+          method: 'POST',
+          body: JSON.stringify({ requests: chunk }),
+        }
+      ).catch((err) => {
+        console.warn('Google Sheets styling warning:', err);
+      });
+    }
   }
 
   const lastRowSummary = `${bdRecords.length} BD aktif · ${rfuHistory.length} Riwayat RFU · ${b1ScmRecords.length} B1 SCM · ${detailPartRows.length - 1} baris part · ${hourlyRows.length - 1} slot PA jam · ${masterUnits.length} unit · ${sortedAuditLogs.length} log`;
