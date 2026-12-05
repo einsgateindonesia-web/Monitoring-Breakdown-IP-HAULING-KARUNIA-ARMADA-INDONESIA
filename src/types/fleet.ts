@@ -102,7 +102,14 @@ export interface RfuHistoryRecord {
   waitingPartMinutes?: number;
 }
 
-export type ActiveTab = 'board' | 'waiting_part' | 'scm_role' | 'dashboard' | 'riwayat' | 'historical';
+export type ActiveTab =
+  | 'board'
+  | 'waiting_part'
+  | 'scm_role'
+  | 'dashboard'
+  | 'unit_pa'
+  | 'riwayat'
+  | 'historical';
 
 export interface HourlySlotOverride {
   key: string; // `${shiftDate}__${slotIndex}`

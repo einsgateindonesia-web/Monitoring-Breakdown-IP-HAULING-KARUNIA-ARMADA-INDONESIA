@@ -28,6 +28,7 @@ import { SparepartMrTrackingSection } from './components/SparepartMrTrackingSect
 import { SpreadsheetLinkModal } from './components/SpreadsheetLinkModal';
 import { TeamManagementModal } from './components/TeamManagementModal';
 import { TopBar } from './components/TopBar';
+import { UnitPaDashboardView } from './components/UnitPaDashboardView';
 import { UnitRunningPanel } from './components/UnitRunningPanel';
 import { BdBulkImportPayload, UploadBdModal } from './components/UploadBdModal';
 import {
@@ -2670,6 +2671,16 @@ export default function App() {
             onBackToBoard={() => handleTabChange('board')}
             onOpenHistoricalTab={() => handleTabChange('historical')}
             readOnly={isReadOnlyViewer}
+          />
+        )}
+
+        {!isScmOnly && activeTab === 'unit_pa' && (
+          <UnitPaDashboardView
+            masterUnits={masterUnits}
+            bdRecords={bdRecords}
+            rfuHistory={rfuHistory}
+            targetPaPct={boardMeta.targetPaPct}
+            onBackToBoard={() => handleTabChange('board')}
           />
         )}
 
