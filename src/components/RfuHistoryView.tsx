@@ -8,11 +8,6 @@ import {
   PART_STATUS_LABELS,
   formatBdStatus,
 } from '../data/initialUnits';
-import {
-  getComponentNames,
-  getDetailSubComponentNames,
-  getSubComponentNames,
-} from '../data/componentHierarchy';
 import { BdStatus, FleetUnit, PartStatus, RfuHistoryRecord } from '../types/fleet';
 import {
   computeRfuTimeSplit,
@@ -22,6 +17,7 @@ import {
   getCurrentDateYYYYMMDD,
   getCurrentTimeHHMM,
 } from '../utils/fleetUtils';
+import { ComponentCascadeFields } from './ComponentCascadeFields';
 import { CompactMrInput, StackedMrEditor } from './MrListInput';
 import { Time24Input } from './Time24Input';
 
@@ -35,6 +31,8 @@ interface RfuHistoryViewProps {
   ) => void;
   onAddItem: (payload: {
     unitCode: string;
+    hm?: string;
+    km?: string;
     tanggalBd: string;
     jamBd: string;
     tanggalRfu: string;
@@ -48,6 +46,7 @@ interface RfuHistoryViewProps {
     activityPerbaikan: string;
     lastStatus: BdStatus;
     picMekanik?: string;
+    etr?: string;
   }) => { ok: boolean; message?: string };
   onDeleteItem: (id: string) => void;
   onExportCsv: () => void;
@@ -60,6 +59,8 @@ interface RfuHistoryViewProps {
 interface EditDraft {
   id: string;
   unitCode: string;
+  hm: string;
+  km: string;
   tanggalBd: string;
   jamBd: string;
   tanggalRfu: string;
@@ -79,286 +80,7 @@ interface EditDraft {
   activityPerbaikan: string;
   lastStatus: BdStatus;
   picMekanik: string;
-}
-
-interface ComponentCascadeFieldsProps {
-  idPrefix: string;
-  komponen: string;
-  subKomponen: string;
-  detailSubKomponen: string;
-  onChange: (next: {
-    komponen: string;
-    subKomponen: string;
-    detailSubKomponen: string;
-  }) => void;
-  labelClassName?: string;
-}
-
-const COMPONENT_NAMES = getComponentNames();
-const MANUAL_OPTION_VALUE = '__MANUAL_INPUT__';
-
-function ComponentCascadeFields({
-  idPrefix,
-  komponen,
-  subKomponen,
-  detailSubKomponen,
-  onChange,
-  labelClassName = 'block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1',
-}: ComponentCascadeFieldsProps) {
-  const [manualComp, setManualComp] = useState(false);
-  const [manualSub, setManualSub] = useState(false);
-  const [manualDetail, setManualDetail] = useState(false);
-
-  const subOptions = useMemo(() => getSubComponentNames(komponen), [komponen]);
-  const detailOptions = useMemo(
-    () => getDetailSubComponentNames(komponen, subKomponen),
-    [komponen, subKomponen]
-  );
-
-  const hasCustomKomponen =
-    Boolean(komponen.trim()) && !COMPONENT_NAMES.includes(komponen);
-  const hasCustomSub =
-    Boolean(subKomponen.trim()) && !subOptions.includes(subKomponen);
-  const hasCustomDetail =
-    Boolean(detailSubKomponen.trim()) &&
-    !detailOptions.includes(detailSubKomponen);
-
-  const handleKomponenSelect = (val: string) => {
-    if (val === MANUAL_OPTION_VALUE) {
-      setManualComp(true);
-      setManualSub(true);
-      setManualDetail(true);
-      return;
-    }
-    const nextSubs = getSubComponentNames(val);
-    const autoSub = nextSubs.length === 1 ? nextSubs[0] : '';
-    const nextDetails = autoSub ? getDetailSubComponentNames(val, autoSub) : [];
-    const autoDetail = nextDetails.length === 1 ? nextDetails[0] : '';
-    setManualSub(false);
-    setManualDetail(false);
-    onChange({
-      komponen: val,
-      subKomponen: autoSub,
-      detailSubKomponen: autoDetail,
-    });
-  };
-
-  const handleSubSelect = (val: string) => {
-    if (val === MANUAL_OPTION_VALUE) {
-      setManualSub(true);
-      setManualDetail(true);
-      return;
-    }
-    const nextDetails = getDetailSubComponentNames(komponen, val);
-    const autoDetail = nextDetails.length === 1 ? nextDetails[0] : '';
-    setManualDetail(false);
-    onChange({
-      komponen,
-      subKomponen: val,
-      detailSubKomponen: autoDetail,
-    });
-  };
-
-  const handleDetailSelect = (val: string) => {
-    if (val === MANUAL_OPTION_VALUE) {
-      setManualDetail(true);
-      return;
-    }
-    onChange({
-      komponen,
-      subKomponen,
-      detailSubKomponen: val,
-    });
-  };
-
-  return (
-    <>
-      <div>
-        <div className="flex items-center justify-between gap-2 mb-1">
-          <label
-            htmlFor={`${idPrefix}-komponen`}
-            className={labelClassName.replace(/\bmb-\d+\b/g, '')}
-          >
-            KOMPONEN
-          </label>
-          {manualComp && (
-            <button
-              type="button"
-              onClick={() => {
-                setManualComp(false);
-                setManualSub(false);
-                setManualDetail(false);
-              }}
-              className="text-[10px] font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap"
-            >
-              Pilih daftar
-            </button>
-          )}
-        </div>
-        {manualComp ? (
-          <input
-            id={`${idPrefix}-komponen`}
-            type="text"
-            value={komponen}
-            onChange={(e) =>
-              onChange({
-                komponen: e.target.value,
-                subKomponen,
-                detailSubKomponen,
-              })
-            }
-            placeholder="Ketik komponen manual..."
-            className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
-          />
-        ) : (
-          <select
-            id={`${idPrefix}-komponen`}
-            value={komponen}
-            onChange={(e) => handleKomponenSelect(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
-          >
-            <option value="" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">-- Pilih Komponen --</option>
-            {hasCustomKomponen && (
-              <option value={komponen} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{komponen} (Custom)</option>
-            )}
-            {COMPONENT_NAMES.map((name) => (
-              <option key={name} value={name} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-                {name}
-              </option>
-            ))}
-            <option value={MANUAL_OPTION_VALUE} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">+ Ketik manual...</option>
-          </select>
-        )}
-      </div>
-
-      <div>
-        <div className="flex items-center justify-between gap-2 mb-1">
-          <label
-            htmlFor={`${idPrefix}-subkomponen`}
-            className={labelClassName.replace(/\bmb-\d+\b/g, '')}
-          >
-            SUB KOMPONEN
-          </label>
-          {manualSub && !manualComp && (
-            <button
-              type="button"
-              onClick={() => {
-                setManualSub(false);
-                setManualDetail(false);
-              }}
-              className="text-[10px] font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap"
-            >
-              Pilih daftar
-            </button>
-          )}
-        </div>
-        {manualSub || manualComp ? (
-          <input
-            id={`${idPrefix}-subkomponen`}
-            type="text"
-            value={subKomponen}
-            onChange={(e) =>
-              onChange({
-                komponen,
-                subKomponen: e.target.value,
-                detailSubKomponen,
-              })
-            }
-            placeholder="Ketik sub komponen..."
-            className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
-          />
-        ) : (
-          <select
-            id={`${idPrefix}-subkomponen`}
-            value={subKomponen}
-            disabled={!komponen.trim()}
-            onChange={(e) => handleSubSelect(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-950 disabled:bg-slate-50 dark:disabled:bg-slate-900 disabled:text-slate-400 dark:disabled:text-slate-600 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
-          >
-            <option value="" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-              {komponen.trim()
-                ? '-- Pilih Sub Komponen --'
-                : '-- Pilih Komponen dulu --'}
-            </option>
-            {hasCustomSub && (
-              <option value={subKomponen} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{subKomponen} (Custom)</option>
-            )}
-            {subOptions.map((name) => (
-              <option key={name} value={name} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-                {name}
-              </option>
-            ))}
-            {komponen.trim() && (
-              <option value={MANUAL_OPTION_VALUE} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">+ Ketik manual...</option>
-            )}
-          </select>
-        )}
-      </div>
-
-      <div>
-        <div className="flex items-center justify-between gap-2 mb-1">
-          <label
-            htmlFor={`${idPrefix}-detailsub`}
-            className={labelClassName.replace(/\bmb-\d+\b/g, '')}
-          >
-            DETAIL SUB KOMPONEN
-          </label>
-          {manualDetail && !manualSub && !manualComp && (
-            <button
-              type="button"
-              onClick={() => setManualDetail(false)}
-              className="text-[10px] font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap"
-            >
-              Pilih daftar
-            </button>
-          )}
-        </div>
-        {manualDetail || manualSub || manualComp ? (
-          <input
-            id={`${idPrefix}-detailsub`}
-            type="text"
-            value={detailSubKomponen}
-            onChange={(e) =>
-              onChange({
-                komponen,
-                subKomponen,
-                detailSubKomponen: e.target.value,
-              })
-            }
-            placeholder="Ketik detail sub komponen..."
-            className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
-          />
-        ) : (
-          <select
-            id={`${idPrefix}-detailsub`}
-            value={detailSubKomponen}
-            disabled={!subKomponen.trim()}
-            onChange={(e) => handleDetailSelect(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-950 disabled:bg-slate-50 dark:disabled:bg-slate-900 disabled:text-slate-400 dark:disabled:text-slate-600 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
-          >
-            <option value="" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-              {subKomponen.trim()
-                ? '-- Pilih Detail Sub Komponen --'
-                : '-- Pilih Sub Komponen dulu --'}
-            </option>
-            {hasCustomDetail && (
-              <option value={detailSubKomponen} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-                {detailSubKomponen} (Custom)
-              </option>
-            )}
-            {detailOptions.map((name) => (
-              <option key={name} value={name} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-                {name}
-              </option>
-            ))}
-            {subKomponen.trim() && (
-              <option value={MANUAL_OPTION_VALUE} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">+ Ketik manual...</option>
-            )}
-          </select>
-        )}
-      </div>
-    </>
-  );
+  etr: string;
 }
 
 export function RfuHistoryView({
@@ -381,6 +103,8 @@ export function RfuHistoryView({
   // Manual add RFU log form state
   const [showAddForm, setShowAddForm] = useState(false);
   const [newUnitCode, setNewUnitCode] = useState('');
+  const [newHm, setNewHm] = useState('');
+  const [newKm, setNewKm] = useState('');
   const [newTanggalBd, setNewTanggalBd] = useState(getCurrentDateYYYYMMDD());
   const [newJamBd, setNewJamBd] = useState(getCurrentTimeHHMM());
   const [newTanggalRfu, setNewTanggalRfu] = useState(getCurrentDateYYYYMMDD());
@@ -394,6 +118,7 @@ export function RfuHistoryView({
   const [newActivityPerbaikan, setNewActivityPerbaikan] = useState('');
   const [newStatus, setNewStatus] = useState<BdStatus>('B0');
   const [newPicMekanik, setNewPicMekanik] = useState('');
+  const [newEtr, setNewEtr] = useState('');
   const [addError, setAddError] = useState('');
 
   const filtered = useMemo(() => {
@@ -402,6 +127,8 @@ export function RfuHistoryView({
     return history.filter(
       (h) =>
         h.unitCode.toLowerCase().includes(q) ||
+        (h.hm ?? '').toLowerCase().includes(q) ||
+        (h.km ?? '').toLowerCase().includes(q) ||
         (h.lokasi ?? '').toLowerCase().includes(q) ||
         (h.mrNumbers ?? []).join(' ').toLowerCase().includes(q) ||
         (h.prNumber ?? '').toLowerCase().includes(q) ||
@@ -422,6 +149,8 @@ export function RfuHistoryView({
     setEditDraft({
       id: item.id,
       unitCode: item.unitCode,
+      hm: item.hm ?? '',
+      km: item.km ?? '',
       tanggalBd: item.tanggalBd,
       jamBd: item.jamBd,
       tanggalRfu: item.tanggalRfu,
@@ -441,6 +170,7 @@ export function RfuHistoryView({
       activityPerbaikan: item.activityPerbaikan ?? '',
       lastStatus: item.lastStatus,
       picMekanik: item.picMekanik ?? '',
+      etr: item.etr ?? '',
     });
   };
 
@@ -449,6 +179,8 @@ export function RfuHistoryView({
     if (!editDraft || !editDraft.unitCode.trim()) return;
     onUpdateItem(editDraft.id, {
       unitCode: editDraft.unitCode,
+      hm: editDraft.hm.trim(),
+      km: editDraft.km.trim(),
       tanggalBd: editDraft.tanggalBd,
       jamBd: editDraft.jamBd,
       tanggalRfu: isOwnerOrAdmin ? editDraft.tanggalRfu : editDraft.originalTanggalRfu,
@@ -467,6 +199,7 @@ export function RfuHistoryView({
       activityPerbaikan: editDraft.activityPerbaikan,
       lastStatus: editDraft.lastStatus,
       picMekanik: editDraft.picMekanik,
+      etr: editDraft.etr.trim(),
     });
     setEditDraft(null);
   };
@@ -475,6 +208,8 @@ export function RfuHistoryView({
     e.preventDefault();
     const res = onAddItem({
       unitCode: newUnitCode,
+      hm: newHm.trim(),
+      km: newKm.trim(),
       tanggalBd: newTanggalBd,
       jamBd: newJamBd,
       tanggalRfu: newTanggalRfu,
@@ -488,12 +223,15 @@ export function RfuHistoryView({
       activityPerbaikan: newActivityPerbaikan,
       lastStatus: newStatus,
       picMekanik: newPicMekanik,
+      etr: newEtr.trim(),
     });
     if (!res.ok) {
       setAddError(res.message ?? 'Gagal menambah catatan RFU.');
       return;
     }
     setNewUnitCode('');
+    setNewHm('');
+    setNewKm('');
     setNewLokasi('');
     setNewMrNumbers([]);
     setNewKeterangan('');
@@ -503,6 +241,7 @@ export function RfuHistoryView({
     setNewActivityPerbaikan('');
     setNewStatus('B0');
     setNewPicMekanik('');
+    setNewEtr('');
     setAddError('');
     setShowAddForm(false);
   };
@@ -626,13 +365,13 @@ export function RfuHistoryView({
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label
                 htmlFor="add-rfu-unit"
                 className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1"
               >
-                UNIT
+                UNIT CODE
               </label>
               <input
                 id="add-rfu-unit"
@@ -646,6 +385,43 @@ export function RfuHistoryView({
                 placeholder="Misal: PMSC 037"
                 className="w-full px-2.5 py-1.5 text-xs font-mono font-semibold bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label
+                  htmlFor="add-rfu-hm"
+                  className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1"
+                >
+                  HM
+                </label>
+                <input
+                  id="add-rfu-hm"
+                  type="text"
+                  inputMode="decimal"
+                  value={newHm}
+                  onChange={(e) => setNewHm(e.target.value)}
+                  placeholder="12450"
+                  className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="add-rfu-km"
+                  className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1"
+                >
+                  KM
+                </label>
+                <input
+                  id="add-rfu-km"
+                  type="text"
+                  inputMode="decimal"
+                  value={newKm}
+                  onChange={(e) => setNewKm(e.target.value)}
+                  placeholder="84210"
+                  className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -669,7 +445,7 @@ export function RfuHistoryView({
                   htmlFor="add-rfu-jam-bd"
                   className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1"
                 >
-                  JAM BD (24:00)
+                  BD TIME (24:00)
                 </label>
                 <Time24Input
                   id="add-rfu-jam-bd"
@@ -701,7 +477,7 @@ export function RfuHistoryView({
                   htmlFor="add-rfu-jam-rfu"
                   className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1"
                 >
-                  JAM RFU (24:00)
+                  JAM READY (24:00)
                 </label>
                 <Time24Input
                   id="add-rfu-jam-rfu"
@@ -714,10 +490,48 @@ export function RfuHistoryView({
 
             <div>
               <label
+                htmlFor="add-rfu-status"
+                className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1"
+              >
+                STATUS CODE
+              </label>
+              <select
+                id="add-rfu-status"
+                value={newStatus}
+                onChange={(e) => setNewStatus(e.target.value as BdStatus)}
+                className="w-full px-2 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              >
+                {BD_STATUS_CATALOG.map((item) => (
+                  <option key={item.code} value={item.code} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                    {item.code} - {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="add-rfu-etr"
+                className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1"
+              >
+                EST RFU (ETR)
+              </label>
+              <Time24Input
+                id="add-rfu-etr"
+                value={newEtr}
+                allowEmpty
+                onChange={setNewEtr}
+                placeholder="HH:mm"
+                className="w-full px-2 py-1.5 text-xs font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+
+            <div>
+              <label
                 htmlFor="add-rfu-lokasi"
                 className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1"
               >
-                POSISI / LOKASI BD
+                POSITION / LOKASI BD
               </label>
               <input
                 id="add-rfu-lokasi"
@@ -744,27 +558,6 @@ export function RfuHistoryView({
                 placeholder="MR-001, MR-002..."
                 ariaLabel="Nomor MR Catatan RFU"
               />
-            </div>
-
-            <div>
-              <label
-                htmlFor="add-rfu-status"
-                className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1"
-              >
-                STATUS TERAKHIR
-              </label>
-              <select
-                id="add-rfu-status"
-                value={newStatus}
-                onChange={(e) => setNewStatus(e.target.value as BdStatus)}
-                className="w-full px-2 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
-              >
-                {BD_STATUS_CATALOG.map((item) => (
-                  <option key={item.code} value={item.code} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-                    {item.code} - {item.label}
-                  </option>
-                ))}
-              </select>
             </div>
           </div>
 
@@ -858,7 +651,7 @@ export function RfuHistoryView({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari unit, nomor MR, problem, komponen..."
+              placeholder="Cari unit, HM, KM, nomor MR, problem, komponen..."
               className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
           </div>
@@ -961,8 +754,31 @@ export function RfuHistoryView({
 
                   <div className="space-y-1.5 text-xs">
                     <div className="flex flex-wrap gap-x-4 gap-y-1">
+                      {(item.hm?.trim() || item.km?.trim()) && (
+                        <p className="text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+                          {item.hm?.trim() && (
+                            <>
+                              <span className="font-sans text-slate-400 dark:text-slate-500">HM:</span>{' '}
+                              <span className="text-slate-800 dark:text-slate-200 font-medium">{item.hm}</span>
+                            </>
+                          )}
+                          {item.hm?.trim() && item.km?.trim() ? ' · ' : ''}
+                          {item.km?.trim() && (
+                            <>
+                              <span className="font-sans text-slate-400 dark:text-slate-500">KM:</span>{' '}
+                              <span className="text-slate-800 dark:text-slate-200 font-medium">{item.km}</span>
+                            </>
+                          )}
+                        </p>
+                      )}
+                      {item.etr?.trim() && (
+                        <p className="text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+                          <span className="font-sans text-slate-400 dark:text-slate-500">EST RFU:</span>{' '}
+                          <span className="text-slate-800 dark:text-slate-200 font-medium">{item.etr}</span>
+                        </p>
+                      )}
                       <p className="text-slate-600 dark:text-slate-400">
-                        <span className="text-slate-400 dark:text-slate-500">Lokasi:</span>{' '}
+                        <span className="text-slate-400 dark:text-slate-500">Position:</span>{' '}
                         <span className="text-slate-800 dark:text-slate-200 font-medium">
                           {item.lokasi?.trim() || '—'}
                         </span>
@@ -1055,29 +871,33 @@ export function RfuHistoryView({
 
         {/* Desktop Table (>= md) */}
         <div className="hidden md:block overflow-x-auto ops-scroll">
-          <table className="w-full text-left border-collapse text-xs min-w-[1540px]">
+          <table className="w-full text-left border-collapse text-xs min-w-[1860px]">
             <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
               <tr>
                 <th className="py-2.5 pl-4 pr-2 w-10 font-mono">NO</th>
-                <th className="py-2.5 px-2 w-24">UNIT</th>
-                <th className="py-2.5 px-2 w-36">TGL / JAM BD</th>
-                <th className="py-2.5 px-2 w-36">TGL / JAM RFU</th>
-                <th className="py-2.5 px-2 w-24">DURASI</th>
-                <th className="py-2.5 px-2 w-36">POSISI / LOKASI BD</th>
-                <th className="py-2.5 px-2 w-40">NOMOR MR</th>
-                <th className="py-2.5 px-2 w-48">KETERANGAN PROBLEM</th>
+                <th className="py-2.5 px-2 w-28">TANGGAL</th>
+                <th className="py-2.5 px-2 w-28">UNIT CODE</th>
+                <th className="py-2.5 px-2 w-20 text-right">HM</th>
+                <th className="py-2.5 px-2 w-20 text-right">KM</th>
+                <th className="py-2.5 px-2 w-24">BD TIME</th>
+                <th className="py-2.5 px-2 w-28">JAM READY</th>
+                <th className="py-2.5 px-2 w-36">STATUS CODE</th>
+                <th className="py-2.5 px-2 w-20">EST RFU</th>
+                <th className="py-2.5 px-2 w-32">POSITION</th>
+                <th className="py-2.5 px-2 w-48">PROBLEM</th>
                 <th className="py-2.5 px-2 w-36">KOMPONEN</th>
                 <th className="py-2.5 px-2 w-36">SUB KOMPONEN</th>
                 <th className="py-2.5 px-2 w-40">DETAIL SUB KOMPONEN</th>
                 <th className="py-2.5 px-2 w-52">ACTIVITY PERBAIKAN</th>
-                <th className="py-2.5 px-2 w-44">STATUS TERAKHIR</th>
+                <th className="py-2.5 px-2 w-24">DURASI</th>
+                <th className="py-2.5 px-2 w-36">NOMOR MR</th>
                 {!readOnly && <th className="py-2.5 pl-2 pr-4 text-right w-20">AKSI</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={readOnly ? 13 : 14} className="py-16 px-4 text-center">
+                  <td colSpan={readOnly ? 17 : 18} className="py-16 px-4 text-center">
                     <div className="max-w-xs mx-auto space-y-2">
                       <div className="w-9 h-9 mx-auto rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
                         <History className="w-4 h-4" aria-hidden="true" />
@@ -1097,10 +917,15 @@ export function RfuHistoryView({
                 filtered.map((item, idx) => {
                   const split = computeRfuTimeSplit(item);
                   const durText = formatDurationId(split.totalMinutes);
+                  const isDifferentRfuDay =
+                    Boolean(item.tanggalRfu) && item.tanggalRfu !== item.tanggalBd;
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 align-top">
                       <td className="py-2.5 pl-4 pr-2 font-mono tabular-nums text-slate-400 dark:text-slate-500">
                         {idx + 1}
+                      </td>
+                      <td className="py-2.5 px-2 font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        {formatReadableDateId(item.tanggalBd)}
                       </td>
                       <td className="py-2.5 px-2 font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                         <div>{item.unitCode}</div>
@@ -1110,11 +935,51 @@ export function RfuHistoryView({
                           </div>
                         )}
                       </td>
-                      <td className="py-2.5 px-2 font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                        {formatReadableDateId(item.tanggalBd)} · {item.jamBd}
+                      <td className="py-2.5 px-2 font-mono tabular-nums text-right text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        {item.hm?.trim() || '—'}
                       </td>
-                      <td className="py-2.5 px-2 font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-medium whitespace-nowrap">
-                        {formatReadableDateId(item.tanggalRfu)} · {item.jamRfu}
+                      <td className="py-2.5 px-2 font-mono tabular-nums text-right text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        {item.km?.trim() || '—'}
+                      </td>
+                      <td className="py-2.5 px-2 font-mono tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                        {item.jamBd}
+                      </td>
+                      <td className="py-2.5 px-2 font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-semibold whitespace-nowrap">
+                        <div>{item.jamRfu}</div>
+                        {isDifferentRfuDay && (
+                          <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400 mt-0.5">
+                            {formatReadableDateId(item.tanggalRfu)}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300">
+                        <div className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                          {item.lastStatus}
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                          {BD_STATUS_LABELS[item.lastStatus] ?? ''}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-2 font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        {item.etr?.trim() || '—'}
+                      </td>
+                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300">
+                        {item.lokasi?.trim() ? item.lokasi : '—'}
+                      </td>
+                      <td className="py-2.5 px-2 text-slate-800 dark:text-slate-200">
+                        {item.keterangan?.trim() ? item.keterangan : '—'}
+                      </td>
+                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300 font-medium">
+                        {item.komponen?.trim() ? item.komponen : '—'}
+                      </td>
+                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300">
+                        {item.subKomponen?.trim() ? item.subKomponen : '—'}
+                      </td>
+                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300">
+                        {item.detailSubKomponen?.trim() ? item.detailSubKomponen : '—'}
+                      </td>
+                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300">
+                        {item.activityPerbaikan?.trim() ? item.activityPerbaikan : '—'}
                       </td>
                       <td className="py-2.5 px-2 font-mono tabular-nums text-slate-800 dark:text-slate-200 font-semibold whitespace-nowrap">
                         <div>{durText}</div>
@@ -1123,9 +988,6 @@ export function RfuHistoryView({
                             Part: {formatDurationId(split.waitingPartMinutes)}
                           </div>
                         )}
-                      </td>
-                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300">
-                        {item.lokasi?.trim() ? item.lokasi : '—'}
                       </td>
                       <td className="py-2.5 px-2 font-mono tabular-nums text-slate-800 dark:text-slate-200">
                         <div>{formatMrNumbers(item.mrNumbers, '—')}</div>
@@ -1146,24 +1008,6 @@ export function RfuHistoryView({
                             {item.partName}
                           </div>
                         )}
-                      </td>
-                      <td className="py-2.5 px-2 text-slate-800 dark:text-slate-200">
-                        {item.keterangan?.trim() ? item.keterangan : '—'}
-                      </td>
-                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300 font-medium">
-                        {item.komponen?.trim() ? item.komponen : '—'}
-                      </td>
-                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300">
-                        {item.subKomponen?.trim() ? item.subKomponen : '—'}
-                      </td>
-                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300">
-                        {item.detailSubKomponen?.trim() ? item.detailSubKomponen : '—'}
-                      </td>
-                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300">
-                        {item.activityPerbaikan?.trim() ? item.activityPerbaikan : '—'}
-                      </td>
-                      <td className="py-2.5 px-2 text-slate-600 dark:text-slate-400">
-                        {formatBdStatus(item.lastStatus)}
                       </td>
                       {!readOnly && (
                         <td className="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">
@@ -1232,13 +1076,13 @@ export function RfuHistoryView({
               onSubmit={handleSaveEditModal}
               className="flex-1 overflow-auto ops-scroll p-5 space-y-4"
             >
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
                   <label
                     htmlFor="edit-rfu-unit"
                     className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
                   >
-                    UNIT
+                    UNIT CODE
                   </label>
                   <input
                     id="edit-rfu-unit"
@@ -1255,19 +1099,37 @@ export function RfuHistoryView({
 
                 <div>
                   <label
-                    htmlFor="edit-rfu-lokasi"
+                    htmlFor="edit-rfu-hm"
                     className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
                   >
-                    POSISI / LOKASI BD
+                    HM
                   </label>
                   <input
-                    id="edit-rfu-lokasi"
+                    id="edit-rfu-hm"
                     type="text"
-                    list="rfu-location-suggestions"
-                    value={editDraft.lokasi}
-                    onChange={(e) => setEditDraft({ ...editDraft, lokasi: e.target.value })}
-                    placeholder="KM 12 / Pit / Workshop..."
-                    className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    inputMode="decimal"
+                    value={editDraft.hm}
+                    onChange={(e) => setEditDraft({ ...editDraft, hm: e.target.value })}
+                    placeholder="Misal: 12450"
+                    className="w-full px-3 py-1.5 text-xs font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-rfu-km"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    KM
+                  </label>
+                  <input
+                    id="edit-rfu-km"
+                    type="text"
+                    inputMode="decimal"
+                    value={editDraft.km}
+                    onChange={(e) => setEditDraft({ ...editDraft, km: e.target.value })}
+                    placeholder="Misal: 84210"
+                    className="w-full px-3 py-1.5 text-xs font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
                 </div>
 
@@ -1276,7 +1138,7 @@ export function RfuHistoryView({
                     htmlFor="edit-rfu-status"
                     className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
                   >
-                    STATUS TERAKHIR
+                    STATUS CODE
                   </label>
                   <select
                     id="edit-rfu-status"
@@ -1292,6 +1154,42 @@ export function RfuHistoryView({
                       </option>
                     ))}
                   </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="edit-rfu-lokasi"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    POSITION / LOKASI BD
+                  </label>
+                  <input
+                    id="edit-rfu-lokasi"
+                    type="text"
+                    list="rfu-location-suggestions"
+                    value={editDraft.lokasi}
+                    onChange={(e) => setEditDraft({ ...editDraft, lokasi: e.target.value })}
+                    placeholder="KM 12 / Pit / Workshop..."
+                    className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="edit-rfu-etr"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    EST RFU (ETR)
+                  </label>
+                  <Time24Input
+                    id="edit-rfu-etr"
+                    value={editDraft.etr}
+                    allowEmpty
+                    onChange={(val) => setEditDraft({ ...editDraft, etr: val })}
+                    placeholder="HH:mm"
+                    className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
                 </div>
               </div>
 

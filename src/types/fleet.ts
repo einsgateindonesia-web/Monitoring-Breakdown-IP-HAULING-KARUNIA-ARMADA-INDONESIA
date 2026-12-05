@@ -57,6 +57,8 @@ export interface BreakdownRecord {
   fleetGroup: FleetGroup;
   jamBd: string; // HH:mm format
   tanggalBd: string; // YYYY-MM-DD
+  hm?: string;
+  km?: string;
   lokasi: string;
   mrNumbers: string[];
   prNumber?: string;
@@ -64,6 +66,10 @@ export interface BreakdownRecord {
   partName?: string;
   partLines?: PartProcurementLine[];
   keterangan: string;
+  komponen?: string;
+  subKomponen?: string;
+  detailSubKomponen?: string;
+  activityPerbaikan?: string;
   status: BdStatus;
   picMekanik?: string;
   etr?: string; // HH:mm estimasi ready
@@ -83,6 +89,8 @@ export interface RfuHistoryRecord {
   tanggalBd: string;
   jamRfu: string;
   tanggalRfu: string;
+  hm?: string;
+  km?: string;
   lokasi: string;
   mrNumbers: string[];
   prNumber?: string;

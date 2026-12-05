@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   FileText,
+  Pencil,
   Plus,
   RotateCcw,
   Search,
@@ -40,6 +41,8 @@ import {
   getNonEmptyPartLines,
   normalizeMrList,
 } from '../utils/fleetUtils';
+import { ActiveBdDetailModal } from './ActiveBdDetailModal';
+import { ComponentCascadeFields } from './ComponentCascadeFields';
 import { CompactMrInput, InlineTableMrCell } from './MrListInput';
 import { PartLinesEditorModal } from './PartLinesEditorModal';
 import { Time24Input } from './Time24Input';
@@ -49,6 +52,8 @@ const PANEL_DRAFT_KEY = 'fleetbd_draft_input_bd_panel_v1';
 interface InputBdPanelDraft {
   unitInput: string;
   jamBd: string;
+  hm: string;
+  km: string;
   lokasi: string;
   mrNumbers: string[];
   prNumber: string;
@@ -56,6 +61,10 @@ interface InputBdPanelDraft {
   partName: string;
   partStatus: PartStatus;
   keterangan: string;
+  komponen: string;
+  subKomponen: string;
+  detailSubKomponen: string;
+  activityPerbaikan: string;
   status: BdStatus;
   picMekanik: string;
   etr: string;
@@ -71,6 +80,8 @@ function loadPanelDraft(): InputBdPanelDraft | null {
     const draft: InputBdPanelDraft = {
       unitInput: String(parsed.unitInput ?? ''),
       jamBd: String(parsed.jamBd ?? ''),
+      hm: String(parsed.hm ?? ''),
+      km: String(parsed.km ?? ''),
       lokasi: String(parsed.lokasi ?? ''),
       mrNumbers: Array.isArray(parsed.mrNumbers)
         ? parsed.mrNumbers.filter((x): x is string => typeof x === 'string')
@@ -80,6 +91,10 @@ function loadPanelDraft(): InputBdPanelDraft | null {
       partName: String(parsed.partName ?? ''),
       partStatus: (parsed.partStatus as PartStatus) || '',
       keterangan: String(parsed.keterangan ?? ''),
+      komponen: String(parsed.komponen ?? ''),
+      subKomponen: String(parsed.subKomponen ?? ''),
+      detailSubKomponen: String(parsed.detailSubKomponen ?? ''),
+      activityPerbaikan: String(parsed.activityPerbaikan ?? ''),
       status: (parsed.status as BdStatus) || 'B0',
       picMekanik: String(parsed.picMekanik ?? ''),
       etr: String(parsed.etr ?? ''),
@@ -87,6 +102,8 @@ function loadPanelDraft(): InputBdPanelDraft | null {
     };
     const hasContent = Boolean(
       draft.unitInput.trim() ||
+        draft.hm.trim() ||
+        draft.km.trim() ||
         draft.lokasi.trim() ||
         draft.mrNumbers.length > 0 ||
         draft.prNumber.trim() ||
@@ -94,6 +111,10 @@ function loadPanelDraft(): InputBdPanelDraft | null {
         draft.partName.trim() ||
         draft.partStatus ||
         draft.keterangan.trim() ||
+        draft.komponen.trim() ||
+        draft.subKomponen.trim() ||
+        draft.detailSubKomponen.trim() ||
+        draft.activityPerbaikan.trim() ||
         draft.picMekanik.trim() ||
         draft.etr.trim() ||
         draft.etrNote.trim() ||
@@ -127,6 +148,8 @@ interface InputBdPanelProps {
   onAddBd: (payload: {
     unitCode: string;
     jamBd: string;
+    hm?: string;
+    km?: string;
     lokasi: string;
     mrNumbers: string[];
     prNumber?: string;
@@ -134,6 +157,10 @@ interface InputBdPanelProps {
     partName?: string;
     partStatus?: PartStatus;
     keterangan: string;
+    komponen?: string;
+    subKomponen?: string;
+    detailSubKomponen?: string;
+    activityPerbaikan?: string;
     status: BdStatus;
     picMekanik?: string;
     etr?: string;
@@ -145,6 +172,8 @@ interface InputBdPanelProps {
       Pick<
         BreakdownRecord,
         | 'jamBd'
+        | 'hm'
+        | 'km'
         | 'lokasi'
         | 'mrNumbers'
         | 'prNumber'
@@ -152,6 +181,10 @@ interface InputBdPanelProps {
         | 'partName'
         | 'partLines'
         | 'keterangan'
+        | 'komponen'
+        | 'subKomponen'
+        | 'detailSubKomponen'
+        | 'activityPerbaikan'
         | 'status'
         | 'picMekanik'
         | 'etr'
@@ -188,6 +221,8 @@ export function InputBdPanel({
   const [initialDraft] = useState<InputBdPanelDraft | null>(() => loadPanelDraft());
   const [unitInput, setUnitInput] = useState(() => initialDraft?.unitInput ?? '');
   const [jamBd, setJamBd] = useState(() => initialDraft?.jamBd || getCurrentTimeHHMM());
+  const [hm, setHm] = useState(() => initialDraft?.hm ?? '');
+  const [km, setKm] = useState(() => initialDraft?.km ?? '');
   const [lokasi, setLokasi] = useState(() => initialDraft?.lokasi ?? '');
   const [mrNumbers, setMrNumbers] = useState<string[]>(() => initialDraft?.mrNumbers ?? []);
   const [prNumber, setPrNumber] = useState(() => initialDraft?.prNumber ?? '');
@@ -195,6 +230,17 @@ export function InputBdPanel({
   const [partName, setPartName] = useState(() => initialDraft?.partName ?? '');
   const [partStatus, setPartStatus] = useState<PartStatus>(() => initialDraft?.partStatus ?? '');
   const [keterangan, setKeterangan] = useState(() => initialDraft?.keterangan ?? '');
+  const [komponen, setKomponen] = useState(() => initialDraft?.komponen ?? '');
+  const [subKomponen, setSubKomponen] = useState(() => initialDraft?.subKomponen ?? '');
+  const [detailSubKomponen, setDetailSubKomponen] = useState(
+    () => initialDraft?.detailSubKomponen ?? ''
+  );
+  const [activityPerbaikan, setActivityPerbaikan] = useState(
+    () => initialDraft?.activityPerbaikan ?? ''
+  );
+  const [showQuickComponentFields, setShowQuickComponentFields] = useState(() =>
+    Boolean(initialDraft?.komponen.trim() || initialDraft?.activityPerbaikan.trim())
+  );
   const [status, setStatus] = useState<BdStatus>(() => initialDraft?.status ?? 'B0');
   const [picMekanik, setPicMekanik] = useState(() => initialDraft?.picMekanik ?? '');
   const [etr, setEtr] = useState(() => initialDraft?.etr ?? '');
@@ -204,10 +250,13 @@ export function InputBdPanel({
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [mobileFormOpen, setMobileFormOpen] = useState(() => Boolean(initialDraft));
   const [editingPartRecordId, setEditingPartRecordId] = useState<string | null>(null);
+  const [editingDetailRecordId, setEditingDetailRecordId] = useState<string | null>(null);
 
   useEffect(() => {
     const hasContent = Boolean(
       unitInput.trim() ||
+        hm.trim() ||
+        km.trim() ||
         lokasi.trim() ||
         mrNumbers.length > 0 ||
         prNumber.trim() ||
@@ -215,6 +264,10 @@ export function InputBdPanel({
         partName.trim() ||
         partStatus ||
         keterangan.trim() ||
+        komponen.trim() ||
+        subKomponen.trim() ||
+        detailSubKomponen.trim() ||
+        activityPerbaikan.trim() ||
         picMekanik.trim() ||
         etr.trim() ||
         etrNote.trim() ||
@@ -224,6 +277,8 @@ export function InputBdPanel({
       savePanelDraft({
         unitInput,
         jamBd,
+        hm,
+        km,
         lokasi,
         mrNumbers,
         prNumber,
@@ -231,6 +286,10 @@ export function InputBdPanel({
         partName,
         partStatus,
         keterangan,
+        komponen,
+        subKomponen,
+        detailSubKomponen,
+        activityPerbaikan,
         status,
         picMekanik,
         etr,
@@ -242,6 +301,8 @@ export function InputBdPanel({
   }, [
     unitInput,
     jamBd,
+    hm,
+    km,
     lokasi,
     mrNumbers,
     prNumber,
@@ -249,6 +310,10 @@ export function InputBdPanel({
     partName,
     partStatus,
     keterangan,
+    komponen,
+    subKomponen,
+    detailSubKomponen,
+    activityPerbaikan,
     status,
     picMekanik,
     etr,
@@ -428,6 +493,8 @@ export function InputBdPanel({
         .toLowerCase();
       return (
         rec.unitCode.toLowerCase().includes(q) ||
+        (rec.hm ?? '').toLowerCase().includes(q) ||
+        (rec.km ?? '').toLowerCase().includes(q) ||
         (rec.lokasi ?? '').toLowerCase().includes(q) ||
         mrJoined.includes(q) ||
         partLinesBlob.includes(q) ||
@@ -436,6 +503,10 @@ export function InputBdPanel({
         (rec.partName ?? '').toLowerCase().includes(q) ||
         partStatusLabel.includes(q) ||
         rec.keterangan.toLowerCase().includes(q) ||
+        (rec.komponen ?? '').toLowerCase().includes(q) ||
+        (rec.subKomponen ?? '').toLowerCase().includes(q) ||
+        (rec.detailSubKomponen ?? '').toLowerCase().includes(q) ||
+        (rec.activityPerbaikan ?? '').toLowerCase().includes(q) ||
         (rec.picMekanik ?? '').toLowerCase().includes(q) ||
         (rec.etr ?? '').toLowerCase().includes(q) ||
         (rec.etrNote ?? '').toLowerCase().includes(q) ||
@@ -626,6 +697,8 @@ export function InputBdPanel({
     const res = onAddBd({
       unitCode: unitInput,
       jamBd: jamBd || getCurrentTimeHHMM(),
+      hm,
+      km,
       lokasi,
       mrNumbers,
       prNumber,
@@ -633,6 +706,10 @@ export function InputBdPanel({
       partName,
       partStatus,
       keterangan,
+      komponen,
+      subKomponen,
+      detailSubKomponen,
+      activityPerbaikan,
       status,
       picMekanik,
       etr,
@@ -646,6 +723,8 @@ export function InputBdPanel({
     clearPanelDraft();
     setRestoredDraft(false);
     setUnitInput('');
+    setHm('');
+    setKm('');
     setLokasi('');
     setMrNumbers([]);
     setPrNumber('');
@@ -653,6 +732,11 @@ export function InputBdPanel({
     setPartName('');
     setPartStatus('');
     setKeterangan('');
+    setKomponen('');
+    setSubKomponen('');
+    setDetailSubKomponen('');
+    setActivityPerbaikan('');
+    setShowQuickComponentFields(false);
     setPicMekanik('');
     setEtr('');
     setEtrNote('');
@@ -668,6 +752,8 @@ export function InputBdPanel({
     clearPanelDraft();
     setRestoredDraft(false);
     setUnitInput('');
+    setHm('');
+    setKm('');
     setLokasi('');
     setMrNumbers([]);
     setPrNumber('');
@@ -675,6 +761,11 @@ export function InputBdPanel({
     setPartName('');
     setPartStatus('');
     setKeterangan('');
+    setKomponen('');
+    setSubKomponen('');
+    setDetailSubKomponen('');
+    setActivityPerbaikan('');
+    setShowQuickComponentFields(false);
     setPicMekanik('');
     setEtr('');
     setEtrNote('');
@@ -1034,9 +1125,47 @@ export function InputBdPanel({
           </div>
         </div>
 
-        {/* Row 3: Strict MR -> PR -> PO -> Status Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.15fr_0.9fr_0.9fr_1.15fr] gap-2 items-end pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
+        {/* Row 3: HM, KM, MR -> PR -> PO -> Status Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[0.65fr_0.65fr_1.05fr_0.85fr_0.85fr_1.05fr] gap-2 items-end pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
           <div>
+            <label
+              htmlFor="quick-hm-bd"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
+            >
+              HM
+            </label>
+            <input
+              id="quick-hm-bd"
+              type="text"
+              inputMode="decimal"
+              value={hm}
+              onChange={(e) => setHm(e.target.value)}
+              placeholder="HM..."
+              aria-label="HM Unit BD"
+              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="quick-km-bd"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
+            >
+              KM
+            </label>
+            <input
+              id="quick-km-bd"
+              type="text"
+              inputMode="decimal"
+              value={km}
+              onChange={(e) => setKm(e.target.value)}
+              placeholder="KM..."
+              aria-label="KM Unit BD"
+              className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            />
+          </div>
+
+          <div className="col-span-2 sm:col-span-1">
             <label
               htmlFor="quick-mr-bd"
               className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
@@ -1088,7 +1217,7 @@ export function InputBdPanel({
             />
           </div>
 
-          <div>
+          <div className="col-span-2 sm:col-span-1">
             <label
               htmlFor="quick-part-status"
               className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
@@ -1110,6 +1239,59 @@ export function InputBdPanel({
               ))}
             </select>
           </div>
+        </div>
+
+        {/* Optional Collapsible Component & Activity Strip */}
+        <div className="pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
+          <button
+            type="button"
+            onClick={() => setShowQuickComponentFields((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+          >
+            {showQuickComponentFields ? (
+              <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span>
+              Komponen, Sub Komponen &amp; Activity Perbaikan (Opsional)
+              {komponen.trim() || activityPerbaikan.trim() ? ' — Sudah Diisi' : ''}
+            </span>
+          </button>
+
+          {showQuickComponentFields && (
+            <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 items-end">
+              <ComponentCascadeFields
+                key="quick-bd-component"
+                idPrefix="quick-bd"
+                komponen={komponen}
+                subKomponen={subKomponen}
+                detailSubKomponen={detailSubKomponen}
+                onChange={(next) => {
+                  setKomponen(next.komponen);
+                  setSubKomponen(next.subKomponen);
+                  setDetailSubKomponen(next.detailSubKomponen);
+                }}
+                labelClassName="block text-[11px] font-semibold text-slate-600 dark:text-slate-300"
+              />
+              <div>
+                <label
+                  htmlFor="quick-activity-bd"
+                  className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
+                >
+                  ACTIVITY PERBAIKAN
+                </label>
+                <input
+                  id="quick-activity-bd"
+                  type="text"
+                  value={activityPerbaikan}
+                  onChange={(e) => setActivityPerbaikan(e.target.value)}
+                  placeholder="Rencana / progres perbaikan..."
+                  className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {formError && (
@@ -1572,6 +1754,40 @@ export function InputBdPanel({
                   </div>
                 </div>
 
+                {/* HM & KM */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
+                      HM
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={rec.hm ?? ''}
+                      disabled={readOnly}
+                      aria-label={`HM ${rec.unitCode}`}
+                      placeholder={readOnly ? '—' : 'HM...'}
+                      onChange={(e) => onUpdateBd(rec.id, { hm: e.target.value })}
+                      className="w-full px-2.5 py-2 text-sm font-mono tabular-nums bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:cursor-default"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
+                      KM
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={rec.km ?? ''}
+                      disabled={readOnly}
+                      aria-label={`KM ${rec.unitCode}`}
+                      placeholder={readOnly ? '—' : 'KM...'}
+                      onChange={(e) => onUpdateBd(rec.id, { km: e.target.value })}
+                      className="w-full px-2.5 py-2 text-sm font-mono tabular-nums bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:cursor-default"
+                    />
+                  </div>
+                </div>
+
                 {/* PIC Mekanik, ETR & Ket. Estimasi Ready */}
                 <div className="space-y-2">
                   <div className="grid grid-cols-[1fr_100px] gap-2 items-center">
@@ -1793,6 +2009,41 @@ export function InputBdPanel({
                       className="w-full px-2.5 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:border-blue-600 focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:cursor-default"
                     />
                   </div>
+
+                  {/* Komponen & Activity Perbaikan saat BD aktif */}
+                  <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 rounded-md space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                        KOMPONEN &amp; ACTIVITY PERBAIKAN
+                      </span>
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingDetailRecordId(rec.id)}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" aria-hidden="true" />
+                          <span>{rec.komponen?.trim() || rec.activityPerbaikan?.trim() ? 'Ubah' : 'Isi Komponen'}</span>
+                        </button>
+                      )}
+                    </div>
+                    {(rec.komponen?.trim() || rec.subKomponen?.trim() || rec.detailSubKomponen?.trim()) ? (
+                      <p className="text-xs text-slate-800 dark:text-slate-200 font-medium">
+                        {[rec.komponen?.trim(), rec.subKomponen?.trim(), rec.detailSubKomponen?.trim()]
+                          .filter(Boolean)
+                          .join(' → ')}
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                        Komponen belum diisi
+                      </p>
+                    )}
+                    {rec.activityPerbaikan?.trim() && (
+                      <p className="text-xs text-slate-700 dark:text-slate-300">
+                        Activity: {rec.activityPerbaikan}
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
             );
@@ -1883,6 +2134,38 @@ export function InputBdPanel({
                       </div>
                       <div className="text-[10px] font-medium text-slate-400 dark:text-slate-500">
                         {rec.fleetGroup}
+                      </div>
+                      <div className="mt-1 space-y-0.5 w-[96px]">
+                        <div className="flex items-center gap-1">
+                          <span className="text-[9px] font-semibold text-slate-400 dark:text-slate-500 w-5 shrink-0">
+                            HM
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={rec.hm ?? ''}
+                            disabled={readOnly}
+                            aria-label={`HM ${rec.unitCode}`}
+                            placeholder={readOnly ? '—' : 'HM'}
+                            onChange={(e) => onUpdateBd(rec.id, { hm: e.target.value })}
+                            className="w-full px-1 py-0.5 text-[10px] font-mono tabular-nums bg-slate-50/70 dark:bg-slate-950/70 hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-slate-200/80 dark:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:cursor-default"
+                          />
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <span className="text-[9px] font-semibold text-slate-400 dark:text-slate-500 w-5 shrink-0">
+                            KM
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={rec.km ?? ''}
+                            disabled={readOnly}
+                            aria-label={`KM ${rec.unitCode}`}
+                            placeholder={readOnly ? '—' : 'KM'}
+                            onChange={(e) => onUpdateBd(rec.id, { km: e.target.value })}
+                            className="w-full px-1 py-0.5 text-[10px] font-mono tabular-nums bg-slate-50/70 dark:bg-slate-950/70 hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-slate-200/80 dark:border-slate-700 focus:border-blue-600 rounded focus:outline-none text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:cursor-default"
+                          />
+                        </div>
                       </div>
                     </td>
 
@@ -2098,7 +2381,7 @@ export function InputBdPanel({
                       </div>
                     </td>
 
-                    <td className="py-2 px-1.5">
+                    <td className="py-2 px-1.5 space-y-1">
                       <textarea
                         rows={2}
                         value={rec.keterangan}
@@ -2108,6 +2391,34 @@ export function InputBdPanel({
                         onChange={(e) => onUpdateBd(rec.id, { keterangan: e.target.value })}
                         className="w-full px-2 py-1 text-xs leading-snug bg-slate-50/70 dark:bg-slate-950/70 hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-slate-200/80 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-600 rounded focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-y min-h-[44px] disabled:hover:bg-slate-50/70 dark:disabled:hover:bg-slate-950/70 disabled:hover:border-slate-200/80 dark:disabled:hover:border-slate-700 disabled:resize-none disabled:cursor-default"
                       />
+                      {(rec.komponen?.trim() || rec.subKomponen?.trim() || rec.detailSubKomponen?.trim()) && (
+                        <div className="text-[10px] leading-snug text-slate-600 dark:text-slate-300 px-1">
+                          <span className="font-semibold text-slate-700 dark:text-slate-200">
+                            {[rec.komponen?.trim(), rec.subKomponen?.trim(), rec.detailSubKomponen?.trim()]
+                              .filter(Boolean)
+                              .join(' → ')}
+                          </span>
+                          {rec.activityPerbaikan?.trim() && (
+                            <div className="text-slate-500 dark:text-slate-400 line-clamp-2">
+                              Act: {rec.activityPerbaikan}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingDetailRecordId(rec.id)}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded cursor-pointer whitespace-nowrap"
+                        >
+                          <Pencil className="w-2.5 h-2.5" aria-hidden="true" />
+                          <span>
+                            {rec.komponen?.trim() || rec.activityPerbaikan?.trim()
+                              ? 'Edit Komponen & Activity'
+                              : '+ Komponen & Activity'}
+                          </span>
+                        </button>
+                      )}
                     </td>
 
                     <td className="py-2 px-1.5">
@@ -2169,6 +2480,13 @@ export function InputBdPanel({
         onSave={(bdId, nextLines, nextNote) =>
           onUpdateBd(bdId, { partLines: nextLines, partNote: nextNote })
         }
+      />
+
+      <ActiveBdDetailModal
+        isOpen={!readOnly && Boolean(editingDetailRecordId)}
+        record={bdRecords.find((r) => r.id === editingDetailRecordId) ?? null}
+        onClose={() => setEditingDetailRecordId(null)}
+        onSave={(bdId, patch) => onUpdateBd(bdId, patch)}
       />
     </section>
   );

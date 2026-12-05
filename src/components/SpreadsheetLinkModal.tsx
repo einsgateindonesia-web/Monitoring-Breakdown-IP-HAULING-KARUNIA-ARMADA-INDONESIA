@@ -52,6 +52,9 @@ interface SpreadsheetLinkModalProps {
   activeShiftDate: string;
   autoCheckEnabled: boolean;
   onToggleAutoCheck: (enabled: boolean) => void;
+  autoPushEnabled?: boolean;
+  onToggleAutoPush?: (enabled: boolean) => void;
+  onGoogleAuthorized?: () => void;
   initialTab?: 'PULL' | 'PUSH';
   externalPreview: SheetPullDiffPreview | null;
   onUpdateExternalPreview: (preview: SheetPullDiffPreview | null) => void;
@@ -91,6 +94,9 @@ export function SpreadsheetLinkModal({
   activeShiftDate,
   autoCheckEnabled,
   onToggleAutoCheck,
+  autoPushEnabled = true,
+  onToggleAutoPush,
+  onGoogleAuthorized,
   initialTab = 'PULL',
   externalPreview,
   onUpdateExternalPreview,
@@ -193,6 +199,7 @@ export function SpreadsheetLinkModal({
     try {
       await requestGoogleSheetsAccessToken();
       setHasToken(true);
+      onGoogleAuthorized?.();
       setSuccessMsg('Akun Google terhubung dengan izin Google Sheets.');
       if (sheetConfig && autoCheckEnabled) {
         await runInspectChanges();
@@ -884,9 +891,10 @@ export function SpreadsheetLinkModal({
                       Kirim Data Terbaru dari Aplikasi Web ke Google Spreadsheet
                     </p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      Memperbarui seluruh 8 sheet (<span className="font-mono">Ringkasan</span>,{' '}
+                      Memperbarui seluruh 9 sheet (<span className="font-mono">Ringkasan</span>,{' '}
                       <span className="font-mono">Unit_BD_Aktif</span>,{' '}
                       <span className="font-mono">Riwayat_RFU</span>,{' '}
+                      <span className="font-mono">Rekap_BD_RFU</span>,{' '}
                       <span className="font-mono">ROLE_SCM</span>,{' '}
                       <span className="font-mono">Detail_Part</span>,{' '}
                       <span className="font-mono">PA_Per_Jam</span>,{' '}
@@ -904,6 +912,20 @@ export function SpreadsheetLinkModal({
                     <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
                     <span>Kirim &amp; Sinkronkan Web → Spreadsheet</span>
                   </button>
+
+                  {onToggleAutoPush && (
+                    <label className="flex items-center gap-2 pt-1 text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={autoPushEnabled}
+                        onChange={(e) => onToggleAutoPush(e.target.checked)}
+                        className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-emerald-700 focus:ring-emerald-600 cursor-pointer"
+                      />
+                      <span>
+                        Auto-sync otomatis ke Spreadsheet setiap ada input atau perubahan data di web (saat izin Google Sheets aktif)
+                      </span>
+                    </label>
+                  )}
                 </div>
               )}
 
@@ -921,7 +943,7 @@ export function SpreadsheetLinkModal({
                       Siapkan 1 Link Spreadsheet Resmi untuk Workspace Ini
                     </p>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                      Setelah dibuat, link ini dikunci menjadi satu-satunya spreadsheet resmi untuk seluruh anggota tim (berisi 8 tab: <span className="font-mono">Ringkasan</span>, <span className="font-mono">Unit_BD_Aktif</span>, <span className="font-mono">Riwayat_RFU</span>, <span className="font-mono">ROLE_SCM</span>, <span className="font-mono">Detail_Part</span>, <span className="font-mono">PA_Per_Jam</span>, <span className="font-mono">Populasi_Unit</span>, dan <span className="font-mono">Log_Aktivitas</span>).
+                      Setelah dibuat, link ini dikunci menjadi satu-satunya spreadsheet resmi untuk seluruh anggota tim (berisi 9 tab: <span className="font-mono">Ringkasan</span>, <span className="font-mono">Unit_BD_Aktif</span>, <span className="font-mono">Riwayat_RFU</span>, <span className="font-mono">Rekap_BD_RFU</span>, <span className="font-mono">ROLE_SCM</span>, <span className="font-mono">Detail_Part</span>, <span className="font-mono">PA_Per_Jam</span>, <span className="font-mono">Populasi_Unit</span>, dan <span className="font-mono">Log_Aktivitas</span>).
                     </p>
                     <button
                       type="button"

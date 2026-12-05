@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { RotateCcw, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, RotateCcw, X } from 'lucide-react';
 import {
   BD_LOCATION_SUGGESTIONS,
   BD_STATUS_CATALOG,
@@ -8,6 +8,7 @@ import {
 } from '../data/initialUnits';
 import { BdStatus, FleetUnit, PartStatus } from '../types/fleet';
 import { getCurrentTimeHHMM } from '../utils/fleetUtils';
+import { ComponentCascadeFields } from './ComponentCascadeFields';
 import { StackedMrEditor } from './MrListInput';
 import { Time24Input } from './Time24Input';
 
@@ -16,6 +17,8 @@ const MODAL_DRAFT_KEY = 'fleetbd_draft_input_bd_modal_v1';
 interface InputBdDraft {
   unitCode: string;
   jamBd: string;
+  hm: string;
+  km: string;
   lokasi: string;
   mrNumbers: string[];
   prNumber: string;
@@ -23,6 +26,10 @@ interface InputBdDraft {
   partName: string;
   partStatus: PartStatus;
   keterangan: string;
+  komponen: string;
+  subKomponen: string;
+  detailSubKomponen: string;
+  activityPerbaikan: string;
   status: BdStatus;
   picMekanik: string;
   etr: string;
@@ -38,6 +45,8 @@ function loadModalDraft(): InputBdDraft | null {
     return {
       unitCode: String(parsed.unitCode ?? ''),
       jamBd: String(parsed.jamBd ?? ''),
+      hm: String(parsed.hm ?? ''),
+      km: String(parsed.km ?? ''),
       lokasi: String(parsed.lokasi ?? ''),
       mrNumbers: Array.isArray(parsed.mrNumbers)
         ? parsed.mrNumbers.filter((x): x is string => typeof x === 'string')
@@ -47,6 +56,10 @@ function loadModalDraft(): InputBdDraft | null {
       partName: String(parsed.partName ?? ''),
       partStatus: (parsed.partStatus as PartStatus) || '',
       keterangan: String(parsed.keterangan ?? ''),
+      komponen: String(parsed.komponen ?? ''),
+      subKomponen: String(parsed.subKomponen ?? ''),
+      detailSubKomponen: String(parsed.detailSubKomponen ?? ''),
+      activityPerbaikan: String(parsed.activityPerbaikan ?? ''),
       status: (parsed.status as BdStatus) || 'B0',
       picMekanik: String(parsed.picMekanik ?? ''),
       etr: String(parsed.etr ?? ''),
@@ -81,6 +94,8 @@ interface InputBdModalProps {
   onSubmit: (payload: {
     unitCode: string;
     jamBd: string;
+    hm?: string;
+    km?: string;
     lokasi: string;
     mrNumbers: string[];
     prNumber?: string;
@@ -88,6 +103,10 @@ interface InputBdModalProps {
     partName?: string;
     partStatus?: PartStatus;
     keterangan: string;
+    komponen?: string;
+    subKomponen?: string;
+    detailSubKomponen?: string;
+    activityPerbaikan?: string;
     status: BdStatus;
     picMekanik?: string;
     etr?: string;
@@ -104,6 +123,8 @@ export function InputBdModal({
 }: InputBdModalProps) {
   const [unitCode, setUnitCode] = useState('');
   const [jamBd, setJamBd] = useState(getCurrentTimeHHMM());
+  const [hm, setHm] = useState('');
+  const [km, setKm] = useState('');
   const [lokasi, setLokasi] = useState('');
   const [mrNumbers, setMrNumbers] = useState<string[]>([]);
   const [prNumber, setPrNumber] = useState('');
@@ -111,6 +132,11 @@ export function InputBdModal({
   const [partName, setPartName] = useState('');
   const [partStatus, setPartStatus] = useState<PartStatus>('');
   const [keterangan, setKeterangan] = useState('');
+  const [komponen, setKomponen] = useState('');
+  const [subKomponen, setSubKomponen] = useState('');
+  const [detailSubKomponen, setDetailSubKomponen] = useState('');
+  const [activityPerbaikan, setActivityPerbaikan] = useState('');
+  const [showComponentFields, setShowComponentFields] = useState(false);
   const [status, setStatus] = useState<BdStatus>('B0');
   const [picMekanik, setPicMekanik] = useState('');
   const [etr, setEtr] = useState('');
@@ -124,12 +150,18 @@ export function InputBdModal({
     const saved = loadModalDraft();
     const hasMeaningfulContent = Boolean(
       saved &&
-        (saved.lokasi.trim() ||
+        (saved.hm.trim() ||
+          saved.km.trim() ||
+          saved.lokasi.trim() ||
           saved.partName.trim() ||
           saved.prNumber.trim() ||
           saved.poNumber.trim() ||
           saved.partStatus ||
           saved.keterangan.trim() ||
+          saved.komponen.trim() ||
+          saved.subKomponen.trim() ||
+          saved.detailSubKomponen.trim() ||
+          saved.activityPerbaikan.trim() ||
           saved.mrNumbers.length > 0 ||
           saved.picMekanik.trim() ||
           saved.etr.trim() ||
@@ -141,6 +173,8 @@ export function InputBdModal({
       const validSavedUnit = runningUnits.some((u) => u.code === saved.unitCode);
       setUnitCode(validSavedUnit ? saved.unitCode : initialUnitCode ?? runningUnits[0]?.code ?? '');
       setJamBd(saved.jamBd || getCurrentTimeHHMM());
+      setHm(saved.hm);
+      setKm(saved.km);
       setLokasi(saved.lokasi);
       setMrNumbers(saved.mrNumbers);
       setPrNumber(saved.prNumber);
@@ -148,6 +182,13 @@ export function InputBdModal({
       setPartName(saved.partName);
       setPartStatus(saved.partStatus);
       setKeterangan(saved.keterangan);
+      setKomponen(saved.komponen);
+      setSubKomponen(saved.subKomponen);
+      setDetailSubKomponen(saved.detailSubKomponen);
+      setActivityPerbaikan(saved.activityPerbaikan);
+      setShowComponentFields(
+        Boolean(saved.komponen.trim() || saved.activityPerbaikan.trim())
+      );
       setStatus(saved.status);
       setPicMekanik(saved.picMekanik);
       setEtr(saved.etr);
@@ -160,6 +201,8 @@ export function InputBdModal({
 
     setUnitCode(initialUnitCode ?? runningUnits[0]?.code ?? '');
     setJamBd(getCurrentTimeHHMM());
+    setHm('');
+    setKm('');
     setLokasi('');
     setMrNumbers([]);
     setPrNumber('');
@@ -167,6 +210,11 @@ export function InputBdModal({
     setPartName('');
     setPartStatus('');
     setKeterangan('');
+    setKomponen('');
+    setSubKomponen('');
+    setDetailSubKomponen('');
+    setActivityPerbaikan('');
+    setShowComponentFields(false);
     setStatus('B0');
     setPicMekanik('');
     setEtr('');
@@ -183,12 +231,18 @@ export function InputBdModal({
   useEffect(() => {
     if (!isOpen) return;
     const hasMeaningfulContent = Boolean(
-      lokasi.trim() ||
+      hm.trim() ||
+        km.trim() ||
+        lokasi.trim() ||
         partName.trim() ||
         prNumber.trim() ||
         poNumber.trim() ||
         partStatus ||
         keterangan.trim() ||
+        komponen.trim() ||
+        subKomponen.trim() ||
+        detailSubKomponen.trim() ||
+        activityPerbaikan.trim() ||
         mrNumbers.length > 0 ||
         picMekanik.trim() ||
         etr.trim() ||
@@ -199,6 +253,8 @@ export function InputBdModal({
     saveModalDraft({
       unitCode,
       jamBd,
+      hm,
+      km,
       lokasi,
       mrNumbers,
       prNumber,
@@ -206,12 +262,37 @@ export function InputBdModal({
       partName,
       partStatus,
       keterangan,
+      komponen,
+      subKomponen,
+      detailSubKomponen,
+      activityPerbaikan,
       status,
       picMekanik,
       etr,
       etrNote,
     });
-  }, [isOpen, unitCode, jamBd, lokasi, mrNumbers, prNumber, poNumber, partName, partStatus, keterangan, status, picMekanik, etr, etrNote]);
+  }, [
+    isOpen,
+    unitCode,
+    jamBd,
+    hm,
+    km,
+    lokasi,
+    mrNumbers,
+    prNumber,
+    poNumber,
+    partName,
+    partStatus,
+    keterangan,
+    komponen,
+    subKomponen,
+    detailSubKomponen,
+    activityPerbaikan,
+    status,
+    picMekanik,
+    etr,
+    etrNote,
+  ]);
 
   if (!isOpen) return null;
 
@@ -219,6 +300,8 @@ export function InputBdModal({
     clearModalDraft();
     setUnitCode(initialUnitCode ?? runningUnits[0]?.code ?? '');
     setJamBd(getCurrentTimeHHMM());
+    setHm('');
+    setKm('');
     setLokasi('');
     setMrNumbers([]);
     setPrNumber('');
@@ -226,6 +309,11 @@ export function InputBdModal({
     setPartName('');
     setPartStatus('');
     setKeterangan('');
+    setKomponen('');
+    setSubKomponen('');
+    setDetailSubKomponen('');
+    setActivityPerbaikan('');
+    setShowComponentFields(false);
     setStatus('B0');
     setPicMekanik('');
     setEtr('');
@@ -239,6 +327,8 @@ export function InputBdModal({
     const validSavedUnit = runningUnits.some((u) => u.code === otherUnitDraft.unitCode);
     setUnitCode(validSavedUnit ? otherUnitDraft.unitCode : runningUnits[0]?.code ?? '');
     setJamBd(otherUnitDraft.jamBd || getCurrentTimeHHMM());
+    setHm(otherUnitDraft.hm);
+    setKm(otherUnitDraft.km);
     setLokasi(otherUnitDraft.lokasi);
     setMrNumbers(otherUnitDraft.mrNumbers);
     setPrNumber(otherUnitDraft.prNumber);
@@ -246,6 +336,13 @@ export function InputBdModal({
     setPartName(otherUnitDraft.partName);
     setPartStatus(otherUnitDraft.partStatus);
     setKeterangan(otherUnitDraft.keterangan);
+    setKomponen(otherUnitDraft.komponen);
+    setSubKomponen(otherUnitDraft.subKomponen);
+    setDetailSubKomponen(otherUnitDraft.detailSubKomponen);
+    setActivityPerbaikan(otherUnitDraft.activityPerbaikan);
+    setShowComponentFields(
+      Boolean(otherUnitDraft.komponen.trim() || otherUnitDraft.activityPerbaikan.trim())
+    );
     setStatus(otherUnitDraft.status);
     setPicMekanik(otherUnitDraft.picMekanik);
     setEtr(otherUnitDraft.etr);
@@ -259,6 +356,8 @@ export function InputBdModal({
     const res = onSubmit({
       unitCode,
       jamBd: jamBd || getCurrentTimeHHMM(),
+      hm,
+      km,
       lokasi,
       mrNumbers,
       prNumber,
@@ -266,6 +365,10 @@ export function InputBdModal({
       partName,
       partStatus,
       keterangan,
+      komponen,
+      subKomponen,
+      detailSubKomponen,
+      activityPerbaikan,
       status,
       picMekanik,
       etr,
@@ -410,6 +513,44 @@ export function InputBdModal({
                   </option>
                 ))}
               </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="modal-hm-bd"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+              >
+                HM (Hour Meter)
+              </label>
+              <input
+                id="modal-hm-bd"
+                type="text"
+                inputMode="decimal"
+                value={hm}
+                onChange={(e) => setHm(e.target.value)}
+                placeholder="Misal: 12450"
+                className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="modal-km-bd"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+              >
+                KM (Kilometer)
+              </label>
+              <input
+                id="modal-km-bd"
+                type="text"
+                inputMode="decimal"
+                value={km}
+                onChange={(e) => setKm(e.target.value)}
+                placeholder="Misal: 84210"
+                className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
             </div>
           </div>
 
@@ -584,16 +725,67 @@ export function InputBdModal({
               htmlFor="modal-ket-bd"
               className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
             >
-              KETERANGAN
+              KETERANGAN / PROBLEM
             </label>
             <textarea
               id="modal-ket-bd"
-              rows={3}
+              rows={2}
               value={keterangan}
               onChange={(e) => setKeterangan(e.target.value)}
               placeholder="Contoh: Hose hydraulic bocor, tunggu mekanik..."
               className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
+          </div>
+
+          <div className="border border-slate-200 dark:border-slate-700 rounded-md overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowComponentFields((prev) => !prev)}
+              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+            >
+              <span>
+                Komponen, Sub Komponen &amp; Activity Perbaikan (Opsional)
+              </span>
+              {showComponentFields ? (
+                <ChevronUp className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+              )}
+            </button>
+            {showComponentFields && (
+              <div className="p-3 space-y-3 border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50">
+                <ComponentCascadeFields
+                  key="modal-bd-component"
+                  idPrefix="modal-bd"
+                  komponen={komponen}
+                  subKomponen={subKomponen}
+                  detailSubKomponen={detailSubKomponen}
+                  onChange={(next) => {
+                    setKomponen(next.komponen);
+                    setSubKomponen(next.subKomponen);
+                    setDetailSubKomponen(next.detailSubKomponen);
+                  }}
+                  labelClassName="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  inputPaddingClassName="px-2.5 py-2"
+                />
+                <div>
+                  <label
+                    htmlFor="modal-bd-activity"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    ACTIVITY PERBAIKAN
+                  </label>
+                  <textarea
+                    id="modal-bd-activity"
+                    rows={2}
+                    value={activityPerbaikan}
+                    onChange={(e) => setActivityPerbaikan(e.target.value)}
+                    placeholder="Isi rencana/progres perbaikan saat ini..."
+                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {error && <p className="text-xs font-medium text-red-600 dark:text-red-400">{error}</p>}

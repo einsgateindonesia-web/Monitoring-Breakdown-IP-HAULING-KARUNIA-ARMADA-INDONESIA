@@ -18,6 +18,7 @@ import { DashboardSummaryStrip } from './components/DashboardSummaryStrip';
 import { HistoricalBdView } from './components/HistoricalBdView';
 import { InputBdModal } from './components/InputBdModal';
 import { InputBdPanel } from './components/InputBdPanel';
+import { MarkRfuConfirmPayload, MarkRfuModal } from './components/MarkRfuModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { OnlineAuthGate } from './components/OnlineAuthGate';
 import { PdfReportModal, PdfReportMode } from './components/PdfReportModal';
@@ -49,6 +50,7 @@ import {
   getCachedWorkspaceAccessToken,
   googleProvider,
   isTransientNetworkError,
+  requestGoogleSheetsAccessToken,
   sanitizeDisplayName,
   setCachedWorkspaceAccessToken,
 } from './firebase';
@@ -56,6 +58,7 @@ import {
   inspectSpreadsheetChanges,
   SheetPullDiffPreview,
   SheetsApiError,
+  syncAllDataToSingleSpreadsheet,
 } from './services/googleSheetsService';
 import {
   allowEmailInWorkspace,
@@ -150,6 +153,7 @@ const STORAGE_KEYS = {
   hourlyOverrides: 'fleetbd_hourly_overrides_v1',
   migratedFlag: 'fleetbd_cloud_migrated_v1',
   autoCheckSheets: 'fleetbd_auto_check_sheets_v1',
+  autoPushSheets: 'fleetbd_auto_push_sheets_v1',
   lastSession: 'fleetbd_last_session_v1',
 };
 
@@ -227,6 +231,7 @@ export default function App() {
   const [mobileBoardPanel, setMobileBoardPanel] = useState<'bd' | 'running'>('bd');
   const [modalOpen, setModalOpen] = useState(false);
   const [modalUnitCode, setModalUnitCode] = useState<string | null>(null);
+  const [markRfuRecordId, setMarkRfuRecordId] = useState<string | null>(null);
   const [populationModalOpen, setPopulationModalOpen] = useState(false);
   const [uploadBdModalOpen, setUploadBdModalOpen] = useState(false);
   const [uploadHistModalOpen, setUploadHistModalOpen] = useState(false);
@@ -238,6 +243,13 @@ export default function App() {
   const [autoCheckSheets, setAutoCheckSheets] = useState<boolean>(() =>
     loadFromStorage<boolean>(STORAGE_KEYS.autoCheckSheets, true)
   );
+  const [autoPushSheets, setAutoPushSheets] = useState<boolean>(() =>
+    loadFromStorage<boolean>(STORAGE_KEYS.autoPushSheets, true)
+  );
+  const [sheetPushMutationSeq, setSheetPushMutationSeq] = useState(0);
+  const [sheetAutoSyncState, setSheetAutoSyncState] = useState<
+    'IDLE' | 'SYNCING' | 'SYNCED' | 'NEEDS_AUTH' | 'ERROR'
+  >('IDLE');
   const [sheetPullPreview, setSheetPullPreview] = useState<SheetPullDiffPreview | null>(null);
   const [isBrowserOnline, setIsBrowserOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -851,6 +863,11 @@ export default function App() {
     [masterUnits, bdUnitCodesSet]
   );
 
+  const markRfuRecord = useMemo(
+    () => bdRecords.find((r) => r.id === markRfuRecordId) ?? null,
+    [bdRecords, markRfuRecordId]
+  );
+
   const handleToggleAutoCheckSheets = useCallback((enabled: boolean) => {
     setAutoCheckSheets(enabled);
     try {
@@ -860,25 +877,66 @@ export default function App() {
     }
   }, []);
 
+  const handleToggleAutoPushSheets = useCallback((enabled: boolean) => {
+    setAutoPushSheets(enabled);
+    if (!enabled) {
+      setSheetAutoSyncState('IDLE');
+    }
+    try {
+      localStorage.setItem(STORAGE_KEYS.autoPushSheets, JSON.stringify(enabled));
+    } catch {
+      // Ignore storage quota error
+    }
+  }, []);
+
+  const triggerSheetAutoSync = useCallback(() => {
+    setSheetPushMutationSeq((prev) => prev + 1);
+  }, []);
+
   const latestBoardSnapshotRef = useRef({
     masterUnits,
+    runningUnits,
     bdRecords,
     rfuHistory,
     hourlyOverrides,
+    scmTrackingMap,
+    auditLogs,
+    targetPaPct: boardMeta.targetPaPct,
+    activeShiftDate: shiftDate,
     isOwnerOrAdmin,
     sheetModalOpen,
+    currentUser,
   });
 
   useEffect(() => {
     latestBoardSnapshotRef.current = {
       masterUnits,
+      runningUnits,
       bdRecords,
       rfuHistory,
       hourlyOverrides,
+      scmTrackingMap,
+      auditLogs,
+      targetPaPct: boardMeta.targetPaPct,
+      activeShiftDate: shiftDate,
       isOwnerOrAdmin,
       sheetModalOpen,
+      currentUser,
     };
-  }, [masterUnits, bdRecords, rfuHistory, hourlyOverrides, isOwnerOrAdmin, sheetModalOpen]);
+  }, [
+    masterUnits,
+    runningUnits,
+    bdRecords,
+    rfuHistory,
+    hourlyOverrides,
+    scmTrackingMap,
+    auditLogs,
+    boardMeta.targetPaPct,
+    shiftDate,
+    isOwnerOrAdmin,
+    sheetModalOpen,
+    currentUser,
+  ]);
 
   useEffect(() => {
     if (
@@ -937,6 +995,100 @@ export default function App() {
     };
   }, [authReady, currentUser, membership, isScmOnly, isReadOnlyViewer, sheetConfig, autoCheckSheets]);
 
+  // Debounced Auto-Sync Otomatis: push operational mutations automatically to Google Spreadsheet
+  useEffect(() => {
+    if (
+      sheetPushMutationSeq === 0 ||
+      !authReady ||
+      !currentUser ||
+      !membership ||
+      isScmOnly ||
+      isReadOnlyViewer ||
+      !sheetConfig ||
+      !autoPushSheets ||
+      !isBrowserOnline
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (cancelled) return;
+      const token = getCachedWorkspaceAccessToken();
+      if (!token) {
+        if (!cancelled) setSheetAutoSyncState('NEEDS_AUTH');
+        return;
+      }
+
+      const snap = latestBoardSnapshotRef.current;
+      if (!snap.currentUser) return;
+
+      setSheetAutoSyncState('SYNCING');
+      try {
+        const result = await syncAllDataToSingleSpreadsheet({
+          accessToken: token,
+          spreadsheetId: sheetConfig.spreadsheetId,
+          masterUnits: snap.masterUnits,
+          runningUnits: snap.runningUnits,
+          bdRecords: snap.bdRecords,
+          rfuHistory: snap.rfuHistory,
+          hourlyOverrides: snap.hourlyOverrides,
+          scmTrackingMap: snap.scmTrackingMap,
+          auditLogs: snap.auditLogs,
+          targetPaPct: snap.targetPaPct,
+          activeShiftDate: snap.activeShiftDate,
+        });
+        if (cancelled) return;
+        await updateSheetSyncStatusCloud(
+          workspaceId,
+          {
+            spreadsheetTitle: result.spreadsheetTitle,
+            lastSyncedAt: new Date().toISOString(),
+            lastRowSummary: result.lastRowSummary,
+          },
+          snap.currentUser
+        ).catch(() => {
+          // Non-blocking sync status update
+        });
+        if (!cancelled) setSheetAutoSyncState('SYNCED');
+      } catch (err) {
+        if (err instanceof SheetsApiError && (err.status === 401 || err.status === 403)) {
+          setCachedWorkspaceAccessToken(null);
+          if (!cancelled) setSheetAutoSyncState('NEEDS_AUTH');
+        } else if (!cancelled) {
+          setSheetAutoSyncState('ERROR');
+        }
+      }
+    }, 1500);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    sheetPushMutationSeq,
+    authReady,
+    currentUser,
+    membership,
+    isScmOnly,
+    isReadOnlyViewer,
+    sheetConfig,
+    autoPushSheets,
+    isBrowserOnline,
+    workspaceId,
+  ]);
+
+  const handleQuickAuthorizeAutoSync = useCallback(async () => {
+    try {
+      await requestGoogleSheetsAccessToken();
+      setSheetAutoSyncState('IDLE');
+      triggerSheetAutoSync();
+      showToast('Google Sheets terhubung — auto-sync otomatis aktif.');
+    } catch {
+      showToast('Izin Google Sheets belum diberikan. Coba buka Link Spreadsheet untuk menghubungkan.');
+    }
+  }, [triggerSheetAutoSync, showToast]);
+
   const partTrackCount = useMemo(
     () =>
       bdRecords.filter(
@@ -973,6 +1125,7 @@ export default function App() {
       const timer = setTimeout(() => {
         scmSaveDebounceRef.current.delete(bd.id);
         runCloudTask(upsertScmTrackingRecordCloud(workspaceId, nextRec, currentUser));
+        triggerSheetAutoSync();
       }, 450);
       scmSaveDebounceRef.current.set(bd.id, timer);
 
@@ -991,11 +1144,13 @@ export default function App() {
         summary: `SCM update tracking part B1 (${filledCount} baris item/MR)`,
       });
     },
-    [currentUser, isReadOnlyViewer, workspaceId, runCloudTask, logAuditDebounced]
+    [currentUser, isReadOnlyViewer, workspaceId, runCloudTask, logAuditDebounced, triggerSheetAutoSync]
   );
 
   const handleAddBd = (payload: {
     unitCode: string;
+    hm?: string;
+    km?: string;
     jamBd: string;
     lokasi: string;
     mrNumbers: string[];
@@ -1004,6 +1159,10 @@ export default function App() {
     partName?: string;
     partStatus?: PartStatus;
     keterangan: string;
+    komponen?: string;
+    subKomponen?: string;
+    detailSubKomponen?: string;
+    activityPerbaikan?: string;
     status: BdStatus;
     picMekanik?: string;
     etr?: string;
@@ -1072,6 +1231,8 @@ export default function App() {
       id: `bd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       unitCode: matchedMaster.code,
       fleetGroup: matchedMaster.fleetGroup,
+      hm: (payload.hm ?? '').trim(),
+      km: (payload.km ?? '').trim(),
       jamBd: payload.jamBd || getCurrentTimeHHMM(),
       tanggalBd: getCurrentDateYYYYMMDD(),
       lokasi: payload.lokasi.trim(),
@@ -1081,6 +1242,10 @@ export default function App() {
       partName: cleanItem,
       partLines: initialPartLines,
       keterangan: payload.keterangan.trim(),
+      komponen: (payload.komponen ?? '').trim(),
+      subKomponen: (payload.subKomponen ?? '').trim(),
+      detailSubKomponen: (payload.detailSubKomponen ?? '').trim(),
+      activityPerbaikan: (payload.activityPerbaikan ?? '').trim(),
       status: payload.status,
       picMekanik: (payload.picMekanik ?? '').trim(),
       etr: (payload.etr ?? '').trim(),
@@ -1094,6 +1259,7 @@ export default function App() {
 
     setBdRecords((prev) => [newRecord, ...prev]);
     runCloudTask(upsertBdRecordCloud(workspaceId, newRecord, currentUser));
+    triggerSheetAutoSync();
     logAudit({
       actionType: 'INPUT_BD',
       unitCode: matchedMaster.code,
@@ -1108,6 +1274,8 @@ export default function App() {
     patch: Partial<
       Pick<
         BreakdownRecord,
+        | 'hm'
+        | 'km'
         | 'jamBd'
         | 'lokasi'
         | 'mrNumbers'
@@ -1116,6 +1284,10 @@ export default function App() {
         | 'partName'
         | 'partLines'
         | 'keterangan'
+        | 'komponen'
+        | 'subKomponen'
+        | 'detailSubKomponen'
+        | 'activityPerbaikan'
         | 'status'
         | 'picMekanik'
         | 'etr'
@@ -1217,6 +1389,22 @@ export default function App() {
     const updated: BreakdownRecord = {
       ...existing,
       ...patch,
+      hm: patch.hm !== undefined ? patch.hm.trim() : existing.hm ?? '',
+      km: patch.km !== undefined ? patch.km.trim() : existing.km ?? '',
+      komponen:
+        patch.komponen !== undefined ? patch.komponen.trim() : existing.komponen ?? '',
+      subKomponen:
+        patch.subKomponen !== undefined
+          ? patch.subKomponen.trim()
+          : existing.subKomponen ?? '',
+      detailSubKomponen:
+        patch.detailSubKomponen !== undefined
+          ? patch.detailSubKomponen.trim()
+          : existing.detailSubKomponen ?? '',
+      activityPerbaikan:
+        patch.activityPerbaikan !== undefined
+          ? patch.activityPerbaikan.trim()
+          : existing.activityPerbaikan ?? '',
       mrNumbers: nextMrNumbers,
       prNumber: nextPrNumber,
       poNumber: nextPoNumber,
@@ -1230,6 +1418,7 @@ export default function App() {
 
     setBdRecords((prev) => prev.map((rec) => (rec.id === id ? updated : rec)));
     runCloudTask(upsertBdRecordCloud(workspaceId, updated, currentUser));
+    triggerSheetAutoSync();
 
     if (patch.status !== undefined && patch.status !== existing.status) {
       logAudit({
@@ -1302,14 +1491,26 @@ export default function App() {
         summary: `Update catatan part: ${patch.partNote.trim() || 'kosong'}`,
       });
     } else if (
+      patch.hm !== undefined ||
+      patch.km !== undefined ||
+      patch.komponen !== undefined ||
+      patch.subKomponen !== undefined ||
+      patch.detailSubKomponen !== undefined ||
+      patch.activityPerbaikan !== undefined ||
       patch.keterangan !== undefined ||
       patch.lokasi !== undefined ||
       patch.picMekanik !== undefined
     ) {
       const parts: string[] = [];
+      if (patch.hm !== undefined) parts.push(`HM "${patch.hm.trim() || '-'}"`);
+      if (patch.km !== undefined) parts.push(`KM "${patch.km.trim() || '-'}"`);
       if (patch.lokasi !== undefined) parts.push(`posisi "${patch.lokasi.trim() || '-'}"`);
       if (patch.picMekanik !== undefined) parts.push(`PIC "${patch.picMekanik.trim() || '-'}"`);
       if (patch.keterangan !== undefined) parts.push(`keterangan`);
+      if (patch.komponen !== undefined || patch.subKomponen !== undefined || patch.detailSubKomponen !== undefined) {
+        parts.push(`komponen`);
+      }
+      if (patch.activityPerbaikan !== undefined) parts.push(`activity perbaikan`);
       logAuditDebounced(`bd-text-${id}`, {
         actionType: 'UPDATE_BD',
         unitCode: existing.unitCode,
@@ -1318,7 +1519,13 @@ export default function App() {
     }
   };
 
-  const handleMarkRfu = (id: string) => {
+  const handleRequestMarkRfu = (id: string) => {
+    if (!currentUser || isReadOnlyViewer) return;
+    if (!bdRecords.some((r) => r.id === id)) return;
+    setMarkRfuRecordId(id);
+  };
+
+  const handleConfirmMarkRfu = (id: string, payload: MarkRfuConfirmPayload) => {
     if (!currentUser || isReadOnlyViewer) return;
     const target = bdRecords.find((r) => r.id === id);
     if (!target) return;
@@ -1330,24 +1537,26 @@ export default function App() {
       id: `rfu-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
       unitCode: target.unitCode,
       fleetGroup: target.fleetGroup,
+      hm: payload.hm.trim(),
+      km: payload.km.trim(),
       jamBd: target.jamBd,
       tanggalBd: target.tanggalBd,
-      jamRfu: getCurrentTimeHHMM(),
-      tanggalRfu: getCurrentDateYYYYMMDD(),
-      lokasi: target.lokasi ?? '',
+      jamRfu: payload.jamRfu || getCurrentTimeHHMM(),
+      tanggalRfu: payload.tanggalRfu || getCurrentDateYYYYMMDD(),
+      lokasi: payload.lokasi.trim(),
       mrNumbers: normalizeMrList(target.mrNumbers),
       prNumber: (target.prNumber ?? '').trim().toUpperCase(),
       poNumber: (target.poNumber ?? '').trim().toUpperCase(),
       partName: (target.partName ?? '').trim(),
       partLines: getNonEmptyPartLines(target),
-      keterangan: target.keterangan,
-      komponen: '',
-      subKomponen: '',
-      detailSubKomponen: '',
-      activityPerbaikan: '',
-      lastStatus: target.status,
-      picMekanik: target.picMekanik ?? '',
-      etr: target.etr ?? '',
+      keterangan: payload.keterangan.trim(),
+      komponen: payload.komponen.trim(),
+      subKomponen: payload.subKomponen.trim(),
+      detailSubKomponen: payload.detailSubKomponen.trim(),
+      activityPerbaikan: payload.activityPerbaikan.trim(),
+      lastStatus: payload.lastStatus,
+      picMekanik: payload.picMekanik.trim(),
+      etr: payload.etr.trim(),
       etrNote: target.etrNote ?? '',
       partStatus: normalizePartStatus(target.partStatus),
       waitingPartMinutes: split.waitingPartMinutes,
@@ -1373,10 +1582,11 @@ export default function App() {
         upsertRfuRecordsCloud(workspaceId, [historyEntry], boardMeta.rfuMonths, currentUser),
       ])
     );
+    triggerSheetAutoSync();
     logAudit({
       actionType: 'MARK_RFU',
       unitCode: target.unitCode,
-      summary: `Unit dinyatakan RFU pada ${historyEntry.jamRfu} (status terakhir ${target.status})`,
+      summary: `Unit dinyatakan RFU pada ${historyEntry.jamRfu} (status terakhir ${historyEntry.lastStatus})`,
     });
     showToast(`${target.unitCode} selesai (RFU) dan dikembalikan ke Unit Running.`);
   };
@@ -1399,6 +1609,7 @@ export default function App() {
         deleteScmTrackingRecordCloud(workspaceId, id, currentUser),
       ])
     );
+    triggerSheetAutoSync();
     logAudit({
       actionType: 'CANCEL_BD',
       unitCode: target.unitCode,
@@ -1436,6 +1647,7 @@ export default function App() {
 
     setMasterUnits((prev) => [...prev, newUnit]);
     runCloudTask(upsertFleetUnitsCloud(workspaceId, [newUnit], currentUser));
+    triggerSheetAutoSync();
     logAudit({
       actionType: 'FLEET_MASTER',
       unitCode: code,
@@ -1481,6 +1693,7 @@ export default function App() {
             : Promise.resolve(),
         ])
       );
+      triggerSheetAutoSync();
       logAudit({
         actionType: 'FLEET_MASTER',
         summary: `Mengganti populasi armada menjadi ${nextUnits.length} unit`,
@@ -1515,6 +1728,7 @@ export default function App() {
     const totalAfter = masterUnits.length + addedUnits.length;
     setMasterUnits((prev) => [...prev, ...addedUnits]);
     runCloudTask(upsertFleetUnitsCloud(workspaceId, addedUnits, currentUser));
+    triggerSheetAutoSync();
     logAudit({
       actionType: 'FLEET_MASTER',
       summary: `Menambah ${addedUnits.length} unit baru ke populasi armada (Total ${totalAfter})`,
@@ -1572,6 +1786,7 @@ export default function App() {
           : Promise.resolve(),
       ])
     );
+    triggerSheetAutoSync();
 
     logAudit({
       actionType: 'FLEET_MASTER',
@@ -1602,6 +1817,7 @@ export default function App() {
         ...removedBds.map((rec) => deleteBdRecordCloud(workspaceId, rec.id, currentUser)),
       ])
     );
+    triggerSheetAutoSync();
     logAudit({
       actionType: 'FLEET_MASTER',
       unitCode: target.code,
@@ -1627,6 +1843,7 @@ export default function App() {
           : Promise.resolve(),
       ])
     );
+    triggerSheetAutoSync();
     logAudit({
       actionType: 'FLEET_MASTER',
       summary: `Mengembalikan populasi armada ke ${INITIAL_FLEET_UNITS.length} unit standar awal`,
@@ -1690,6 +1907,7 @@ export default function App() {
     runCloudTask(
       setHourlyOverrideCloud(workspaceId, override, boardMeta.hourlyMonths, currentUser)
     );
+    triggerSheetAutoSync();
     logAuditDebounced(`hourly-${key}`, {
       actionType: 'HOURLY_OVERRIDE',
       summary: `Koreksi PA slot #${slot.slotIndex + 1} (${slot.shiftDate}): Pop ${slot.totalPopulasi}, BD ${slot.bdCount}`,
@@ -1706,6 +1924,7 @@ export default function App() {
       return { ...prev, [mKey]: monthMap };
     });
     runCloudTask(clearHourlyOverrideCloud(workspaceId, key, currentUser));
+    triggerSheetAutoSync();
     logAudit({
       actionType: 'HOURLY_OVERRIDE',
       summary: `Reset koreksi manual PA jam (${key.replace('__', ' slot #')}) ke hitungan otomatis`,
@@ -1717,6 +1936,7 @@ export default function App() {
     const clamped = Math.min(100, Math.max(50, Math.round(nextTarget * 10) / 10));
     setBoardMeta((prev) => ({ ...prev, targetPaPct: clamped }));
     runCloudTask(updateTargetPaCloud(workspaceId, clamped, currentUser));
+    triggerSheetAutoSync();
     logAudit({
       actionType: 'TARGET_PA',
       summary: `Mengubah Target PA harian menjadi ${clamped}%`,
@@ -1747,6 +1967,9 @@ export default function App() {
     const updated: RfuHistoryRecord = {
       ...existing,
       ...patch,
+      hm: patch.hm !== undefined ? patch.hm.trim() : existing.hm ?? '',
+      km: patch.km !== undefined ? patch.km.trim() : existing.km ?? '',
+      etr: patch.etr !== undefined ? patch.etr.trim() : existing.etr ?? '',
       tanggalRfu: safeTanggalRfu,
       mrNumbers:
         patch.mrNumbers !== undefined
@@ -1781,6 +2004,7 @@ export default function App() {
         await upsertRfuRecordsCloud(workspaceId, [updated], boardMeta.rfuMonths, currentUser);
       })()
     );
+    triggerSheetAutoSync();
     logAudit({
       actionType: 'RFU_HISTORY',
       unitCode: updated.unitCode,
@@ -1791,6 +2015,8 @@ export default function App() {
 
   const handleAddRfuHistory = (payload: {
     unitCode: string;
+    hm?: string;
+    km?: string;
     tanggalBd: string;
     jamBd: string;
     tanggalRfu: string;
@@ -1804,6 +2030,7 @@ export default function App() {
     activityPerbaikan: string;
     lastStatus: BdStatus;
     picMekanik?: string;
+    etr?: string;
   }): { ok: boolean; message?: string } => {
     if (!currentUser) return { ok: false, message: 'Sesi login tidak aktif.' };
     if (isReadOnlyViewer) {
@@ -1818,6 +2045,8 @@ export default function App() {
       id: `rfu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       unitCode: code,
       fleetGroup: detectFleetGroup(code),
+      hm: (payload.hm ?? '').trim(),
+      km: (payload.km ?? '').trim(),
       tanggalBd: payload.tanggalBd || getCurrentDateYYYYMMDD(),
       jamBd: payload.jamBd || getCurrentTimeHHMM(),
       tanggalRfu: payload.tanggalRfu || getCurrentDateYYYYMMDD(),
@@ -1831,6 +2060,7 @@ export default function App() {
       activityPerbaikan: payload.activityPerbaikan.trim(),
       lastStatus: payload.lastStatus,
       picMekanik: (payload.picMekanik ?? '').trim(),
+      etr: (payload.etr ?? '').trim(),
     };
 
     const mKey = getMonthKeyFromDate(newEntry.tanggalRfu);
@@ -1839,6 +2069,7 @@ export default function App() {
       [mKey]: { ...(prev[mKey] ?? {}), [newEntry.id]: newEntry },
     }));
     runCloudTask(upsertRfuRecordsCloud(workspaceId, [newEntry], boardMeta.rfuMonths, currentUser));
+    triggerSheetAutoSync();
     logAudit({
       actionType: 'RFU_HISTORY',
       unitCode: code,
@@ -1859,6 +2090,7 @@ export default function App() {
       return { ...prev, [mKey]: monthCopy };
     });
     runCloudTask(deleteRfuRecordCloud(workspaceId, target, currentUser));
+    triggerSheetAutoSync();
     logAudit({
       actionType: 'RFU_HISTORY',
       unitCode: target.unitCode,
@@ -2040,6 +2272,7 @@ export default function App() {
           : Promise.resolve(),
       ])
     );
+    triggerSheetAutoSync();
 
     const parts: string[] = [];
     if (addedBdCount > 0) parts.push(`${addedBdCount} BD baru`);
@@ -2146,6 +2379,7 @@ export default function App() {
         upsertRfuRecordsCloud(workspaceId, newEntries, boardMeta.rfuMonths, currentUser),
       ])
     );
+    triggerSheetAutoSync();
 
     const summaryParts = [`${newEntries.length} catatan histori diimpor`];
     if (skippedCount > 0) summaryParts.push(`${skippedCount} duplikat dilewati`);
@@ -2430,6 +2664,37 @@ export default function App() {
             )}
             {!isScmOnly && !isReadOnlyViewer && (
               <>
+                {sheetConfig && autoPushSheets && sheetAutoSyncState === 'SYNCING' && (
+                  <span className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 whitespace-nowrap shrink-0">
+                    <RefreshCw className="w-3 h-3 animate-spin" aria-hidden="true" />
+                    <span>Auto-Sync Sheet...</span>
+                  </span>
+                )}
+                {sheetConfig && autoPushSheets && sheetAutoSyncState === 'SYNCED' && (
+                  <span className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 whitespace-nowrap shrink-0">
+                    <span>Sheet Auto-Synced</span>
+                  </span>
+                )}
+                {sheetConfig && autoPushSheets && sheetAutoSyncState === 'NEEDS_AUTH' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleQuickAuthorizeAutoSync()}
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-950 border border-amber-300 dark:border-amber-800 rounded cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Aktifkan Auto-Sync Sheet</span>
+                  </button>
+                )}
+                {sheetConfig && autoPushSheets && sheetAutoSyncState === 'ERROR' && (
+                  <button
+                    type="button"
+                    onClick={triggerSheetAutoSync}
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-2.5 py-1 text-[11px] font-semibold text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/60 hover:bg-red-100 dark:hover:bg-red-950 border border-red-200 dark:border-red-800 rounded cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                    <span>Ulangi Auto-Sync Sheet</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -2605,7 +2870,7 @@ export default function App() {
                   bdRecords={bdRecords}
                   onAddBd={handleAddBd}
                   onUpdateBd={handleUpdateBd}
-                  onMarkRfu={handleMarkRfu}
+                  onMarkRfu={handleRequestMarkRfu}
                   onCancelBd={handleCancelBd}
                   onCopyWaReport={() => void handleCopyWaReport()}
                   onExportCsv={() => exportBoardCsv(runningUnits, bdRecords)}
@@ -2707,6 +2972,7 @@ export default function App() {
               );
               setRfuByMonth({});
               runCloudTask(clearAllRfuMonthsCloud(workspaceId, allMonths, currentUser));
+              triggerSheetAutoSync();
               logAudit({
                 actionType: 'RFU_HISTORY',
                 summary: `Membersihkan seluruh catatan riwayat RFU`,
@@ -2758,6 +3024,13 @@ export default function App() {
             runningUnits={runningUnits}
             onClose={() => setModalOpen(false)}
             onSubmit={handleAddBd}
+          />
+
+          <MarkRfuModal
+            isOpen={Boolean(markRfuRecord)}
+            record={markRfuRecord}
+            onClose={() => setMarkRfuRecordId(null)}
+            onConfirm={handleConfirmMarkRfu}
           />
 
           <PopulationManagerModal
@@ -2911,12 +3184,20 @@ export default function App() {
             activeShiftDate={shiftDate}
             autoCheckEnabled={autoCheckSheets}
             onToggleAutoCheck={handleToggleAutoCheckSheets}
+            autoPushEnabled={autoPushSheets}
+            onToggleAutoPush={handleToggleAutoPushSheets}
+            onGoogleAuthorized={() => {
+              if (sheetAutoSyncState === 'NEEDS_AUTH' || sheetPushMutationSeq > 0) {
+                triggerSheetAutoSync();
+              }
+            }}
             initialTab={sheetModalInitialTab}
             externalPreview={sheetPullPreview}
             onUpdateExternalPreview={setSheetPullPreview}
             onApplyPulledChanges={handleApplyPulledChanges}
             onSaveInitialSheetConfig={async (payload) => {
               await saveInitialSheetConfigCloud(workspaceId, payload, currentUser);
+              setSheetAutoSyncState('SYNCED');
               logAudit({
                 actionType: 'SHEET_SYNC',
                 summary: `Menyiapkan 1 Link Spreadsheet resmi (${payload.lastRowSummary})`,
@@ -2925,6 +3206,7 @@ export default function App() {
             }}
             onUpdateSheetSyncStatus={async (payload) => {
               await updateSheetSyncStatusCloud(workspaceId, payload, currentUser);
+              setSheetAutoSyncState('SYNCED');
               logAudit({
                 actionType: 'SHEET_SYNC',
                 summary: `Sinkronisasi data ke Spreadsheet resmi (${payload.lastRowSummary})`,
