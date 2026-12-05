@@ -37,6 +37,11 @@ import {
   UnitPaPeriodSelection,
   UnitPaRow,
 } from '../utils/unitPaUtils';
+import {
+  getBdStatusHexColor,
+  UnitPaChartsSection,
+  UnitPaDonutSvg,
+} from './UnitPaChartsSection';
 
 interface UnitPaDashboardViewProps {
   masterUnits: FleetUnit[];
@@ -121,7 +126,6 @@ export function UnitPaDashboardView({
   const [conditionFilter, setConditionFilter] = useState<UnitConditionFilter>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | BdStatus>('ALL');
   const [sortMode, setSortMode] = useState<UnitSortMode>('PA_ASC');
-  const [showAllStatuses, setShowAllStatuses] = useState(false);
 
   const [detailUnitCode, setDetailUnitCode] = useState<string | null>(null);
   const [printModalOpen, setPrintModalOpen] = useState(false);
@@ -153,18 +157,13 @@ export function UnitPaDashboardView({
     [masterUnits, bdRecords, rfuHistory, selection, targetPaPct, nowMs]
   );
 
-  const visibleStatuses = useMemo(() => {
-    const activeOnes = report.statusDistribution.filter((s) => s.totalMinutes > 0);
-    if (showAllStatuses || activeOnes.length === 0) {
-      return report.statusDistribution;
-    }
-    return [...activeOnes].sort((a, b) => b.totalMinutes - a.totalMinutes);
-  }, [report.statusDistribution, showAllStatuses]);
-
-  const maxStatusMinutes = useMemo(() => {
-    const maxVal = Math.max(...report.statusDistribution.map((s) => s.totalMinutes), 0);
-    return maxVal > 0 ? maxVal : 1;
-  }, [report.statusDistribution]);
+  const activePrintStatuses = useMemo(
+    () =>
+      [...report.statusDistribution]
+        .filter((s) => s.totalMinutes > 0)
+        .sort((a, b) => b.totalMinutes - a.totalMinutes),
+    [report.statusDistribution]
+  );
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toUpperCase();
@@ -532,200 +531,18 @@ export function UnitPaDashboardView({
         </div>
       </section>
 
-      {/* Analytical Row: Status BD Distribution with Hours + Worst PA Units */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* Left: Distribusi Status Unit BD & Durasi Jam */}
-        <section className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden flex flex-col">
-          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Distribusi Status Unit BD &amp; Durasi Jam
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Akumulasi jam BD per status ({report.windowLabel}) · Klik status untuk menyaring tabel unit
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              {statusFilter !== 'ALL' && (
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter('ALL')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 rounded-md cursor-pointer whitespace-nowrap"
-                >
-                  <X className="w-3 h-3" aria-hidden="true" />
-                  <span>Reset Filter {statusFilter}</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setShowAllStatuses((prev) => !prev)}
-                className="px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer whitespace-nowrap"
-              >
-                {showAllStatuses ? 'Tampilkan Yang Ada BD' : 'Semua 12 Status'}
-              </button>
-            </div>
-          </div>
-
-          <div className="divide-y divide-slate-100 dark:divide-slate-800 flex-1">
-            {visibleStatuses.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                Tidak ada kejadian breakdown pada periode ini.
-              </div>
-            ) : (
-              visibleStatuses.map((st) => {
-                const isSelected = statusFilter === st.code;
-                const widthPct =
-                  st.totalMinutes > 0
-                    ? Math.max(3, (st.totalMinutes / maxStatusMinutes) * 100)
-                    : 0;
-                const unitPreview = st.unitBreakdowns
-                  .slice(0, 4)
-                  .map((u) => `${u.unitCode} (${formatDurationId(u.minutes)})`)
-                  .join(' · ');
-                const extraUnitCount = Math.max(0, st.unitBreakdowns.length - 4);
-
-                return (
-                  <button
-                    key={st.code}
-                    type="button"
-                    onClick={() =>
-                      setStatusFilter((prev) => (prev === st.code ? 'ALL' : st.code))
-                    }
-                    className={`w-full text-left px-4 py-2.5 transition-colors cursor-pointer block ${
-                      isSelected
-                        ? 'bg-blue-50/70 dark:bg-blue-950/40'
-                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <div className="min-w-0 flex items-baseline gap-2">
-                        <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100 w-8 shrink-0">
-                          {st.code}
-                        </span>
-                        <span className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate">
-                          {st.label}
-                        </span>
-                      </div>
-
-                      <div className="flex items-baseline gap-2.5 text-xs font-mono tabular-nums shrink-0">
-                        <span className="text-slate-500 dark:text-slate-400">
-                          {st.unitCount} unit / {st.eventCount}x
-                        </span>
-                        <span className="font-bold text-slate-900 dark:text-slate-100">
-                          {st.totalMinutes > 0 ? formatDurationId(st.totalMinutes) : '0m'}
-                        </span>
-                        <span className="text-slate-500 dark:text-slate-400">
-                          ({formatHoursDecimalId(st.totalMinutes)})
-                        </span>
-                        <span className="w-12 text-right font-semibold text-blue-700 dark:text-blue-400">
-                          {st.shareOfBdPct.toFixed(1)}%
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-1.5 h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-sm overflow-hidden">
-                      <div
-                        className={`h-full transition-all duration-200 ${
-                          isSelected
-                            ? 'bg-blue-700 dark:bg-blue-400'
-                            : st.code === 'B1'
-                            ? 'bg-red-600 dark:bg-red-500'
-                            : st.code === 'BS'
-                            ? 'bg-teal-600 dark:bg-teal-500'
-                            : 'bg-slate-700 dark:bg-slate-400'
-                        }`}
-                        style={{ width: `${widthPct}%` }}
-                      />
-                    </div>
-
-                    {unitPreview && (
-                      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
-                        {unitPreview}
-                        {extraUnitCount > 0 ? ` · +${extraUnitCount} unit lain` : ''}
-                      </p>
-                    )}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </section>
-
-        {/* Right: Top Worst PA Units */}
-        <section className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden flex flex-col">
-          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Peringkat Unit PA Terendah
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Top {report.worstUnits.length || 0} unit dengan jam BD terbesar di periode terpilih
-            </p>
-          </div>
-
-          <div className="divide-y divide-slate-100 dark:divide-slate-800 flex-1">
-            {report.worstUnits.length === 0 ? (
-              <div className="p-6 text-center space-y-1">
-                <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-                  100.0% Physical Availability
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Seluruh {report.totalFleetCount} unit beroperasi tanpa downtime BD pada periode ini.
-                </p>
-              </div>
-            ) : (
-              report.worstUnits.map((unit, idx) => {
-                const statusSummary = unit.statusSlices
-                  .map((s) => `${s.status}: ${formatDurationId(s.minutes)}`)
-                  .join(' · ');
-
-                return (
-                  <button
-                    key={unit.unitCode}
-                    type="button"
-                    onClick={() => setDetailUnitCode(unit.unitCode)}
-                    className="w-full text-left px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer block"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0 flex items-baseline gap-2">
-                        <span className="font-mono text-xs text-slate-400 dark:text-slate-500 w-5 shrink-0 tabular-nums">
-                          #{idx + 1}
-                        </span>
-                        <span className="font-mono text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
-                          {unit.unitCode}
-                        </span>
-                        <span className="text-xs text-slate-500 dark:text-slate-400">
-                          {unit.fleetGroup}
-                          {unit.currentState === 'BD' && unit.activeBdStatus
-                            ? ` · BD Aktif (${unit.activeBdStatus})`
-                            : ''}
-                        </span>
-                      </div>
-
-                      <div className="text-right font-mono tabular-nums shrink-0">
-                        <span
-                          className={`text-sm font-bold ${getPaTextTone(
-                            unit.paPct,
-                            targetPaPct
-                          )}`}
-                        >
-                          {unit.paPct.toFixed(1)}%
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                      <span className="truncate">{statusSummary}</span>
-                      <span className="font-mono font-medium text-slate-700 dark:text-slate-300 shrink-0">
-                        BD {formatDurationId(unit.bdMinutes)} ({formatHoursDecimalId(unit.bdMinutes)})
-                      </span>
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </section>
-      </div>
+      {/* Visual Charts: Donut Status BD, Stacked Bar Worst Units, & 75-Unit Health Heatmap */}
+      <UnitPaChartsSection
+        report={report}
+        targetPaPct={targetPaPct}
+        statusFilter={statusFilter}
+        groupFilter={groupFilter}
+        onToggleStatusFilter={(code) =>
+          setStatusFilter((prev) => (prev === code ? 'ALL' : code))
+        }
+        onResetStatusFilter={() => setStatusFilter('ALL')}
+        onSelectUnit={(unitCode) => setDetailUnitCode(unitCode)}
+      />
 
       {/* Main Unit PA Table Section */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
@@ -1276,52 +1093,82 @@ export function UnitPaDashboardView({
                     </div>
                   </div>
 
-                  {/* Block 2: Distribusi Status BD */}
-                  <div data-pdf-block="status-dist" className="space-y-1.5">
+                  {/* Block 2: Distribusi Status BD + Donut Chart */}
+                  <div data-pdf-block="status-dist" className="space-y-2">
                     <h3 className="text-xs font-bold uppercase tracking-wide text-slate-800">
-                      Distribusi Status Unit BD &amp; Durasi Jam
+                      Diagram &amp; Distribusi Status Unit BD &amp; Durasi Jam
                     </h3>
-                    <table className="w-full text-[11px] border-collapse border border-slate-300">
-                      <thead>
-                        <tr className="bg-slate-100 text-slate-800">
-                          <th className="border border-slate-300 px-2 py-1 text-left">Kode</th>
-                          <th className="border border-slate-300 px-2 py-1 text-left">
-                            Status Breakdown
-                          </th>
-                          <th className="border border-slate-300 px-2 py-1 text-right">
-                            Unit / Kejadian
-                          </th>
-                          <th className="border border-slate-300 px-2 py-1 text-right">
-                            Total Jam BD
-                          </th>
-                          <th className="border border-slate-300 px-2 py-1 text-right">
-                            Porsi Jam
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {report.statusDistribution
-                          .filter((s) => s.totalMinutes > 0)
-                          .map((st) => (
-                            <tr key={st.code}>
-                              <td className="border border-slate-300 px-2 py-1 font-mono font-bold">
-                                {st.code}
-                              </td>
-                              <td className="border border-slate-300 px-2 py-1">{st.label}</td>
-                              <td className="border border-slate-300 px-2 py-1 text-right font-mono tabular-nums">
-                                {st.unitCount} unit / {st.eventCount}x
-                              </td>
-                              <td className="border border-slate-300 px-2 py-1 text-right font-mono font-semibold tabular-nums">
-                                {formatDurationId(st.totalMinutes)} (
-                                {formatHoursDecimalId(st.totalMinutes)})
-                              </td>
-                              <td className="border border-slate-300 px-2 py-1 text-right font-mono tabular-nums">
-                                {st.shareOfBdPct.toFixed(1)}%
+                    <div className="grid grid-cols-[168px_1fr] gap-4 items-center">
+                      <div className="flex justify-center">
+                        <UnitPaDonutSvg
+                          activeStatuses={activePrintStatuses}
+                          totalBdMinutes={report.totalBdUnitMinutes}
+                          avgPaPct={report.avgPaPct}
+                          hasStarted={report.hasStarted}
+                          selectedStatus="ALL"
+                          hoveredStatus={null}
+                          size={160}
+                          interactive={false}
+                          forceLight={true}
+                        />
+                      </div>
+                      <table className="w-full text-[11px] border-collapse border border-slate-300">
+                        <thead>
+                          <tr className="bg-slate-100 text-slate-800">
+                            <th className="border border-slate-300 px-2 py-1 text-left">Kode</th>
+                            <th className="border border-slate-300 px-2 py-1 text-left">
+                              Status Breakdown
+                            </th>
+                            <th className="border border-slate-300 px-2 py-1 text-right">
+                              Unit / Kejadian
+                            </th>
+                            <th className="border border-slate-300 px-2 py-1 text-right">
+                              Total Jam BD
+                            </th>
+                            <th className="border border-slate-300 px-2 py-1 text-right">
+                              Porsi Jam
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {activePrintStatuses.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={5}
+                                className="border border-slate-300 px-2 py-3 text-center text-slate-500"
+                              >
+                                Tidak ada kejadian breakdown pada periode ini.
                               </td>
                             </tr>
-                          ))}
-                      </tbody>
-                    </table>
+                          ) : (
+                            activePrintStatuses.map((st) => (
+                              <tr key={st.code}>
+                                <td className="border border-slate-300 px-2 py-1 font-mono font-bold">
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <span
+                                      className="inline-block w-2 h-2 rounded-[2px]"
+                                      style={{ backgroundColor: getBdStatusHexColor(st.code) }}
+                                    />
+                                    <span>{st.code}</span>
+                                  </span>
+                                </td>
+                                <td className="border border-slate-300 px-2 py-1">{st.label}</td>
+                                <td className="border border-slate-300 px-2 py-1 text-right font-mono tabular-nums">
+                                  {st.unitCount} unit / {st.eventCount}x
+                                </td>
+                                <td className="border border-slate-300 px-2 py-1 text-right font-mono font-semibold tabular-nums">
+                                  {formatDurationId(st.totalMinutes)} (
+                                  {formatHoursDecimalId(st.totalMinutes)})
+                                </td>
+                                <td className="border border-slate-300 px-2 py-1 text-right font-mono tabular-nums">
+                                  {st.shareOfBdPct.toFixed(1)}%
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
 
                   {/* Block 3: Tabel PA Semua Unit */}
