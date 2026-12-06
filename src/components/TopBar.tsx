@@ -111,6 +111,17 @@ export function TopBar({
               </button>
               <button
                 type="button"
+                onClick={() => onChangeTab('forecast_pa')}
+                className={`py-4 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none ${
+                  activeTab === 'forecast_pa'
+                    ? 'border-blue-700 dark:border-blue-400 text-blue-700 dark:text-blue-400 font-semibold'
+                    : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                Forecast PA
+              </button>
+              <button
+                type="button"
                 onClick={() => onChangeTab('riwayat')}
                 className={`py-4 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums focus-visible:outline-none ${
                   activeTab === 'riwayat'

@@ -1,4 +1,4 @@
-import { BarChart3, ClipboardList, FileClock, Gauge, History, PackageCheck, Plus, Truck } from 'lucide-react';
+import { BarChart3, ClipboardList, FileClock, Gauge, History, PackageCheck, Plus, TrendingUp, Truck } from 'lucide-react';
 import { ActiveTab } from '../types/fleet';
 
 interface MobileBottomNavProps {
@@ -51,7 +51,7 @@ export function MobileBottomNav({
       aria-label="Navigasi Mobile"
       className="no-print md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe"
     >
-      <div className={`grid ${isReadOnlyViewer ? 'grid-cols-7' : 'grid-cols-8'} items-center h-14 px-0.5`}>
+      <div className={`grid ${isReadOnlyViewer ? 'grid-cols-8' : 'grid-cols-9'} items-center h-14 px-0.5`}>
         <button
           type="button"
           onClick={() => onChangeTab('board')}
@@ -121,6 +121,19 @@ export function MobileBottomNav({
         >
           <Gauge className="w-3.5 h-3.5" aria-hidden="true" />
           <span className="text-[9px] leading-none whitespace-nowrap">PA Unit</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onChangeTab('forecast_pa')}
+          className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-md cursor-pointer transition-colors ${
+            activeTab === 'forecast_pa'
+              ? 'text-blue-700 dark:text-blue-400 font-semibold'
+              : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
+          <span className="text-[9px] leading-none whitespace-nowrap">Forecast</span>
         </button>
 
         <button

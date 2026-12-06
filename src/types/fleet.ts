@@ -116,6 +116,7 @@ export type ActiveTab =
   | 'scm_role'
   | 'dashboard'
   | 'unit_pa'
+  | 'forecast_pa'
   | 'riwayat'
   | 'historical';
 

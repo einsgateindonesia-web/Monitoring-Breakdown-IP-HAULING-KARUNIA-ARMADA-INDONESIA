@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AreaDashboardBdView } from './components/AreaDashboardBdView';
 import { AuditLogModal } from './components/AuditLogModal';
 import { DashboardSummaryStrip } from './components/DashboardSummaryStrip';
+import { ForecastPaView } from './components/ForecastPaView';
 import { HistoricalBdView } from './components/HistoricalBdView';
 import { InputBdModal } from './components/InputBdModal';
 import { InputBdPanel } from './components/InputBdPanel';
@@ -2973,6 +2974,16 @@ export default function App() {
 
         {!isScmOnly && activeTab === 'unit_pa' && (
           <UnitPaDashboardView
+            masterUnits={masterUnits}
+            bdRecords={bdRecords}
+            rfuHistory={rfuHistory}
+            targetPaPct={boardMeta.targetPaPct}
+            onBackToBoard={() => handleTabChange('board')}
+          />
+        )}
+
+        {!isScmOnly && activeTab === 'forecast_pa' && (
+          <ForecastPaView
             masterUnits={masterUnits}
             bdRecords={bdRecords}
             rfuHistory={rfuHistory}
