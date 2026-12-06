@@ -251,15 +251,29 @@ function makeCellStyleRequest(
     fields.push('userEnteredFormat.numberFormat');
   }
 
-  const textFormat: Record<string, unknown> = {
-    fontFamily: 'Roboto',
-  };
-  if (options.fg) textFormat.foregroundColor = options.fg;
-  if (options.bold !== undefined) textFormat.bold = options.bold;
-  if (options.italic !== undefined) textFormat.italic = options.italic;
-  if (options.fontSize !== undefined) textFormat.fontSize = options.fontSize;
-  userEnteredFormat.textFormat = textFormat;
-  fields.push('userEnteredFormat.textFormat');
+  if (options.fg || options.bold !== undefined || options.italic !== undefined || options.fontSize !== undefined) {
+    const textFormat: Record<string, unknown> = {
+      fontFamily: 'Roboto',
+    };
+    fields.push('userEnteredFormat.textFormat.fontFamily');
+    if (options.fg) {
+      textFormat.foregroundColor = options.fg;
+      fields.push('userEnteredFormat.textFormat.foregroundColor');
+    }
+    if (options.bold !== undefined) {
+      textFormat.bold = options.bold;
+      fields.push('userEnteredFormat.textFormat.bold');
+    }
+    if (options.italic !== undefined) {
+      textFormat.italic = options.italic;
+      fields.push('userEnteredFormat.textFormat.italic');
+    }
+    if (options.fontSize !== undefined) {
+      textFormat.fontSize = Math.round(options.fontSize);
+      fields.push('userEnteredFormat.textFormat.fontSize');
+    }
+    userEnteredFormat.textFormat = textFormat;
+  }
 
   return {
     repeatCell: {
@@ -1135,7 +1149,7 @@ export async function syncAllDataToSingleSpreadsheet(
             backgroundColor: SHEET_COLORS.white,
             textFormat: {
               fontFamily: 'Roboto',
-              fontSize: 9.5,
+              fontSize: 10,
               bold: false,
               italic: false,
               foregroundColor: SHEET_COLORS.slateText,
@@ -1228,7 +1242,7 @@ export async function syncAllDataToSingleSpreadsheet(
             makeCellStyleRequest(sheetId, r, r + 1, 0, colCount, {
               bg: SHEET_COLORS.zebra,
               fg: SHEET_COLORS.slateText,
-              fontSize: 9.5,
+              fontSize: 10,
             })
           );
         }
@@ -1504,7 +1518,7 @@ export async function syncAllDataToSingleSpreadsheet(
         bg: SHEET_COLORS.slateSoft,
         fg: SHEET_COLORS.slateMuted,
         italic: true,
-        fontSize: 9.5,
+        fontSize: 9,
         hAlign: 'LEFT',
       }),
       makeCellStyleRequest(ringkasanSheetId, 3, 4, 0, 3, {
@@ -1525,14 +1539,14 @@ export async function syncAllDataToSingleSpreadsheet(
         bg: SHEET_COLORS.blueBg,
         fg: SHEET_COLORS.navy,
         bold: true,
-        fontSize: 9.5,
+        fontSize: 10,
         hAlign: 'CENTER',
       }),
       makeCellStyleRequest(ringkasanSheetId, 4, 5, 4, 7, {
         bg: SHEET_COLORS.blueBg,
         fg: SHEET_COLORS.navy,
         bold: true,
-        fontSize: 9.5,
+        fontSize: 10,
         hAlign: 'CENTER',
       }),
       // Right Sub-section header (Row 7 & Row 8)
@@ -1540,14 +1554,14 @@ export async function syncAllDataToSingleSpreadsheet(
         bg: SHEET_COLORS.slateDark,
         fg: SHEET_COLORS.white,
         bold: true,
-        fontSize: 9.5,
+        fontSize: 10,
         hAlign: 'LEFT',
       }),
       makeCellStyleRequest(ringkasanSheetId, 8, 9, 4, 7, {
         bg: SHEET_COLORS.slateSoft,
         fg: SHEET_COLORS.navy,
         bold: true,
-        fontSize: 9.5,
+        fontSize: 10,
         hAlign: 'CENTER',
       })
     );
@@ -1888,20 +1902,9 @@ export async function syncAllDataToSingleSpreadsheet(
             makeCellStyleRequest(rekapSheetId, r, r + 1, 0, 14, {
               bg: statusStyle.rowSoft,
               fg: SHEET_COLORS.slateText,
-              fontSize: 9.5,
+              fontSize: 10,
             })
           );
-          // Re-apply column alignments inside highlighted row
-          for (const colIdx of [0, 4, 5, 6, 7]) {
-            formatRequests.push(
-              makeCellStyleRequest(rekapSheetId, r, r + 1, colIdx, colIdx + 1, { hAlign: 'CENTER' })
-            );
-          }
-          for (const colIdx of [2, 3]) {
-            formatRequests.push(
-              makeCellStyleRequest(rekapSheetId, r, r + 1, colIdx, colIdx + 1, { hAlign: 'RIGHT' })
-            );
-          }
           formatRequests.push(
             makeCellStyleRequest(rekapSheetId, r, r + 1, 1, 2, {
               bg: statusStyle.rowSoft,
@@ -2282,18 +2285,23 @@ export async function syncAllDataToSingleSpreadsheet(
     const CHUNK_SIZE = 400;
     for (let i = 0; i < formatRequests.length; i += CHUNK_SIZE) {
       const chunk = formatRequests.slice(i, i + CHUNK_SIZE);
-      await sheetsFetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-          spreadsheetId
-        )}:batchUpdate`,
-        accessToken,
-        {
-          method: 'POST',
-          body: JSON.stringify({ requests: chunk }),
+      try {
+        await sheetsFetch(
+          `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+            spreadsheetId
+          )}:batchUpdate`,
+          accessToken,
+          {
+            method: 'POST',
+            body: JSON.stringify({ requests: chunk }),
+          }
+        );
+      } catch (err) {
+        if (err instanceof SheetsApiError && (err.status === 401 || err.status === 403)) {
+          throw err;
         }
-      ).catch((err) => {
         console.warn('Google Sheets styling warning:', err);
-      });
+      }
     }
   }
 

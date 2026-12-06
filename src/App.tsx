@@ -2704,6 +2704,19 @@ export default function App() {
                     <span>Aktifkan Auto-Sync Sheet</span>
                   </button>
                 )}
+                {sheetConfig && autoPushSheets && hasSheetToken && sheetAutoSyncState !== 'SYNCING' && sheetAutoSyncState !== 'NEEDS_AUTH' && sheetAutoSyncState !== 'ERROR' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerSheetAutoSync();
+                      showToast('Menyinkronkan data & tampilan Spreadsheet...');
+                    }}
+                    className="inline-flex items-center justify-center gap-1 min-h-[36px] sm:min-h-0 px-2.5 py-1 text-[11px] font-semibold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-950 border border-sky-200 dark:border-sky-800 rounded cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                    <span>Sync Sheet</span>
+                  </button>
+                )}
                 {sheetConfig && autoPushSheets && sheetAutoSyncState === 'ERROR' && (
                   <button
                     type="button"
