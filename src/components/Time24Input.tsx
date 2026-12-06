@@ -114,8 +114,8 @@ export function Time24Input({
           }
           return;
         }
-        // Auto-propagate immediately when already valid HH:mm (e.g. "14:30" or "24:00")
-        if (/^\d{2}:\d{2}$/.test(raw)) {
+        // Auto-propagate immediately when already valid HH:mm (e.g. "14:30") or 4 digits (e.g. "1430")
+        if (/^\d{2}:\d{2}$/.test(raw) || /^\d{4}$/.test(raw)) {
           const normalized = normalizeTime24(raw);
           if (normalized) {
             onChange(normalized);

@@ -54,6 +54,13 @@ interface RfuHistoryViewProps {
   onClearHistory: () => void;
   onBackToBoard: () => void;
   readOnly?: boolean;
+  sheetConfigured?: boolean;
+  autoPushSheets?: boolean;
+  hasSheetToken?: boolean;
+  sheetAutoSyncState?: 'IDLE' | 'SYNCING' | 'SYNCED' | 'NEEDS_AUTH' | 'ERROR';
+  onAuthorizeAutoSync?: () => void;
+  onRetryAutoSync?: () => void;
+  onOpenSpreadsheetModal?: () => void;
 }
 
 interface EditDraft {
@@ -95,6 +102,13 @@ export function RfuHistoryView({
   onClearHistory,
   onBackToBoard,
   readOnly = false,
+  sheetConfigured = false,
+  autoPushSheets = true,
+  hasSheetToken = false,
+  sheetAutoSyncState = 'IDLE',
+  onAuthorizeAutoSync,
+  onRetryAutoSync,
+  onOpenSpreadsheetModal,
 }: RfuHistoryViewProps) {
   const [search, setSearch] = useState('');
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
@@ -232,6 +246,10 @@ export function RfuHistoryView({
     setNewUnitCode('');
     setNewHm('');
     setNewKm('');
+    setNewTanggalBd(getCurrentDateYYYYMMDD());
+    setNewJamBd(getCurrentTimeHHMM());
+    setNewTanggalRfu(getCurrentDateYYYYMMDD());
+    setNewJamRfu(getCurrentTimeHHMM());
     setNewLokasi('');
     setNewMrNumbers([]);
     setNewKeterangan('');
@@ -242,6 +260,7 @@ export function RfuHistoryView({
     setNewStatus('B0');
     setNewPicMekanik('');
     setNewEtr('');
+    setSearch('');
     setAddError('');
     setShowAddForm(false);
   };
@@ -281,7 +300,16 @@ export function RfuHistoryView({
             <button
               type="button"
               onClick={() => {
-                setShowAddForm((prev) => !prev);
+                setShowAddForm((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    setNewTanggalBd(getCurrentDateYYYYMMDD());
+                    setNewJamBd(getCurrentTimeHHMM());
+                    setNewTanggalRfu(getCurrentDateYYYYMMDD());
+                    setNewJamRfu(getCurrentTimeHHMM());
+                  }
+                  return next;
+                });
                 setAddError('');
               }}
               className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-blue-700 hover:bg-slate-800 dark:hover:bg-blue-800 rounded-md cursor-pointer whitespace-nowrap shrink-0"
@@ -352,6 +380,54 @@ export function RfuHistoryView({
           )}
         </div>
       </div>
+
+      {/* Actionable Google Spreadsheet sync / pull notice inside Riwayat RFU */}
+      {!readOnly && sheetConfigured && (
+        (!hasSheetToken || sheetAutoSyncState === 'NEEDS_AUTH') && autoPushSheets ? (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-md text-xs text-amber-950 dark:text-amber-200">
+            <p className="leading-relaxed">
+              <strong>Auto-Sync Spreadsheet menunggu izin sesi Google.</strong> Inputan baru di Riwayat RFU tersimpan di Web/Cloud, klik tombol di kanan agar langsung masuk ke tab{' '}
+              <span className="font-mono font-semibold">Rekap_BD_RFU</span> &amp;{' '}
+              <span className="font-mono font-semibold">Riwayat_RFU</span> di Google Spreadsheet (juga untuk menarik inputan dari Spreadsheet ke Web).
+            </p>
+            <div className="flex items-center gap-2 shrink-0">
+              {onAuthorizeAutoSync && (
+                <button
+                  type="button"
+                  onClick={onAuthorizeAutoSync}
+                  className="px-3 py-1.5 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 dark:bg-amber-600 dark:hover:bg-amber-700 rounded cursor-pointer whitespace-nowrap"
+                >
+                  Aktifkan Auto-Sync Sheet
+                </button>
+              )}
+              {onOpenSpreadsheetModal && (
+                <button
+                  type="button"
+                  onClick={onOpenSpreadsheetModal}
+                  className="px-2.5 py-1.5 text-xs font-medium text-amber-900 dark:text-amber-200 bg-white dark:bg-slate-900 hover:bg-amber-100 dark:hover:bg-amber-950 border border-amber-300 dark:border-amber-700 rounded cursor-pointer whitespace-nowrap"
+                >
+                  Cek / Tarik Sheet
+                </button>
+              )}
+            </div>
+          </div>
+        ) : sheetAutoSyncState === 'ERROR' ? (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-md text-xs text-red-900 dark:text-red-200">
+            <p>Sinkronisasi otomatis ke Google Spreadsheet gagal sementara. Klik ulangi untuk mengirim data Riwayat RFU terbaru.</p>
+            <div className="flex items-center gap-2 shrink-0">
+              {onRetryAutoSync && (
+                <button
+                  type="button"
+                  onClick={onRetryAutoSync}
+                  className="px-3 py-1.5 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded cursor-pointer whitespace-nowrap"
+                >
+                  Ulangi Sync Sheet
+                </button>
+              )}
+            </div>
+          </div>
+        ) : null
+      )}
 
       {/* Inline Manual Add RFU Record Form */}
       {!readOnly && showAddForm && (
@@ -917,8 +993,6 @@ export function RfuHistoryView({
                 filtered.map((item, idx) => {
                   const split = computeRfuTimeSplit(item);
                   const durText = formatDurationId(split.totalMinutes);
-                  const isDifferentRfuDay =
-                    Boolean(item.tanggalRfu) && item.tanggalRfu !== item.tanggalBd;
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 align-top">
                       <td className="py-2.5 pl-4 pr-2 font-mono tabular-nums text-slate-400 dark:text-slate-500">
@@ -945,12 +1019,7 @@ export function RfuHistoryView({
                         {item.jamBd}
                       </td>
                       <td className="py-2.5 px-2 font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-semibold whitespace-nowrap">
-                        <div>{item.jamRfu}</div>
-                        {isDifferentRfuDay && (
-                          <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400 mt-0.5">
-                            {formatReadableDateId(item.tanggalRfu)}
-                          </div>
-                        )}
+                        {item.jamRfu}
                       </td>
                       <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300">
                         <div className="font-mono font-semibold text-slate-900 dark:text-slate-100">

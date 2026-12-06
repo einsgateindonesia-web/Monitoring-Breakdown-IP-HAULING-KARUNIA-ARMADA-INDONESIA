@@ -717,10 +717,6 @@ export async function syncAllDataToSingleSpreadsheet(
   });
 
   rfuHistory.forEach((item) => {
-    const jamReadyDisplay =
-      item.tanggalRfu && item.tanggalRfu !== item.tanggalBd
-        ? `${item.jamRfu} (${item.tanggalRfu.slice(8, 10)}/${item.tanggalRfu.slice(5, 7)})`
-        : item.jamRfu ?? '';
     rekapCombined.push({
       sortKey: `${item.tanggalBd || '9999-99-99'} ${item.jamBd || '00:00'} ${item.unitCode}`,
       isRfu: true,
@@ -731,7 +727,7 @@ export async function syncAllDataToSingleSpreadsheet(
         item.hm ?? '',
         item.km ?? '',
         item.jamBd ?? '',
-        jamReadyDisplay,
+        item.jamRfu ?? '',
         item.lastStatus,
         item.etr ?? '',
         item.lokasi ?? '',
@@ -2149,6 +2145,10 @@ function normalizeSheetDate(raw: string, fallback = ''): string {
   const s = raw.trim();
   if (!s) return fallback;
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const isoSlashMatch = s.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+  if (isoSlashMatch) {
+    return `${isoSlashMatch[1]}-${isoSlashMatch[2].padStart(2, '0')}-${isoSlashMatch[3].padStart(2, '0')}`;
+  }
   const slashMatch = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
   if (slashMatch) {
     const dd = slashMatch[1].padStart(2, '0');
@@ -2156,7 +2156,35 @@ function normalizeSheetDate(raw: string, fallback = ''): string {
     const yyyy = slashMatch[3];
     return `${yyyy}-${mm}-${dd}`;
   }
+  const monthTextMatch = s.match(/^(\d{1,2})\s+([a-zA-Z]{3,12})\s+(\d{4})$/);
+  if (monthTextMatch) {
+    const monthLookup: Record<string, string> = {
+      jan: '01', januari: '01', january: '01',
+      feb: '02', februari: '02', february: '02',
+      mar: '03', maret: '03', march: '03',
+      apr: '04', april: '04',
+      mei: '05', may: '05',
+      jun: '06', juni: '06', june: '06',
+      jul: '07', juli: '07', july: '07',
+      agu: '08', agt: '08', agustus: '08', aug: '08', august: '08',
+      sep: '09', sept: '09', september: '09',
+      okt: '10', oktober: '10', oct: '10', october: '10',
+      nov: '11', november: '11', nop: '11',
+      des: '12', desember: '12', dec: '12', december: '12',
+    };
+    const mm = monthLookup[monthTextMatch[2].toLowerCase()];
+    if (mm) {
+      return `${monthTextMatch[3]}-${mm}-${monthTextMatch[1].padStart(2, '0')}`;
+    }
+  }
   return fallback;
+}
+
+function addOneDayYmd(ymd: string): string {
+  const m = ymd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return ymd;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1));
+  return d.toISOString().slice(0, 10);
 }
 
 function normalizeSheetTime(raw: string, fallback = ''): string {
@@ -2259,9 +2287,9 @@ export async function inspectSpreadsheetChanges(params: {
       .filter((t): t is string => Boolean(t))
   );
 
-  const tabsToRead = (['Populasi_Unit', 'Unit_BD_Aktif', 'Riwayat_RFU', 'PA_Per_Jam'] as const).filter(
-    (t) => availableTabs.has(t)
-  );
+  const tabsToRead = (
+    ['Populasi_Unit', 'Unit_BD_Aktif', 'Riwayat_RFU', 'Rekap_BD_RFU', 'PA_Per_Jam'] as const
+  ).filter((t) => availableTabs.has(t));
 
   const rowsByTab = new Map<string, unknown[][]>();
   if (tabsToRead.length > 0) {
@@ -2729,6 +2757,249 @@ export async function inspectSpreadsheetChanges(params: {
         };
         newRfuRecords.push(newEntry);
         rfuByDedup.set(dedupKey, newEntry);
+      }
+    }
+  }
+
+  // 4b. Parse Rekap_BD_RFU (14-column chronological combined tab — catches rows/edits made directly in Rekap_BD_RFU)
+  const rekapValues = rowsByTab.get('Rekap_BD_RFU') ?? [];
+  if (rekapValues.length > 1) {
+    const h = buildHeaderIndexMap(rekapValues[0]);
+    const makeShortRfuKey = (u: string, tb: string, jb: string, jr: string) =>
+      `${u.trim().toUpperCase()}|${tb}|${jb}|${jr}`;
+
+    const rfuByShortKey = new Map<string, RfuHistoryRecord>();
+    for (const item of rfuHistory) {
+      rfuByShortKey.set(
+        makeShortRfuKey(item.unitCode, item.tanggalBd, item.jamBd, item.jamRfu),
+        item
+      );
+    }
+    for (const item of newRfuRecords) {
+      rfuByShortKey.set(
+        makeShortRfuKey(item.unitCode, item.tanggalBd, item.jamBd, item.jamRfu),
+        item
+      );
+    }
+
+    const rfuHandledIds = new Set<string>(updatedRfuRecords.map((x) => x.record.id));
+    const bdHandledIds = new Set<string>([
+      ...updatedBdRecords.map((x) => x.record.id),
+      ...rfuFromActiveBd.map((x) => x.bdId),
+      ...cancelFromActiveBd.map((x) => x.bdId),
+    ]);
+
+    for (let r = 1; r < rekapValues.length; r++) {
+      const row = rekapValues[r];
+      const unitCode = cellStr(row, h.get('unit code') ?? 1).toUpperCase().replace(/\s+/g, ' ');
+      if (!unitCode) continue;
+
+      const tanggalBd = normalizeSheetDate(cellStr(row, h.get('tanggal') ?? 0), todayStr);
+      const hm = cellStr(row, h.get('hm') ?? 2);
+      const km = cellStr(row, h.get('km') ?? 3);
+      const jamBd = normalizeSheetTime(cellStr(row, h.get('bd time') ?? 4), '00:00');
+      const jamRfu = normalizeSheetTime(cellStr(row, h.get('jam ready') ?? 5), '');
+      const status = parseSheetBdStatus(cellStr(row, h.get('status code') ?? 6));
+      const etrRaw = cellStr(row, h.get('est rfu') ?? 7);
+      const etr = normalizeSheetTime(etrRaw, etrRaw);
+      const lokasi = cellStr(row, h.get('position') ?? 8);
+      const keterangan = cellStr(row, h.get('problem') ?? 9);
+      const komponen = cellStr(row, h.get('komponen') ?? 10);
+      const subKomponen = cellStr(row, h.get('sub komponen') ?? 11);
+      const detailSubKomponen = cellStr(row, h.get('detail sub komponen') ?? 12);
+      const activityPerbaikan = cellStr(row, h.get('activity perbaikan') ?? 13);
+
+      if (jamRfu) {
+        const shortKey = makeShortRfuKey(unitCode, tanggalBd, jamBd, jamRfu);
+        const existingRfu = rfuByShortKey.get(shortKey);
+        if (existingRfu) {
+          if (!rfuHandledIds.has(existingRfu.id)) {
+            const changedFields: string[] = [];
+            if (hm !== (existingRfu.hm ?? '')) changedFields.push('HM');
+            if (km !== (existingRfu.km ?? '')) changedFields.push('KM');
+            if (status !== existingRfu.lastStatus) changedFields.push('Status Akhir');
+            if (etr !== (existingRfu.etr ?? '')) changedFields.push('ETR');
+            if (lokasi !== (existingRfu.lokasi ?? '')) changedFields.push('Lokasi');
+            if (keterangan !== (existingRfu.keterangan ?? '')) changedFields.push('Keterangan');
+            if (komponen !== (existingRfu.komponen ?? '')) changedFields.push('Komponen');
+            if (subKomponen !== (existingRfu.subKomponen ?? '')) changedFields.push('Sub Komponen');
+            if (detailSubKomponen !== (existingRfu.detailSubKomponen ?? '')) changedFields.push('Detail Sub');
+            if (activityPerbaikan !== (existingRfu.activityPerbaikan ?? '')) changedFields.push('Activity');
+
+            if (changedFields.length > 0) {
+              rfuHandledIds.add(existingRfu.id);
+              updatedRfuRecords.push({
+                changedFields,
+                record: {
+                  ...existingRfu,
+                  hm,
+                  km,
+                  lastStatus: status,
+                  etr,
+                  lokasi,
+                  keterangan,
+                  komponen,
+                  subKomponen,
+                  detailSubKomponen,
+                  activityPerbaikan,
+                },
+              });
+            }
+          }
+          continue;
+        }
+
+        const bdMatch = bdByUnitCode.get(unitCode);
+        if (bdMatch && !bdHandledIds.has(bdMatch.id)) {
+          const tanggalRfu = jamRfu < jamBd ? addOneDayYmd(tanggalBd) : tanggalBd;
+          const split = computeBdTimeSplit({ ...bdMatch, status }, nowMs);
+          bdHandledIds.add(bdMatch.id);
+          const entry: RfuHistoryRecord = {
+            id: `rfu-rekap-${nowMs}-${r}`,
+            unitCode: bdMatch.unitCode,
+            fleetGroup: bdMatch.fleetGroup,
+            hm,
+            km,
+            jamBd,
+            tanggalBd,
+            jamRfu,
+            tanggalRfu,
+            lokasi,
+            mrNumbers: bdMatch.mrNumbers,
+            prNumber: bdMatch.prNumber ?? '',
+            poNumber: bdMatch.poNumber ?? '',
+            partName: bdMatch.partName ?? '',
+            partLines: bdMatch.partLines,
+            keterangan,
+            komponen,
+            subKomponen,
+            detailSubKomponen,
+            activityPerbaikan,
+            lastStatus: status,
+            picMekanik: bdMatch.picMekanik ?? '',
+            etr,
+            etrNote: bdMatch.etrNote ?? '',
+            partStatus: bdMatch.partStatus ?? '',
+            waitingPartMinutes: split.waitingPartMinutes,
+          };
+          rfuFromActiveBd.push({
+            bdId: bdMatch.id,
+            unitCode: bdMatch.unitCode,
+            rfuEntry: entry,
+          });
+          rfuByShortKey.set(shortKey, entry);
+          continue;
+        }
+
+        const alreadyRfuFromBd = rfuFromActiveBd.some(
+          (x) =>
+            x.unitCode.toUpperCase() === unitCode &&
+            x.rfuEntry.jamBd === jamBd &&
+            x.rfuEntry.jamRfu === jamRfu
+        );
+        if (alreadyRfuFromBd) continue;
+
+        const tanggalRfu = jamRfu < jamBd ? addOneDayYmd(tanggalBd) : tanggalBd;
+        const registeredUnit = masterByCode.get(unitCode);
+        const newEntry: RfuHistoryRecord = {
+          id: `rfu-rekap-${nowMs}-${r}`,
+          unitCode: registeredUnit?.code ?? unitCode,
+          fleetGroup: registeredUnit?.fleetGroup ?? detectFleetGroup(unitCode),
+          hm,
+          km,
+          jamBd,
+          tanggalBd,
+          jamRfu,
+          tanggalRfu,
+          lokasi,
+          mrNumbers: [],
+          keterangan,
+          komponen,
+          subKomponen,
+          detailSubKomponen,
+          activityPerbaikan,
+          lastStatus: status,
+          etr,
+          waitingPartMinutes: 0,
+        };
+        newRfuRecords.push(newEntry);
+        rfuByShortKey.set(shortKey, newEntry);
+      } else {
+        const bdMatch = bdByUnitCode.get(unitCode);
+        if (bdMatch) {
+          if (!bdHandledIds.has(bdMatch.id)) {
+            const changedFields: string[] = [];
+            if (tanggalBd !== bdMatch.tanggalBd) changedFields.push('Tanggal BD');
+            if (jamBd !== bdMatch.jamBd) changedFields.push('Jam BD');
+            if (hm !== (bdMatch.hm ?? '')) changedFields.push('HM');
+            if (km !== (bdMatch.km ?? '')) changedFields.push('KM');
+            if (status !== bdMatch.status) changedFields.push('Status BD');
+            if (etr !== (bdMatch.etr ?? '')) changedFields.push('ETR');
+            if (lokasi !== (bdMatch.lokasi ?? '')) changedFields.push('Lokasi');
+            if (keterangan !== (bdMatch.keterangan ?? '')) changedFields.push('Keterangan');
+            if (komponen !== (bdMatch.komponen ?? '')) changedFields.push('Komponen');
+            if (subKomponen !== (bdMatch.subKomponen ?? '')) changedFields.push('Sub Komponen');
+            if (detailSubKomponen !== (bdMatch.detailSubKomponen ?? '')) changedFields.push('Detail Sub');
+            if (activityPerbaikan !== (bdMatch.activityPerbaikan ?? '')) changedFields.push('Activity');
+
+            if (changedFields.length > 0) {
+              bdHandledIds.add(bdMatch.id);
+              updatedBdRecords.push({
+                changedFields,
+                record: {
+                  ...bdMatch,
+                  tanggalBd,
+                  jamBd,
+                  hm,
+                  km,
+                  status,
+                  etr,
+                  lokasi,
+                  keterangan,
+                  komponen,
+                  subKomponen,
+                  detailSubKomponen,
+                  activityPerbaikan,
+                  updatedAt: new Date(nowMs).toISOString(),
+                },
+              });
+            }
+          }
+          continue;
+        }
+
+        const registeredUnit = masterByCode.get(unitCode);
+        if (!registeredUnit) {
+          warnings.push(
+            `Rekap_BD_RFU baris ${r + 1}: Unit "${unitCode}" tidak terdaftar di populasi armada.`
+          );
+          continue;
+        }
+        if (seenNewBdCodes.has(unitCode)) continue;
+        seenNewBdCodes.add(unitCode);
+
+        const nowIso = new Date(nowMs).toISOString();
+        newBdRecords.push({
+          id: `bd-rekap-${nowMs}-${r}`,
+          unitCode: registeredUnit.code,
+          fleetGroup: registeredUnit.fleetGroup,
+          hm,
+          km,
+          tanggalBd,
+          jamBd,
+          lokasi,
+          mrNumbers: [],
+          keterangan,
+          komponen,
+          subKomponen,
+          detailSubKomponen,
+          activityPerbaikan,
+          status,
+          etr,
+          waitingPartStartedAt: status === 'B1' ? nowIso : '',
+          waitingPartAccumulatedMinutes: 0,
+          updatedAt: nowIso,
+        });
       }
     }
   }

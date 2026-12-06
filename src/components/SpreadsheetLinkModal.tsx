@@ -439,10 +439,10 @@ export function SpreadsheetLinkModal({
                   </p>
                   <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
                     {pendingAction.type === 'CREATE_NEW'
-                      ? 'Aplikasi akan membuat 1 Google Spreadsheet resmi baru dan mengisi seluruh data operasional saat ini ke dalam 8 sheet:'
+                      ? 'Aplikasi akan membuat 1 Google Spreadsheet resmi baru dan mengisi seluruh data operasional saat ini ke dalam 9 sheet:'
                       : pendingAction.type === 'LINK_EXISTING'
-                      ? 'Aplikasi akan menautkan spreadsheet tersebut sebagai 1 link resmi tim dan memperbarui isi 8 sheet di dalamnya:'
-                      : 'Seluruh isi 8 sheet pada spreadsheet resmi di bawah ini akan diperbarui/ditimpa dengan data operasional terbaru dari aplikasi:'}
+                      ? 'Aplikasi akan menautkan spreadsheet tersebut sebagai 1 link resmi tim dan memperbarui isi 9 sheet di dalamnya:'
+                      : 'Seluruh isi 9 sheet pada spreadsheet resmi di bawah ini akan diperbarui/ditimpa dengan data operasional terbaru dari aplikasi:'}
                   </p>
                 </div>
               </div>
@@ -451,6 +451,7 @@ export function SpreadsheetLinkModal({
                 <li>Ringkasan (KPI Live, Target PA {targetPaPct.toFixed(1)}%, PMSC/PMVV)</li>
                 <li>Unit_BD_Aktif ({bdRecords.length} baris + Ket. Estimasi Ready)</li>
                 <li>Riwayat_RFU ({rfuHistory.length} baris riwayat &amp; histori)</li>
+                <li>Rekap_BD_RFU ({bdRecords.length + rfuHistory.length} baris rekap kronologis 14 kolom)</li>
                 <li>ROLE_SCM ({b1ScmCount} unit BD B1: Vendor, ETA, Catatan SCM)</li>
                 <li>Detail_Part (Rincian multi-baris item part BD &amp; RFU)</li>
                 <li>PA_Per_Jam ({totalHourlyDates} tanggal shift × 25 slot jam)</li>
@@ -640,7 +641,7 @@ export function SpreadsheetLinkModal({
                         Periksa &amp; Tarik Editan dari Spreadsheet ke Aplikasi Web
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                        Edit langsung di tab <span className="font-mono">Unit_BD_Aktif</span> (ubah kolom <span className="font-mono">Aksi</span> ke <span className="font-mono font-semibold">RFU</span> / <span className="font-mono font-semibold">BATAL</span> atau tambah baris unit baru), <span className="font-mono">Riwayat_RFU</span>, atau <span className="font-mono">PA_Per_Jam</span>.
+                        Edit langsung di tab <span className="font-mono">Unit_BD_Aktif</span> (ubah kolom <span className="font-mono">Aksi</span> ke <span className="font-mono font-semibold">RFU</span> / <span className="font-mono font-semibold">BATAL</span> atau tambah baris unit baru), <span className="font-mono">Riwayat_RFU</span>, <span className="font-mono">Rekap_BD_RFU</span>, atau <span className="font-mono">PA_Per_Jam</span>.
                       </p>
                     </div>
                     <button

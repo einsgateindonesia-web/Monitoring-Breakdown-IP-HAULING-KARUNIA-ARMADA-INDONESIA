@@ -247,6 +247,9 @@ export default function App() {
     loadFromStorage<boolean>(STORAGE_KEYS.autoPushSheets, true)
   );
   const [sheetPushMutationSeq, setSheetPushMutationSeq] = useState(0);
+  const [hasSheetToken, setHasSheetToken] = useState<boolean>(() =>
+    Boolean(getCachedWorkspaceAccessToken())
+  );
   const [sheetAutoSyncState, setSheetAutoSyncState] = useState<
     'IDLE' | 'SYNCING' | 'SYNCED' | 'NEEDS_AUTH' | 'ERROR'
   >('IDLE');
@@ -424,6 +427,7 @@ export default function App() {
 
       if (!user) {
         setCachedWorkspaceAccessToken(null);
+        setHasSheetToken(false);
         setMembership(null);
         setWorkspaceInfo(null);
         setSheetConfig(null);
@@ -785,6 +789,7 @@ export default function App() {
 
   const handleSignOut = async () => {
     setCachedWorkspaceAccessToken(null);
+    setHasSheetToken(false);
     setSheetPullPreview(null);
     await signOut(auth);
   };
@@ -978,6 +983,7 @@ export default function App() {
       } catch (err) {
         if (err instanceof SheetsApiError && (err.status === 401 || err.status === 403)) {
           setCachedWorkspaceAccessToken(null);
+          setHasSheetToken(false);
         }
       } finally {
         running = false;
@@ -995,6 +1001,8 @@ export default function App() {
     };
   }, [authReady, currentUser, membership, isScmOnly, isReadOnlyViewer, sheetConfig, autoCheckSheets]);
 
+  const sheetSpreadsheetId = sheetConfig?.spreadsheetId ?? '';
+
   // Debounced Auto-Sync Otomatis: push operational mutations automatically to Google Spreadsheet
   useEffect(() => {
     if (
@@ -1004,7 +1012,7 @@ export default function App() {
       !membership ||
       isScmOnly ||
       isReadOnlyViewer ||
-      !sheetConfig ||
+      !sheetSpreadsheetId ||
       !autoPushSheets ||
       !isBrowserOnline
     ) {
@@ -1016,7 +1024,13 @@ export default function App() {
       if (cancelled) return;
       const token = getCachedWorkspaceAccessToken();
       if (!token) {
-        if (!cancelled) setSheetAutoSyncState('NEEDS_AUTH');
+        if (!cancelled) {
+          setHasSheetToken(false);
+          setSheetAutoSyncState('NEEDS_AUTH');
+          showToast(
+            'Data tersimpan di Web. Klik "Aktifkan Auto-Sync Sheet" agar masuk ke Google Spreadsheet.'
+          );
+        }
         return;
       }
 
@@ -1027,7 +1041,7 @@ export default function App() {
       try {
         const result = await syncAllDataToSingleSpreadsheet({
           accessToken: token,
-          spreadsheetId: sheetConfig.spreadsheetId,
+          spreadsheetId: sheetSpreadsheetId,
           masterUnits: snap.masterUnits,
           runningUnits: snap.runningUnits,
           bdRecords: snap.bdRecords,
@@ -1054,7 +1068,10 @@ export default function App() {
       } catch (err) {
         if (err instanceof SheetsApiError && (err.status === 401 || err.status === 403)) {
           setCachedWorkspaceAccessToken(null);
-          if (!cancelled) setSheetAutoSyncState('NEEDS_AUTH');
+          if (!cancelled) {
+            setHasSheetToken(false);
+            setSheetAutoSyncState('NEEDS_AUTH');
+          }
         } else if (!cancelled) {
           setSheetAutoSyncState('ERROR');
         }
@@ -1072,18 +1089,20 @@ export default function App() {
     membership,
     isScmOnly,
     isReadOnlyViewer,
-    sheetConfig,
+    sheetSpreadsheetId,
     autoPushSheets,
     isBrowserOnline,
     workspaceId,
+    showToast,
   ]);
 
   const handleQuickAuthorizeAutoSync = useCallback(async () => {
     try {
       await requestGoogleSheetsAccessToken();
+      setHasSheetToken(true);
       setSheetAutoSyncState('IDLE');
       triggerSheetAutoSync();
-      showToast('Google Sheets terhubung — auto-sync otomatis aktif.');
+      showToast('Google Sheets terhubung — auto-sync otomatis aktif & menyinkronkan data...');
     } catch {
       showToast('Izin Google Sheets belum diberikan. Coba buka Link Spreadsheet untuk menghubungkan.');
     }
@@ -2675,7 +2694,7 @@ export default function App() {
                     <span>Sheet Auto-Synced</span>
                   </span>
                 )}
-                {sheetConfig && autoPushSheets && sheetAutoSyncState === 'NEEDS_AUTH' && (
+                {sheetConfig && autoPushSheets && (!hasSheetToken || sheetAutoSyncState === 'NEEDS_AUTH') && (
                   <button
                     type="button"
                     onClick={() => void handleQuickAuthorizeAutoSync()}
@@ -2981,6 +3000,16 @@ export default function App() {
             }}
             onBackToBoard={() => handleTabChange('board')}
             readOnly={isReadOnlyViewer}
+            sheetConfigured={Boolean(sheetConfig)}
+            autoPushSheets={autoPushSheets}
+            hasSheetToken={hasSheetToken}
+            sheetAutoSyncState={sheetAutoSyncState}
+            onAuthorizeAutoSync={() => void handleQuickAuthorizeAutoSync()}
+            onRetryAutoSync={triggerSheetAutoSync}
+            onOpenSpreadsheetModal={() => {
+              setSheetModalInitialTab('PULL');
+              setSheetModalOpen(true);
+            }}
           />
         )}
 
@@ -3187,6 +3216,7 @@ export default function App() {
             autoPushEnabled={autoPushSheets}
             onToggleAutoPush={handleToggleAutoPushSheets}
             onGoogleAuthorized={() => {
+              setHasSheetToken(true);
               if (sheetAutoSyncState === 'NEEDS_AUTH' || sheetPushMutationSeq > 0) {
                 triggerSheetAutoSync();
               }
