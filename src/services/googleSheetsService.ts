@@ -174,6 +174,21 @@ const SHEET_COLORS = {
   indigoText: hexColor('#3730A3'),
   violetBg: hexColor('#EDE9FE'),
   violetText: hexColor('#5B21B6'),
+  tealBg: hexColor('#CCFBF1'),
+  tealText: hexColor('#115E59'),
+  orangeBg: hexColor('#FFEDD5'),
+  orangeText: hexColor('#9A3412'),
+  // Grouped header & soft row tints
+  headerEmerald: hexColor('#047857'),
+  headerIndigo: hexColor('#3730A3'),
+  headerTeal: hexColor('#0F766E'),
+  headerCrimson: hexColor('#991B1B'),
+  headerAmber: hexColor('#B45309'),
+  rowRedSoft: hexColor('#FFF1F2'),
+  rowAmberSoft: hexColor('#FFFBEB'),
+  rowVioletSoft: hexColor('#F5F3FF'),
+  rowSkySoft: hexColor('#F0F9FF'),
+  dividerSlate: hexColor('#64748B'),
 };
 
 const TAB_COLORS: Record<MasterSheetTabName, SheetsColor> = {
@@ -686,8 +701,10 @@ export async function syncAllDataToSingleSpreadsheet(
   // 4a. Build Sheet 4: Rekap_BD_RFU (Chronological combined BD Aktif + Riwayat RFU, exact 14 requested columns)
   interface RekapCombinedItem {
     sortKey: string;
+    tanggalBd: string;
     isRfu: boolean;
     statusCode: BdStatus;
+    fleetGroup: FleetGroup;
     row: (string | number)[];
   }
   const rekapCombined: RekapCombinedItem[] = [];
@@ -695,8 +712,10 @@ export async function syncAllDataToSingleSpreadsheet(
   bdRecords.forEach((rec) => {
     rekapCombined.push({
       sortKey: `${rec.tanggalBd || '9999-99-99'} ${rec.jamBd || '00:00'} ${rec.unitCode}`,
+      tanggalBd: rec.tanggalBd ?? '',
       isRfu: false,
       statusCode: rec.status,
+      fleetGroup: rec.fleetGroup,
       row: [
         rec.tanggalBd ?? '',
         rec.unitCode,
@@ -719,8 +738,10 @@ export async function syncAllDataToSingleSpreadsheet(
   rfuHistory.forEach((item) => {
     rekapCombined.push({
       sortKey: `${item.tanggalBd || '9999-99-99'} ${item.jamBd || '00:00'} ${item.unitCode}`,
+      tanggalBd: item.tanggalBd ?? '',
       isRfu: true,
       statusCode: item.lastStatus,
+      fleetGroup: item.fleetGroup,
       row: [
         item.tanggalBd ?? '',
         item.unitCode,
@@ -1078,7 +1099,14 @@ export async function syncAllDataToSingleSpreadsheet(
       decimalCols?: number[];
       integerCols?: number[];
       boldCols?: number[];
+      headerSegments?: Array<{
+        startCol: number;
+        endCol: number;
+        bg: SheetsColor;
+        fg?: SheetsColor;
+      }>;
       perRowStyler?: (rowIdx: number, row: (string | number)[]) => void;
+      afterGridStyled?: () => void;
     }
   ) => {
     const sheetId = existingTitles.get(tabName);
@@ -1152,20 +1180,45 @@ export async function syncAllDataToSingleSpreadsheet(
     formatRequests.push({
       updateDimensionProperties: {
         range: { sheetId, dimension: 'ROWS', startIndex: 0, endIndex: 1 },
-        properties: { pixelSize: 36 },
+        properties: { pixelSize: 38 },
         fields: 'pixelSize',
       },
     });
-    formatRequests.push(
-      makeCellStyleRequest(sheetId, 0, 1, 0, colCount, {
-        bg: SHEET_COLORS.navy,
-        fg: SHEET_COLORS.white,
-        bold: true,
-        fontSize: 10,
-        hAlign: 'CENTER',
-        vAlign: 'MIDDLE',
-      })
-    );
+    if (opts?.headerSegments && opts.headerSegments.length > 0) {
+      formatRequests.push(
+        makeCellStyleRequest(sheetId, 0, 1, 0, colCount, {
+          bg: SHEET_COLORS.navy,
+          fg: SHEET_COLORS.white,
+          bold: true,
+          fontSize: 10,
+          hAlign: 'CENTER',
+          vAlign: 'MIDDLE',
+        })
+      );
+      for (const seg of opts.headerSegments) {
+        formatRequests.push(
+          makeCellStyleRequest(sheetId, 0, 1, seg.startCol, seg.endCol, {
+            bg: seg.bg,
+            fg: seg.fg ?? SHEET_COLORS.white,
+            bold: true,
+            fontSize: 10,
+            hAlign: 'CENTER',
+            vAlign: 'MIDDLE',
+          })
+        );
+      }
+    } else {
+      formatRequests.push(
+        makeCellStyleRequest(sheetId, 0, 1, 0, colCount, {
+          bg: SHEET_COLORS.navy,
+          fg: SHEET_COLORS.white,
+          bold: true,
+          fontSize: 10,
+          hAlign: 'CENTER',
+          vAlign: 'MIDDLE',
+        })
+      );
+    }
 
     if (rowCount > 1) {
       // Zebra stripes on data rows
@@ -1270,9 +1323,17 @@ export async function syncAllDataToSingleSpreadsheet(
         bottom: { style: 'SOLID_MEDIUM', color: SHEET_COLORS.borderHeader },
         left: makeThinBorder(SHEET_COLORS.borderHeader),
         right: makeThinBorder(SHEET_COLORS.borderHeader),
-        innerVertical: makeThinBorder(SHEET_COLORS.borderHeader),
+        innerVertical: makeThinBorder(
+          opts?.headerSegments && opts.headerSegments.length > 0
+            ? SHEET_COLORS.borderSection
+            : SHEET_COLORS.borderHeader
+        ),
       },
     });
+
+    if (opts?.afterGridStyled) {
+      opts.afterGridStyled();
+    }
 
     // Built-in Google Sheets Filter funnel on header row
     formatRequests.push({
@@ -1623,8 +1684,36 @@ export async function syncAllDataToSingleSpreadsheet(
       rightCols: [25, 26],
       integerCols: [7, 8, 9],
       boldCols: [2],
+      headerSegments: [
+        { startCol: 0, endCol: 4, bg: SHEET_COLORS.navy },
+        { startCol: 4, endCol: 10, bg: SHEET_COLORS.headerCrimson },
+        { startCol: 10, endCol: 13, bg: SHEET_COLORS.headerIndigo },
+        { startCol: 13, endCol: 20, bg: SHEET_COLORS.headerAmber },
+        { startCol: 20, endCol: 25, bg: SHEET_COLORS.slateDark },
+        { startCol: 25, endCol: 31, bg: SHEET_COLORS.headerTeal },
+      ],
       perRowStyler: (r, row) => {
         if (bdSheetId === undefined) return;
+        const fleetGrp = String(row[3] ?? '').toUpperCase();
+        if (fleetGrp === 'PMSC') {
+          formatRequests.push(
+            makeCellStyleRequest(bdSheetId, r, r + 1, 3, 4, {
+              bg: SHEET_COLORS.blueBg,
+              fg: SHEET_COLORS.blueText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        } else if (fleetGrp === 'PMVV') {
+          formatRequests.push(
+            makeCellStyleRequest(bdSheetId, r, r + 1, 3, 4, {
+              bg: SHEET_COLORS.tealBg,
+              fg: SHEET_COLORS.tealText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        }
         const totalMins = Number(row[7]);
         if (Number.isFinite(totalMins) && totalMins >= 720) {
           formatRequests.push(
@@ -1701,8 +1790,44 @@ export async function syncAllDataToSingleSpreadsheet(
       rightCols: [28, 29],
       integerCols: [9, 10, 11],
       boldCols: [2],
+      headerSegments: [
+        { startCol: 0, endCol: 4, bg: SHEET_COLORS.navy },
+        { startCol: 4, endCol: 8, bg: SHEET_COLORS.headerEmerald },
+        { startCol: 8, endCol: 14, bg: SHEET_COLORS.headerIndigo },
+        { startCol: 14, endCol: 19, bg: SHEET_COLORS.headerAmber },
+        { startCol: 19, endCol: 23, bg: SHEET_COLORS.headerTeal },
+        { startCol: 23, endCol: 30, bg: SHEET_COLORS.slateDark },
+      ],
       perRowStyler: (r, row) => {
         if (rfuSheetId === undefined) return;
+        const fleetGrp = String(row[3] ?? '').toUpperCase();
+        if (fleetGrp === 'PMSC') {
+          formatRequests.push(
+            makeCellStyleRequest(rfuSheetId, r, r + 1, 3, 4, {
+              bg: SHEET_COLORS.blueBg,
+              fg: SHEET_COLORS.blueText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        } else if (fleetGrp === 'PMVV') {
+          formatRequests.push(
+            makeCellStyleRequest(rfuSheetId, r, r + 1, 3, 4, {
+              bg: SHEET_COLORS.tealBg,
+              fg: SHEET_COLORS.tealText,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+        }
+        formatRequests.push(
+          makeCellStyleRequest(rfuSheetId, r, r + 1, 7, 8, {
+            bg: SHEET_COLORS.greenBg,
+            fg: SHEET_COLORS.greenText,
+            bold: true,
+            hAlign: 'CENTER',
+          })
+        );
         const repeatText = String(row[27] ?? '');
         if (repeatText.startsWith('YA')) {
           formatRequests.push(
@@ -1732,16 +1857,99 @@ export async function syncAllDataToSingleSpreadsheet(
   styleDataSheet(
     'Rekap_BD_RFU',
     rekapRows,
-    [105, 110, 88, 88, 86, 110, 95, 86, 130, 235, 145, 145, 155, 225],
+    [105, 115, 88, 88, 88, 108, 98, 88, 135, 240, 150, 150, 160, 230],
     {
       centerCols: [0, 4, 5, 6, 7],
       rightCols: [2, 3],
       boldCols: [1],
+      headerSegments: [
+        { startCol: 0, endCol: 5, bg: SHEET_COLORS.navy },
+        { startCol: 5, endCol: 6, bg: SHEET_COLORS.headerEmerald },
+        { startCol: 6, endCol: 9, bg: SHEET_COLORS.headerIndigo },
+        { startCol: 9, endCol: 14, bg: SHEET_COLORS.headerTeal },
+      ],
       perRowStyler: (r, row) => {
         if (rekapSheetId === undefined) return;
         const entry = rekapCombined[r - 1];
         if (!entry) return;
-        if (entry.isRfu) {
+        const st = String(row[6] ?? '').toUpperCase();
+        const statusStyle =
+          st === 'B1'
+            ? { bg: SHEET_COLORS.amberBg, fg: SHEET_COLORS.amberText, rowSoft: SHEET_COLORS.rowAmberSoft }
+            : st === 'BS'
+            ? { bg: SHEET_COLORS.violetBg, fg: SHEET_COLORS.violetText, rowSoft: SHEET_COLORS.rowVioletSoft }
+            : st === 'B0' || st === 'B2' || st === 'B3'
+            ? { bg: SHEET_COLORS.redBg, fg: SHEET_COLORS.redText, rowSoft: SHEET_COLORS.rowRedSoft }
+            : { bg: SHEET_COLORS.skyBg, fg: SHEET_COLORS.skyText, rowSoft: SHEET_COLORS.rowSkySoft };
+
+        if (!entry.isRfu) {
+          // Highlight entire active BD row gently so unfinished breakdowns stand out immediately
+          formatRequests.push(
+            makeCellStyleRequest(rekapSheetId, r, r + 1, 0, 14, {
+              bg: statusStyle.rowSoft,
+              fg: SHEET_COLORS.slateText,
+              fontSize: 9.5,
+            })
+          );
+          // Re-apply column alignments inside highlighted row
+          for (const colIdx of [0, 4, 5, 6, 7]) {
+            formatRequests.push(
+              makeCellStyleRequest(rekapSheetId, r, r + 1, colIdx, colIdx + 1, { hAlign: 'CENTER' })
+            );
+          }
+          for (const colIdx of [2, 3]) {
+            formatRequests.push(
+              makeCellStyleRequest(rekapSheetId, r, r + 1, colIdx, colIdx + 1, { hAlign: 'RIGHT' })
+            );
+          }
+          formatRequests.push(
+            makeCellStyleRequest(rekapSheetId, r, r + 1, 1, 2, {
+              bg: statusStyle.rowSoft,
+              fg: statusStyle.fg,
+              bold: true,
+            })
+          );
+          formatRequests.push(
+            makeCellStyleRequest(rekapSheetId, r, r + 1, 6, 7, {
+              bg: statusStyle.bg,
+              fg: statusStyle.fg,
+              bold: true,
+              hAlign: 'CENTER',
+            })
+          );
+          if (String(row[7] ?? '').trim()) {
+            formatRequests.push(
+              makeCellStyleRequest(rekapSheetId, r, r + 1, 7, 8, {
+                bg: SHEET_COLORS.orangeBg,
+                fg: SHEET_COLORS.orangeText,
+                bold: true,
+                hAlign: 'CENTER',
+              })
+            );
+          }
+        } else {
+          // Completed RFU row: colorful fleet badge on UNIT CODE, fresh emerald JAM READY, semantic STATUS badge
+          const unitBadge =
+            entry.fleetGroup === 'PMSC'
+              ? { bg: SHEET_COLORS.blueBg, fg: SHEET_COLORS.blueText }
+              : entry.fleetGroup === 'PMVV'
+              ? { bg: SHEET_COLORS.tealBg, fg: SHEET_COLORS.tealText }
+              : { bg: SHEET_COLORS.slateSoft, fg: SHEET_COLORS.slateText };
+
+          formatRequests.push(
+            makeCellStyleRequest(rekapSheetId, r, r + 1, 1, 2, {
+              bg: unitBadge.bg,
+              fg: unitBadge.fg,
+              bold: true,
+            })
+          );
+          formatRequests.push(
+            makeCellStyleRequest(rekapSheetId, r, r + 1, 4, 5, {
+              bold: true,
+              fg: SHEET_COLORS.slateText,
+              hAlign: 'CENTER',
+            })
+          );
           formatRequests.push(
             makeCellStyleRequest(rekapSheetId, r, r + 1, 5, 6, {
               bg: SHEET_COLORS.greenBg,
@@ -1752,27 +1960,43 @@ export async function syncAllDataToSingleSpreadsheet(
           );
           formatRequests.push(
             makeCellStyleRequest(rekapSheetId, r, r + 1, 6, 7, {
-              bg: SHEET_COLORS.slateSoft,
-              fg: SHEET_COLORS.slateText,
+              bg: statusStyle.bg,
+              fg: statusStyle.fg,
               bold: true,
               hAlign: 'CENTER',
             })
           );
-        } else {
-          const st = String(row[6] ?? '').toUpperCase();
-          const statusStyle =
-            st === 'B1'
-              ? { bg: SHEET_COLORS.amberBg, fg: SHEET_COLORS.amberText }
-              : st === 'BS'
-              ? { bg: SHEET_COLORS.violetBg, fg: SHEET_COLORS.violetText }
-              : { bg: SHEET_COLORS.redBg, fg: SHEET_COLORS.redText };
+        }
+
+        if (String(row[10] ?? '').trim()) {
           formatRequests.push(
-            makeCellStyleRequest(rekapSheetId, r, r + 1, 6, 7, {
-              ...statusStyle,
+            makeCellStyleRequest(rekapSheetId, r, r + 1, 10, 11, {
+              bg: entry.isRfu ? SHEET_COLORS.skyBg : statusStyle.rowSoft,
+              fg: SHEET_COLORS.skyText,
               bold: true,
-              hAlign: 'CENTER',
             })
           );
+        }
+      },
+      afterGridStyled: () => {
+        if (rekapSheetId === undefined) return;
+        // Draw crisp medium slate divider line whenever TANGGAL changes between rows
+        for (let i = 0; i < rekapCombined.length - 1; i++) {
+          if (rekapCombined[i].tanggalBd !== rekapCombined[i + 1].tanggalBd) {
+            const rowIdx = i + 1;
+            formatRequests.push({
+              updateBorders: {
+                range: {
+                  sheetId: rekapSheetId,
+                  startRowIndex: rowIdx,
+                  endRowIndex: rowIdx + 1,
+                  startColumnIndex: 0,
+                  endColumnIndex: 14,
+                },
+                bottom: { style: 'SOLID_MEDIUM', color: SHEET_COLORS.dividerSlate },
+              },
+            });
+          }
         }
       },
     }
