@@ -4,13 +4,16 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Check,
+  Code2,
   Copy,
   ExternalLink,
   FileSpreadsheet,
   Lock,
   RefreshCw,
   ShieldCheck,
+  Unplug,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   AuditLogEntry,
@@ -26,6 +29,13 @@ import {
   requestGoogleSheetsAccessToken,
   setCachedWorkspaceAccessToken,
 } from '../firebase';
+import {
+  AppsScriptBridgeError,
+  buildGoogleAppsScriptCode,
+  generateAppsScriptSecret,
+  pingAppsScriptBridge,
+  validateAppsScriptWebAppUrl,
+} from '../services/appsScriptBridge';
 import {
   createOfficialMasterSpreadsheet,
   extractSpreadsheetIdFromInput,
@@ -71,6 +81,10 @@ interface SpreadsheetLinkModalProps {
     lastSyncedAt: string;
     lastRowSummary: string;
   }) => Promise<void>;
+  onSaveAppsScriptConfig?: (payload: {
+    appsScriptUrl: string;
+    appsScriptSecret: string;
+  }) => Promise<void>;
 }
 
 type PendingAction =
@@ -103,6 +117,7 @@ export function SpreadsheetLinkModal({
   onApplyPulledChanges,
   onSaveInitialSheetConfig,
   onUpdateSheetSyncStatus,
+  onSaveAppsScriptConfig,
 }: SpreadsheetLinkModalProps) {
   const [hasToken, setHasToken] = useState<boolean>(() => Boolean(getCachedWorkspaceAccessToken()));
   const [activeMode, setActiveMode] = useState<'PULL' | 'PUSH'>(initialTab);
@@ -116,12 +131,20 @@ export function SpreadsheetLinkModal({
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [bridgePanelOpen, setBridgePanelOpen] = useState(false);
+  const [scriptUrlInput, setScriptUrlInput] = useState('');
+  const [scriptSecretInput, setScriptSecretInput] = useState('');
+  const [copiedScript, setCopiedScript] = useState(false);
+  const [savingBridge, setSavingBridge] = useState(false);
   const autoInspectedOnOpenRef = useRef(false);
+
+  const hasAppsScriptBridge = Boolean(sheetConfig?.appsScriptUrl?.trim());
 
   const runInspectChanges = useCallback(async () => {
     if (!sheetConfig) return;
+    const bridgeUrl = sheetConfig.appsScriptUrl?.trim() || '';
     const token = getCachedWorkspaceAccessToken();
-    if (!token) {
+    if (!bridgeUrl && !token) {
       setHasToken(false);
       return;
     }
@@ -130,7 +153,9 @@ export function SpreadsheetLinkModal({
     setInspecting(true);
     try {
       const preview = await inspectSpreadsheetChanges({
-        accessToken: token,
+        accessToken: token ?? undefined,
+        appsScriptUrl: bridgeUrl || undefined,
+        appsScriptSecret: sheetConfig.appsScriptSecret ?? '',
         spreadsheetId: sheetConfig.spreadsheetId,
         isOwnerOrAdmin,
         masterUnits,
@@ -171,16 +196,20 @@ export function SpreadsheetLinkModal({
     }
 
     const tokenNow = Boolean(getCachedWorkspaceAccessToken());
+    const bridgeNow = Boolean(sheetConfig?.appsScriptUrl?.trim());
     setHasToken(tokenNow);
     setErrorMsg(null);
     setSuccessMsg(null);
     setPendingAction(null);
     setActiveMode(initialTab === 'PUSH' ? 'PUSH' : 'PULL');
+    setScriptUrlInput(sheetConfig?.appsScriptUrl ?? '');
+    setScriptSecretInput(sheetConfig?.appsScriptSecret?.trim() || generateAppsScriptSecret());
+    setBridgePanelOpen(false);
 
     if (
       sheetConfig &&
       autoCheckEnabled &&
-      tokenNow &&
+      (bridgeNow || tokenNow) &&
       !autoInspectedOnOpenRef.current
     ) {
       autoInspectedOnOpenRef.current = true;
@@ -191,6 +220,7 @@ export function SpreadsheetLinkModal({
   if (!isOpen) return null;
 
   const currentTokenAvailable = hasToken && Boolean(getCachedWorkspaceAccessToken());
+  const effectiveSyncReady = hasAppsScriptBridge || currentTokenAvailable;
 
   const handleConnectGoogleSheets = async () => {
     setErrorMsg(null);
@@ -232,13 +262,115 @@ export function SpreadsheetLinkModal({
     }
   };
 
+  const handleCopyAppsScriptCode = async () => {
+    if (!sheetConfig) return;
+    const code = buildGoogleAppsScriptCode({
+      spreadsheetId: sheetConfig.spreadsheetId,
+      secret: scriptSecretInput.trim(),
+    });
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedScript(true);
+      setTimeout(() => setCopiedScript(false), 2400);
+    } catch {
+      setErrorMsg('Gagal menyalin kode otomatis. Coba ulang atau aktifkan izin clipboard.');
+    }
+  };
+
+  const handleSaveAndTestBridge = async () => {
+    if (!sheetConfig || !onSaveAppsScriptConfig) return;
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    const check = validateAppsScriptWebAppUrl(scriptUrlInput);
+    if (!check.ok || !check.normalized) {
+      setErrorMsg(
+        check.error || 'Masukkan URL Aplikasi Web Google Apps Script (berakhiran /exec).'
+      );
+      return;
+    }
+
+    const cleanSecret = scriptSecretInput.trim();
+    setSavingBridge(true);
+    try {
+      await pingAppsScriptBridge({
+        appsScriptUrl: check.normalized,
+        appsScriptSecret: cleanSecret,
+        spreadsheetId: sheetConfig.spreadsheetId,
+      });
+
+      await onSaveAppsScriptConfig({
+        appsScriptUrl: check.normalized,
+        appsScriptSecret: cleanSecret,
+      });
+
+      const syncRes = await syncAllDataToSingleSpreadsheet({
+        appsScriptUrl: check.normalized,
+        appsScriptSecret: cleanSecret,
+        spreadsheetId: sheetConfig.spreadsheetId,
+        masterUnits,
+        runningUnits,
+        bdRecords,
+        rfuHistory,
+        hourlyOverrides,
+        scmTrackingMap,
+        auditLogs,
+        targetPaPct,
+        activeShiftDate,
+      });
+
+      await onUpdateSheetSyncStatus({
+        spreadsheetTitle: syncRes.spreadsheetTitle,
+        lastSyncedAt: new Date().toISOString(),
+        lastRowSummary: syncRes.lastRowSummary,
+      });
+
+      setBridgePanelOpen(false);
+      setSuccessMsg(
+        'Mode Tanpa Login (Apps Script Bridge) aktif! Auto-Sync berjalan otomatis di semua perangkat tanpa login Google Sheet lagi.'
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof AppsScriptBridgeError || err instanceof Error
+          ? err.message
+          : 'Gagal menguji koneksi Apps Script Web App.'
+      );
+    } finally {
+      setSavingBridge(false);
+    }
+  };
+
+  const handleDisableBridge = async () => {
+    if (!onSaveAppsScriptConfig) return;
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setSavingBridge(true);
+    try {
+      await onSaveAppsScriptConfig({
+        appsScriptUrl: '',
+        appsScriptSecret: '',
+      });
+      setScriptUrlInput('');
+      setBridgePanelOpen(false);
+      setSuccessMsg('Apps Script Bridge dinonaktifkan. Sinkronisasi kembali memakai izin Google OAuth.');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Gagal menonaktifkan Apps Script Bridge.'
+      );
+    } finally {
+      setSavingBridge(false);
+    }
+  };
+
   const executeConfirmedAction = async () => {
     if (!pendingAction) return;
     setErrorMsg(null);
     setSuccessMsg(null);
 
+    const bridgeUrl =
+      pendingAction.type === 'SYNC_EXISTING' ? sheetConfig?.appsScriptUrl?.trim() || '' : '';
     const token = getCachedWorkspaceAccessToken();
-    if (!token) {
+    if (!bridgeUrl && !token) {
       setHasToken(false);
       setPendingAction(null);
       setErrorMsg('Sesi akses Google Sheets belum aktif. Klik "Hubungkan Google Sheets" di atas terlebih dahulu.');
@@ -254,7 +386,7 @@ export function SpreadsheetLinkModal({
           throw new Error('Link Spreadsheet tunggal sudah terdaftar untuk workspace ini.');
         }
         const created = await createOfficialMasterSpreadsheet(
-          token,
+          token!,
           MASTER_SPREADSHEET_DEFAULT_TITLE
         );
         targetSpreadsheetId = created.spreadsheetId;
@@ -266,7 +398,9 @@ export function SpreadsheetLinkModal({
       }
 
       const result = await syncAllDataToSingleSpreadsheet({
-        accessToken: token,
+        accessToken: token ?? undefined,
+        appsScriptUrl: bridgeUrl || undefined,
+        appsScriptSecret: sheetConfig?.appsScriptSecret ?? '',
         spreadsheetId: targetSpreadsheetId,
         masterUnits,
         runningUnits,
@@ -487,8 +621,8 @@ export function SpreadsheetLinkModal({
             </div>
           )}
 
-          {/* Google Sheets OAuth Connection Box when in-memory token missing */}
-          {!currentTokenAvailable && (
+          {/* Google Sheets OAuth Connection Box (hidden when Apps Script zero-login bridge is active) */}
+          {!currentTokenAvailable && !hasAppsScriptBridge && (
             <div className="p-3.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
               <div className="flex items-start gap-2">
                 <ShieldCheck className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
@@ -497,7 +631,9 @@ export function SpreadsheetLinkModal({
                     Hubungkan Izin Google Sheets untuk Sinkronisasi 2 Arah
                   </p>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
-                    Klik tombol Google di bawah untuk memberikan izin sementara sesi ini agar aplikasi dapat memeriksa pembaruan maupun menulis data ke Google Sheets Anda.
+                    {sheetConfig
+                      ? 'Login sementara sesi ini, atau pasang Mode Tanpa Login (Apps Script Bridge) di bawah agar tidak perlu login ulang.'
+                      : 'Klik tombol Google di bawah untuk membuat/menautkan 1 file Google Spreadsheet resmi.'}
                   </p>
                 </div>
               </div>
@@ -588,6 +724,185 @@ export function SpreadsheetLinkModal({
                 </div>
               </div>
 
+              {/* Mode Tanpa Login (Google Apps Script Web App Bridge) Card */}
+              <div
+                className={`p-3.5 rounded-md border space-y-2.5 ${
+                  hasAppsScriptBridge
+                    ? 'bg-teal-50/70 dark:bg-teal-950/30 border-teal-200 dark:border-teal-800'
+                    : 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <Zap
+                      className={`w-4 h-4 shrink-0 mt-0.5 ${
+                        hasAppsScriptBridge
+                          ? 'text-teal-700 dark:text-teal-400'
+                          : 'text-indigo-700 dark:text-indigo-400'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 dark:text-slate-100">
+                        {hasAppsScriptBridge
+                          ? 'Mode Tanpa Login Aktif (Apps Script Bridge)'
+                          : 'Jalur 2: Auto-Sync Tanpa Login Berulang (Apps Script Bridge)'}
+                      </p>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
+                        {hasAppsScriptBridge
+                          ? 'Sinkronisasi 2 arah berjalan otomatis setelah refresh maupun di HP/PC manapun tanpa perlu popup login Google Sheets lagi.'
+                          : 'Pasang 1 kali di Google Spreadsheet agar semua operator dapat Auto-Sync otomatis meski halaman direfresh atau ganti perangkat.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {isOwnerOrAdmin && onSaveAppsScriptConfig && (
+                    <button
+                      type="button"
+                      onClick={() => setBridgePanelOpen((v) => !v)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold rounded border cursor-pointer whitespace-nowrap shrink-0 ${
+                        hasAppsScriptBridge
+                          ? 'bg-white dark:bg-slate-800 hover:bg-teal-100 dark:hover:bg-teal-900/50 text-teal-800 dark:text-teal-300 border-teal-300 dark:border-teal-700'
+                          : 'bg-indigo-700 hover:bg-indigo-800 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white border-indigo-700 dark:border-indigo-600'
+                      }`}
+                    >
+                      <Code2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {bridgePanelOpen
+                          ? 'Tutup Pengaturan Bridge'
+                          : hasAppsScriptBridge
+                          ? 'Atur / Ubah URL Bridge'
+                          : 'Pasang Bridge Tanpa Login (1× Setup)'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                {!isOwnerOrAdmin && !hasAppsScriptBridge && (
+                  <p className="text-[11px] text-indigo-900/80 dark:text-indigo-200/80 pl-6">
+                    Minta Admin tim untuk menempel script &amp; URL Web App sekali saja agar seluruh tim otomatis bebas popup login Google Sheet.
+                  </p>
+                )}
+
+                {isOwnerOrAdmin && bridgePanelOpen && onSaveAppsScriptConfig && (
+                  <div className="pt-2 border-t border-slate-200/80 dark:border-slate-700/80 space-y-3">
+                    <div className="p-3 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2">
+                      <p className="font-semibold text-slate-900 dark:text-slate-100 text-[11px]">
+                        Langkah 1× Setup di Google Spreadsheet (Estimasi 1 Menit):
+                      </p>
+                      <ol className="list-decimal pl-4 space-y-1.5 text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
+                        <li>
+                          Buka Spreadsheet resmi di atas, lalu klik menu{' '}
+                          <strong className="text-slate-900 dark:text-slate-100">Ekstensi → Apps Script</strong>.
+                        </li>
+                        <li>
+                          Hapus isi default <span className="font-mono">Code.gs</span>, klik tombol salin di bawah lalu tempel (<span className="font-mono">Ctrl+V</span>) &amp; simpan (<span className="font-mono">Ctrl+S</span>).
+                        </li>
+                        <li>
+                          Klik <strong className="text-slate-900 dark:text-slate-100">Deploy → Deployment Baru</strong> → pilih jenis{' '}
+                          <strong className="text-slate-900 dark:text-slate-100">Aplikasi Web (Web app)</strong> → atur{' '}
+                          <em>Eksekusi sebagai:</em> <strong className="text-slate-900 dark:text-slate-100">Saya (Me)</strong> dan{' '}
+                          <em>Yang memiliki akses:</em> <strong className="text-slate-900 dark:text-slate-100">Siapa saja (Anyone)</strong> → klik{' '}
+                          <strong className="text-slate-900 dark:text-slate-100">Deploy</strong>.
+                        </li>
+                        <li>
+                          Izinkan akses Google Apps Script sekali saja, lalu salin{' '}
+                          <strong className="text-slate-900 dark:text-slate-100">URL Aplikasi Web</strong> (akhiran <span className="font-mono">/exec</span>) dan tempel di kolom di bawah ini.
+                        </li>
+                      </ol>
+
+                      <div className="pt-1 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyAppsScriptCode()}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-indigo-800 dark:text-indigo-200 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-300 dark:border-indigo-700 rounded cursor-pointer"
+                        >
+                          {copiedScript ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
+                          <span>
+                            {copiedScript
+                              ? 'Script Code.gs Tersalin!'
+                              : 'Salin Script Code.gs (Sudah Termasuk ID & Secret)'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div>
+                        <label
+                          htmlFor="apps-script-url-input"
+                          className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1"
+                        >
+                          URL Web App Apps Script (akhiran <span className="font-mono">/exec</span>)
+                        </label>
+                        <input
+                          id="apps-script-url-input"
+                          type="url"
+                          value={scriptUrlInput}
+                          onChange={(e) => setScriptUrlInput(e.target.value)}
+                          placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="apps-script-secret-input"
+                          className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1"
+                        >
+                          Kode Rahasia Bridge (otomatis tertanam di Code.gs yang disalin)
+                        </label>
+                        <input
+                          id="apps-script-secret-input"
+                          type="text"
+                          value={scriptSecretInput}
+                          onChange={(e) => setScriptSecretInput(e.target.value)}
+                          placeholder="kai_..."
+                          className="w-full px-2.5 py-1.5 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        {hasAppsScriptBridge ? (
+                          <button
+                            type="button"
+                            disabled={savingBridge}
+                            onClick={() => void handleDisableBridge()}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 hover:bg-red-50 dark:hover:bg-red-950/40 border border-red-200 dark:border-red-800 rounded cursor-pointer disabled:opacity-50"
+                          >
+                            <Unplug className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Putuskan Bridge</span>
+                          </button>
+                        ) : (
+                          <span />
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={savingBridge || !scriptUrlInput.trim()}
+                          onClick={() => void handleSaveAndTestBridge()}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-indigo-700 hover:bg-indigo-800 dark:bg-indigo-600 dark:hover:bg-indigo-700 disabled:opacity-50 rounded cursor-pointer"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 ${savingBridge ? 'animate-spin' : ''}`}
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {savingBridge
+                              ? 'Menguji & Menyinkronkan...'
+                              : 'Simpan, Tes Koneksi & Sinkronkan'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* 2-Way Sync Mode Switcher */}
               <div
                 className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
@@ -646,7 +961,7 @@ export function SpreadsheetLinkModal({
                     </div>
                     <button
                       type="button"
-                      disabled={!currentTokenAvailable || inspecting || applyingPull}
+                      disabled={!effectiveSyncReady || inspecting || applyingPull}
                       onClick={() => void runInspectChanges()}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-800 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 disabled:opacity-50 rounded cursor-pointer whitespace-nowrap shrink-0"
                     >
@@ -676,7 +991,7 @@ export function SpreadsheetLinkModal({
                     </div>
                   )}
 
-                  {!externalPreview && currentTokenAvailable && !inspecting && (
+                  {!externalPreview && effectiveSyncReady && !inspecting && (
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 italic">
                       Klik &quot;Cek Ulang Sekarang&quot; untuk membandingkan isi Google Spreadsheet dengan aplikasi web saat ini.
                     </p>
@@ -906,7 +1221,7 @@ export function SpreadsheetLinkModal({
 
                   <button
                     type="button"
-                    disabled={!currentTokenAvailable || syncing}
+                    disabled={!effectiveSyncReady || syncing}
                     onClick={handleRequestSyncExisting}
                     className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700 disabled:opacity-50 rounded-md cursor-pointer whitespace-nowrap"
                   >
@@ -923,7 +1238,9 @@ export function SpreadsheetLinkModal({
                         className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-emerald-700 focus:ring-emerald-600 cursor-pointer"
                       />
                       <span>
-                        Auto-sync otomatis ke Spreadsheet setiap ada input atau perubahan data di web (saat izin Google Sheets aktif)
+                        {hasAppsScriptBridge
+                          ? 'Auto-sync otomatis ke Spreadsheet setiap ada input atau perubahan data di web (Aktif tanpa login ulang)'
+                          : 'Auto-sync otomatis ke Spreadsheet setiap ada input atau perubahan data di web (saat izin Google Sheets aktif)'}
                       </span>
                     </label>
                   )}

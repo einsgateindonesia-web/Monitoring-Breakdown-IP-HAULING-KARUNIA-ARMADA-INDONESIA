@@ -12,6 +12,7 @@ import {
   Printer,
   RotateCcw,
   Search,
+  Table2,
   X,
 } from 'lucide-react';
 import { BD_STATUS_LABELS, formatBdStatus } from '../data/initialUnits';
@@ -30,7 +31,9 @@ import {
 import { getCurrentOperationalShiftDate } from '../utils/hourlyShiftUtils';
 import { exportReportAsPagedPngs } from '../utils/pngReportExporter';
 import {
+  computeDailyPaMatrix,
   computeUnitPaReport,
+  exportDailyPaMatrixCsv,
   exportUnitPaCsv,
   formatHoursDecimalId,
   UnitPaPeriodPreset,
@@ -38,6 +41,7 @@ import {
   UnitPaRow,
 } from '../utils/unitPaUtils';
 import { UnitPaChartsSection } from './UnitPaChartsSection';
+import { MatrixSortMode, UnitPaMatrixView } from './UnitPaMatrixView';
 import { UnitPaPrintSheet } from './UnitPaPrintSheet';
 
 interface UnitPaDashboardViewProps {
@@ -111,6 +115,7 @@ export function UnitPaDashboardView({
     return () => clearInterval(timer);
   }, []);
 
+  const [viewMode, setViewMode] = useState<'SUMMARY' | 'MATRIX'>('SUMMARY');
   const [preset, setPreset] = useState<UnitPaPeriodPreset>('TODAY_24H');
   const [shiftDate, setShiftDate] = useState<string>(() => opToday);
   const [customStartDate, setCustomStartDate] = useState<string>(() =>
@@ -123,6 +128,7 @@ export function UnitPaDashboardView({
   const [conditionFilter, setConditionFilter] = useState<UnitConditionFilter>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | BdStatus>('ALL');
   const [sortMode, setSortMode] = useState<UnitSortMode>('PA_ASC');
+  const [matrixSortMode, setMatrixSortMode] = useState<MatrixSortMode>('ORDER_INDEX');
 
   const [detailUnitCode, setDetailUnitCode] = useState<string | null>(null);
   const [printModalOpen, setPrintModalOpen] = useState(false);
@@ -206,6 +212,66 @@ export function UnitPaDashboardView({
     sortMode,
     targetPaPct,
   ]);
+
+  const matrixReport = useMemo(
+    () =>
+      computeDailyPaMatrix({
+        masterUnits,
+        bdRecords,
+        rfuHistory,
+        selection,
+        targetPaPct,
+        nowMs,
+      }),
+    [masterUnits, bdRecords, rfuHistory, selection, targetPaPct, nowMs]
+  );
+
+  const filteredMatrixRows = useMemo(() => {
+    const q = search.trim().toUpperCase();
+    const list = matrixReport.rows.filter((row) => {
+      if (q && !row.unitCode.toUpperCase().includes(q)) return false;
+      if (groupFilter !== 'ALL' && row.fleetGroup !== groupFilter) return false;
+      if (conditionFilter === 'HAS_BD' && row.totalBdMinutes <= 0) return false;
+      if (conditionFilter === 'PERFECT_100' && row.totalBdMinutes > 0) return false;
+      if (conditionFilter === 'CURRENTLY_BD' && row.currentState !== 'BD') return false;
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (matrixSortMode === 'AVG_PA_ASC') {
+        const av = a.avgPaPct ?? 101;
+        const bv = b.avgPaPct ?? 101;
+        if (av !== bv) return av - bv;
+        return a.orderIndex - b.orderIndex;
+      }
+      if (matrixSortMode === 'AVG_PA_DESC') {
+        const av = a.avgPaPct ?? -1;
+        const bv = b.avgPaPct ?? -1;
+        if (av !== bv) return bv - av;
+        return a.orderIndex - b.orderIndex;
+      }
+      if (matrixSortMode === 'BD_DESC') {
+        if (a.totalBdMinutes !== b.totalBdMinutes) {
+          return b.totalBdMinutes - a.totalBdMinutes;
+        }
+        return a.orderIndex - b.orderIndex;
+      }
+      if (matrixSortMode === 'UNIT_ASC') {
+        return a.unitCode.localeCompare(b.unitCode);
+      }
+      return a.orderIndex - b.orderIndex;
+    });
+  }, [matrixReport.rows, search, groupFilter, conditionFilter, matrixSortMode]);
+
+  const handleSwitchViewMode = (mode: 'SUMMARY' | 'MATRIX') => {
+    setViewMode(mode);
+    if (
+      mode === 'MATRIX' &&
+      (preset === 'SHIFT_1' || preset === 'SHIFT_2' || preset === 'TODAY_24H')
+    ) {
+      setPreset('THIS_MONTH');
+    }
+  };
 
   const detailRow: UnitPaRow | null = useMemo(() => {
     if (!detailUnitCode) return null;
@@ -295,11 +361,21 @@ export function UnitPaDashboardView({
             </button>
             <button
               type="button"
-              onClick={() => exportUnitPaCsv(report, filteredRows)}
+              onClick={() => {
+                if (viewMode === 'MATRIX') {
+                  exportDailyPaMatrixCsv(matrixReport, filteredMatrixRows);
+                } else {
+                  exportUnitPaCsv(report, filteredRows);
+                }
+              }}
               className="inline-flex items-center gap-1.5 min-h-[40px] md:min-h-0 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Export CSV ({filteredRows.length})</span>
+              <span>
+                {viewMode === 'MATRIX'
+                  ? `Export CSV Matriks (${filteredMatrixRows.length})`
+                  : `Export CSV (${filteredRows.length})`}
+              </span>
             </button>
             <button
               type="button"
@@ -314,6 +390,49 @@ export function UnitPaDashboardView({
 
         {/* Period & Shift Bar */}
         <div className="p-3.5 sm:p-4 space-y-3">
+          {/* Sub-view Switcher: Ringkasan vs Matriks PA Daily */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+            <div
+              className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg"
+              role="tablist"
+              aria-label="Mode Tampilan PA Per Unit"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'SUMMARY'}
+                onClick={() => handleSwitchViewMode('SUMMARY')}
+                className={`min-h-[36px] md:min-h-0 px-3 py-1.5 text-xs rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  viewMode === 'SUMMARY'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 font-medium'
+                }`}
+              >
+                Ringkasan &amp; Grafik
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'MATRIX'}
+                onClick={() => handleSwitchViewMode('MATRIX')}
+                className={`inline-flex items-center gap-1.5 min-h-[36px] md:min-h-0 px-3 py-1.5 text-xs rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  viewMode === 'MATRIX'
+                    ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 font-medium'
+                }`}
+              >
+                <Table2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Matriks PA Daily (Unit × Tanggal)</span>
+              </button>
+            </div>
+
+            {viewMode === 'MATRIX' && (
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Format horizontal tanggal ke samping kanan · 1 kolom = 1 hari operasional (06:00–06:00)
+              </span>
+            )}
+          </div>
+
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             {/* Segmented Period Presets */}
             <div
@@ -321,7 +440,12 @@ export function UnitPaDashboardView({
               role="group"
               aria-label="Pilih Periode PA Per Unit"
             >
-              {PRESET_OPTIONS.map((opt) => {
+              {(viewMode === 'MATRIX'
+                ? PRESET_OPTIONS.filter(
+                    (o) => o.id !== 'SHIFT_1' && o.id !== 'SHIFT_2'
+                  )
+                : PRESET_OPTIONS
+              ).map((opt) => {
                 const active = preset === opt.id;
                 return (
                   <button
@@ -541,21 +665,44 @@ export function UnitPaDashboardView({
         </div>
       </section>
 
-      {/* Visual Charts: Donut Status BD, Stacked Bar Worst Units, & 75-Unit Health Heatmap */}
-      <UnitPaChartsSection
-        report={report}
-        targetPaPct={targetPaPct}
-        statusFilter={statusFilter}
-        groupFilter={groupFilter}
-        onToggleStatusFilter={(code) =>
-          setStatusFilter((prev) => (prev === code ? 'ALL' : code))
-        }
-        onResetStatusFilter={() => setStatusFilter('ALL')}
-        onSelectUnit={(unitCode) => setDetailUnitCode(unitCode)}
-      />
+      {viewMode === 'MATRIX' ? (
+        <UnitPaMatrixView
+          matrix={matrixReport}
+          filteredRows={filteredMatrixRows}
+          targetPaPct={targetPaPct}
+          search={search}
+          onSearchChange={setSearch}
+          groupFilter={groupFilter}
+          onGroupFilterChange={setGroupFilter}
+          conditionFilter={conditionFilter}
+          onConditionFilterChange={setConditionFilter}
+          sortMode={matrixSortMode}
+          onSortModeChange={setMatrixSortMode}
+          hasActiveFilters={
+            search.trim() !== '' ||
+            groupFilter !== 'ALL' ||
+            conditionFilter !== 'ALL'
+          }
+          onResetFilters={resetTableFilters}
+          onSelectUnitPeriod={(unitCode) => setDetailUnitCode(unitCode)}
+        />
+      ) : (
+        <>
+          {/* Visual Charts: Donut Status BD, Stacked Bar Worst Units, & 75-Unit Health Heatmap */}
+          <UnitPaChartsSection
+            report={report}
+            targetPaPct={targetPaPct}
+            statusFilter={statusFilter}
+            groupFilter={groupFilter}
+            onToggleStatusFilter={(code) =>
+              setStatusFilter((prev) => (prev === code ? 'ALL' : code))
+            }
+            onResetStatusFilter={() => setStatusFilter('ALL')}
+            onSelectUnit={(unitCode) => setDetailUnitCode(unitCode)}
+          />
 
-      {/* Main Unit PA Table Section */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+          {/* Main Unit PA Table Section */}
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -874,6 +1021,8 @@ export function UnitPaDashboardView({
           </>
         )}
       </section>
+        </>
+      )}
 
       {/* Unit Event Detail Modal */}
       {detailRow && (

@@ -99,6 +99,7 @@ import {
   subscribeHourlyMonth,
   subscribeRfuMonth,
   syncUserProfile,
+  updateSheetAppsScriptConfigCloud,
   updateSheetSyncStatusCloud,
   updateTargetPaCloud,
   updateWorkspaceMemberRole,
@@ -964,13 +965,16 @@ export default function App() {
       if (cancelled || running) return;
       const snap = latestBoardSnapshotRef.current;
       if (snap.sheetModalOpen) return;
+      const bridgeUrl = sheetConfig.appsScriptUrl?.trim() ?? '';
       const token = getCachedWorkspaceAccessToken();
-      if (!token) return;
+      if (!bridgeUrl && !token) return;
 
       running = true;
       try {
         const preview = await inspectSpreadsheetChanges({
-          accessToken: token,
+          accessToken: token ?? undefined,
+          appsScriptUrl: bridgeUrl || undefined,
+          appsScriptSecret: sheetConfig.appsScriptSecret ?? '',
           spreadsheetId: sheetConfig.spreadsheetId,
           isOwnerOrAdmin: snap.isOwnerOrAdmin,
           masterUnits: snap.masterUnits,
@@ -1003,6 +1007,16 @@ export default function App() {
   }, [authReady, currentUser, membership, isScmOnly, isReadOnlyViewer, sheetConfig, autoCheckSheets]);
 
   const sheetSpreadsheetId = sheetConfig?.spreadsheetId ?? '';
+  const appsScriptBridgeUrl = sheetConfig?.appsScriptUrl?.trim() ?? '';
+  const appsScriptBridgeSecret = sheetConfig?.appsScriptSecret ?? '';
+  const hasAppsScriptBridge = Boolean(appsScriptBridgeUrl);
+  const hasEffectiveSheetAuth = hasAppsScriptBridge || hasSheetToken;
+
+  useEffect(() => {
+    if (hasAppsScriptBridge && sheetAutoSyncState === 'NEEDS_AUTH') {
+      setSheetAutoSyncState('IDLE');
+    }
+  }, [hasAppsScriptBridge, sheetAutoSyncState]);
 
   // Debounced Auto-Sync Otomatis: push operational mutations automatically to Google Spreadsheet
   useEffect(() => {
@@ -1024,7 +1038,7 @@ export default function App() {
     const timer = setTimeout(async () => {
       if (cancelled) return;
       const token = getCachedWorkspaceAccessToken();
-      if (!token) {
+      if (!appsScriptBridgeUrl && !token) {
         if (!cancelled) {
           setHasSheetToken(false);
           setSheetAutoSyncState('NEEDS_AUTH');
@@ -1041,7 +1055,9 @@ export default function App() {
       setSheetAutoSyncState('SYNCING');
       try {
         const result = await syncAllDataToSingleSpreadsheet({
-          accessToken: token,
+          accessToken: token ?? undefined,
+          appsScriptUrl: appsScriptBridgeUrl || undefined,
+          appsScriptSecret: appsScriptBridgeSecret,
           spreadsheetId: sheetSpreadsheetId,
           masterUnits: snap.masterUnits,
           runningUnits: snap.runningUnits,
@@ -1067,7 +1083,11 @@ export default function App() {
         });
         if (!cancelled) setSheetAutoSyncState('SYNCED');
       } catch (err) {
-        if (err instanceof SheetsApiError && (err.status === 401 || err.status === 403)) {
+        if (
+          !appsScriptBridgeUrl &&
+          err instanceof SheetsApiError &&
+          (err.status === 401 || err.status === 403)
+        ) {
           setCachedWorkspaceAccessToken(null);
           if (!cancelled) {
             setHasSheetToken(false);
@@ -1091,6 +1111,8 @@ export default function App() {
     isScmOnly,
     isReadOnlyViewer,
     sheetSpreadsheetId,
+    appsScriptBridgeUrl,
+    appsScriptBridgeSecret,
     autoPushSheets,
     isBrowserOnline,
     workspaceId,
@@ -2695,7 +2717,7 @@ export default function App() {
                     <span>Sheet Auto-Synced</span>
                   </span>
                 )}
-                {sheetConfig && autoPushSheets && (!hasSheetToken || sheetAutoSyncState === 'NEEDS_AUTH') && (
+                {sheetConfig && autoPushSheets && (!hasEffectiveSheetAuth || sheetAutoSyncState === 'NEEDS_AUTH') && (
                   <button
                     type="button"
                     onClick={() => void handleQuickAuthorizeAutoSync()}
@@ -2705,17 +2727,21 @@ export default function App() {
                     <span>Aktifkan Auto-Sync Sheet</span>
                   </button>
                 )}
-                {sheetConfig && autoPushSheets && hasSheetToken && sheetAutoSyncState !== 'SYNCING' && sheetAutoSyncState !== 'NEEDS_AUTH' && sheetAutoSyncState !== 'ERROR' && (
+                {sheetConfig && autoPushSheets && hasEffectiveSheetAuth && sheetAutoSyncState !== 'SYNCING' && sheetAutoSyncState !== 'NEEDS_AUTH' && sheetAutoSyncState !== 'ERROR' && (
                   <button
                     type="button"
                     onClick={() => {
                       triggerSheetAutoSync();
-                      showToast('Menyinkronkan data & tampilan Spreadsheet...');
+                      showToast(
+                        hasAppsScriptBridge
+                          ? 'Menyinkronkan data ke Spreadsheet via Bridge (tanpa login)...'
+                          : 'Menyinkronkan data & tampilan Spreadsheet...'
+                      );
                     }}
                     className="inline-flex items-center justify-center gap-1 min-h-[36px] sm:min-h-0 px-2.5 py-1 text-[11px] font-semibold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-950 border border-sky-200 dark:border-sky-800 rounded cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <RefreshCw className="w-3 h-3" aria-hidden="true" />
-                    <span>Sync Sheet</span>
+                    <span>{hasAppsScriptBridge ? 'Sync Sheet · Tanpa Login' : 'Sync Sheet'}</span>
                   </button>
                 )}
                 {sheetConfig && autoPushSheets && sheetAutoSyncState === 'ERROR' && (
@@ -3026,7 +3052,7 @@ export default function App() {
             readOnly={isReadOnlyViewer}
             sheetConfigured={Boolean(sheetConfig)}
             autoPushSheets={autoPushSheets}
-            hasSheetToken={hasSheetToken}
+            hasSheetToken={hasEffectiveSheetAuth}
             sheetAutoSyncState={sheetAutoSyncState}
             onAuthorizeAutoSync={() => void handleQuickAuthorizeAutoSync()}
             onRetryAutoSync={triggerSheetAutoSync}
@@ -3266,6 +3292,18 @@ export default function App() {
                 summary: `Sinkronisasi data ke Spreadsheet resmi (${payload.lastRowSummary})`,
               });
               showToast('Seluruh data berhasil disinkronkan ke Link Spreadsheet.');
+            }}
+            onSaveAppsScriptConfig={async (payload) => {
+              await updateSheetAppsScriptConfigCloud(workspaceId, payload);
+              logAudit({
+                actionType: 'SHEET_SYNC',
+                summary: payload.appsScriptUrl
+                  ? 'Mengaktifkan Mode Auto-Sync Tanpa Login (Apps Script Bridge)'
+                  : 'Menonaktifkan Mode Apps Script Bridge Spreadsheet',
+              });
+              if (payload.appsScriptUrl) {
+                setSheetAutoSyncState('SYNCED');
+              }
             }}
           />
         </>

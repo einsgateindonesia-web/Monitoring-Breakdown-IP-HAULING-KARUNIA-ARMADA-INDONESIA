@@ -706,3 +706,565 @@ export function exportUnitPaCsv(report: UnitPaReport, rows: UnitPaRow[]): void {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+
+// ============================================================================
+// DAILY PA MATRIX (Rows: Units descending, Columns: Dates left-to-right)
+// ============================================================================
+
+export interface DailyPaMatrixDayColumn {
+  dateStr: string; // YYYY-MM-DD (operational date: 06:00 D to 06:00 D+1)
+  dayNumberLabel: string; // e.g. "01"
+  shortDateLabel: string; // e.g. "01/12"
+  weekdayShort: string; // e.g. "Sen"
+  readableDate: string;
+  dayStartMs: number;
+  dayEndMs: number;
+  effectiveEndMs: number;
+  periodMinutes: number;
+  hasStarted: boolean;
+  isOngoing: boolean;
+  isFuture: boolean;
+  fleetAvgPaPct: number | null;
+  fleetReadyMinutes: number;
+  fleetPeriodMinutes: number;
+  fleetBdMinutes: number;
+  fleetBdUnitCount: number;
+}
+
+export interface DailyPaMatrixCell {
+  dateStr: string;
+  hasStarted: boolean;
+  isOngoing: boolean;
+  periodMinutes: number;
+  readyMinutes: number;
+  bdMinutes: number;
+  paPct: number | null; // null if future day
+  bdEventCount: number;
+  events: UnitPaEventSlice[];
+}
+
+export interface DailyPaMatrixRow {
+  unitCode: string;
+  fleetGroup: FleetGroup;
+  orderIndex: number;
+  currentState: 'RUNNING' | 'BD';
+  activeBdStatus: BdStatus | null;
+  avgPaPct: number | null;
+  totalPeriodMinutes: number;
+  totalReadyMinutes: number;
+  totalBdMinutes: number;
+  totalBdEvents: number;
+  daysWithBdCount: number;
+  cells: DailyPaMatrixCell[];
+}
+
+export interface DailyPaMatrixReport {
+  rangeLabel: string;
+  targetPaPct: number;
+  days: DailyPaMatrixDayColumn[];
+  rows: DailyPaMatrixRow[];
+  overallFleetPaPct: number | null;
+  totalFleetReadyMinutes: number;
+  totalFleetPeriodMinutes: number;
+  totalFleetBdMinutes: number;
+  wasTruncated: boolean;
+}
+
+const WEEKDAY_ID_SHORT = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+function listDatesInclusive(startDate: string, endDate: string, maxDays = 62): {
+  dates: string[];
+  wasTruncated: boolean;
+} {
+  const [orderedStart, orderedEnd] =
+    startDate <= endDate ? [startDate, endDate] : [endDate, startDate];
+  const dates: string[] = [];
+  let cur = orderedStart;
+  let wasTruncated = false;
+
+  for (let i = 0; i < 400; i += 1) {
+    if (cur > orderedEnd) break;
+    if (dates.length >= maxDays) {
+      wasTruncated = true;
+      break;
+    }
+    dates.push(cur);
+    const next = addDaysYYYYMMDD(cur, 1);
+    if (next === cur) break;
+    cur = next;
+  }
+
+  return { dates, wasTruncated };
+}
+
+function resolveDailyMatrixDateRange(
+  selection: UnitPaPeriodSelection,
+  nowMs: number
+): {
+  dates: string[];
+  rangeLabel: string;
+  wasTruncated: boolean;
+} {
+  const opToday = getCurrentOperationalShiftDate();
+
+  if (selection.preset === '7D') {
+    const startDate = addDaysYYYYMMDD(opToday, -6);
+    const { dates, wasTruncated } = listDatesInclusive(startDate, opToday);
+    return {
+      dates,
+      rangeLabel: `7 Hari Terakhir (${formatReadableDateId(startDate)} – ${formatReadableDateId(opToday)})`,
+      wasTruncated,
+    };
+  }
+
+  if (selection.preset === 'THIS_MONTH') {
+    const [yy, mm] = opToday.split('-').map(Number);
+    const year = yy || new Date(nowMs).getFullYear();
+    const month = mm || new Date(nowMs).getMonth() + 1;
+    const monthStart = `${year}-${String(month).padStart(2, '0')}-01`;
+    const lastDayNum = new Date(year, month, 0).getDate();
+    const monthEnd = `${year}-${String(month).padStart(2, '0')}-${String(lastDayNum).padStart(2, '0')}`;
+    const { dates, wasTruncated } = listDatesInclusive(monthStart, monthEnd);
+    const monthLabel = new Date(year, month - 1, 1).toLocaleDateString('id-ID', {
+      month: 'long',
+      year: 'numeric',
+    });
+    return {
+      dates,
+      rangeLabel: `Bulan Ini (${monthLabel})`,
+      wasTruncated,
+    };
+  }
+
+  if (selection.preset === 'CUSTOM') {
+    const rawStart = selection.customStartDate || opToday;
+    const rawEnd = selection.customEndDate || rawStart;
+    const [orderedStart, orderedEnd] =
+      rawStart <= rawEnd ? [rawStart, rawEnd] : [rawEnd, rawStart];
+    const { dates, wasTruncated } = listDatesInclusive(orderedStart, orderedEnd, 62);
+    return {
+      dates,
+      rangeLabel: `Rentang Custom (${formatReadableDateId(orderedStart)} – ${formatReadableDateId(
+        dates[dates.length - 1] ?? orderedEnd
+      )})`,
+      wasTruncated,
+    };
+  }
+
+  // Single-day presets (SHIFT_1, SHIFT_2, TODAY_24H): show selected operational date
+  const baseDate = selection.shiftDate || opToday;
+  return {
+    dates: [baseDate],
+    rangeLabel: `Harian (${formatReadableDateId(baseDate)})`,
+    wasTruncated: false,
+  };
+}
+
+export function computeDailyPaMatrix(params: {
+  masterUnits: FleetUnit[];
+  bdRecords: BreakdownRecord[];
+  rfuHistory: RfuHistoryRecord[];
+  selection: UnitPaPeriodSelection;
+  targetPaPct: number;
+  nowMs?: number;
+}): DailyPaMatrixReport {
+  const {
+    masterUnits,
+    bdRecords,
+    rfuHistory,
+    selection,
+    targetPaPct,
+    nowMs = Date.now(),
+  } = params;
+
+  const { dates, rangeLabel, wasTruncated } = resolveDailyMatrixDateRange(selection, nowMs);
+
+  const activeByCode = new Map<string, BreakdownRecord>();
+  for (const rec of bdRecords) {
+    activeByCode.set(rec.unitCode.trim().toUpperCase(), rec);
+  }
+
+  interface RawEventInput {
+    id: string;
+    source: 'ACTIVE_BD' | 'RFU_HISTORY';
+    isActiveBd: boolean;
+    unitCode: string;
+    fleetGroup: FleetGroup;
+    status: BdStatus;
+    tanggalBd: string;
+    jamBd: string;
+    tanggalRfu: string | null;
+    jamRfu: string | null;
+    startMs: number;
+    endMs: number;
+    waitingPartMinutes: number;
+    lokasi: string;
+    keterangan: string;
+    komponen: string;
+    picMekanik: string;
+  }
+
+  const eventsByUnit = new Map<string, RawEventInput[]>();
+
+  for (const rec of bdRecords) {
+    const startMs = parseDateTimeToMs(rec.tanggalBd, rec.jamBd);
+    if (startMs === null || nowMs <= startMs) continue;
+    const waitAcc =
+      typeof rec.waitingPartAccumulatedMinutes === 'number' &&
+      Number.isFinite(rec.waitingPartAccumulatedMinutes)
+        ? Math.max(0, rec.waitingPartAccumulatedMinutes)
+        : 0;
+    const startedIso = (rec.waitingPartStartedAt ?? '').trim();
+    let activeWait = 0;
+    if (startedIso) {
+      const sMs = Date.parse(startedIso);
+      if (Number.isFinite(sMs) && nowMs > sMs) {
+        activeWait = Math.floor((nowMs - sMs) / 60000);
+      }
+    }
+    const code = rec.unitCode.trim().toUpperCase();
+    const list = eventsByUnit.get(code) ?? [];
+    list.push({
+      id: `active:${rec.id}`,
+      source: 'ACTIVE_BD',
+      isActiveBd: true,
+      unitCode: code,
+      fleetGroup: rec.fleetGroup,
+      status: rec.status,
+      tanggalBd: rec.tanggalBd,
+      jamBd: rec.jamBd,
+      tanggalRfu: null,
+      jamRfu: null,
+      startMs,
+      endMs: nowMs,
+      waitingPartMinutes: waitAcc + activeWait,
+      lokasi: rec.lokasi ?? '',
+      keterangan: rec.keterangan ?? '',
+      komponen: '',
+      picMekanik: rec.picMekanik ?? '',
+    });
+    eventsByUnit.set(code, list);
+  }
+
+  for (const hist of rfuHistory) {
+    const startMs = parseDateTimeToMs(hist.tanggalBd, hist.jamBd);
+    const endMs = parseDateTimeToMs(hist.tanggalRfu, hist.jamRfu);
+    if (startMs === null || endMs === null || endMs <= startMs) continue;
+    const waitMins =
+      typeof hist.waitingPartMinutes === 'number' && Number.isFinite(hist.waitingPartMinutes)
+        ? Math.max(0, hist.waitingPartMinutes)
+        : 0;
+    const code = hist.unitCode.trim().toUpperCase();
+    const list = eventsByUnit.get(code) ?? [];
+    list.push({
+      id: `rfu:${hist.id}`,
+      source: 'RFU_HISTORY',
+      isActiveBd: false,
+      unitCode: code,
+      fleetGroup: hist.fleetGroup,
+      status: hist.lastStatus,
+      tanggalBd: hist.tanggalBd,
+      jamBd: hist.jamBd,
+      tanggalRfu: hist.tanggalRfu,
+      jamRfu: hist.jamRfu,
+      startMs,
+      endMs,
+      waitingPartMinutes: waitMins,
+      lokasi: hist.lokasi ?? '',
+      keterangan: hist.keterangan ?? '',
+      komponen: hist.komponen ?? '',
+      picMekanik: hist.picMekanik ?? '',
+    });
+    eventsByUnit.set(code, list);
+  }
+
+  // Build day windows (06:00 D to 06:00 D+1)
+  const dayMetaList = dates.map((dateStr) => {
+    const nextDate = addDaysYYYYMMDD(dateStr, 1);
+    const dayStartMs = parseDateTimeToMs(dateStr, '06:00') ?? nowMs;
+    const dayEndMs = parseDateTimeToMs(nextDate, '06:00') ?? nowMs;
+    const hasStarted = nowMs > dayStartMs;
+    const isOngoing = hasStarted && nowMs < dayEndMs;
+    const effectiveEndMs = hasStarted ? Math.min(nowMs, dayEndMs) : dayStartMs;
+    const periodMinutes = hasStarted
+      ? Math.max(1, Math.round((effectiveEndMs - dayStartMs) / 60000))
+      : 0;
+
+    const parts = dateStr.split('-').map(Number);
+    const dt =
+      parts.length === 3 && parts[0] && parts[1] && parts[2]
+        ? new Date(parts[0], parts[1] - 1, parts[2])
+        : new Date(dayStartMs);
+    const dd = String(dt.getDate()).padStart(2, '0');
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const weekdayShort = WEEKDAY_ID_SHORT[dt.getDay()] ?? '';
+
+    return {
+      dateStr,
+      dayNumberLabel: dd,
+      shortDateLabel: `${dd}/${mm}`,
+      weekdayShort,
+      readableDate: formatReadableDateId(dateStr),
+      dayStartMs,
+      dayEndMs,
+      effectiveEndMs,
+      periodMinutes,
+      hasStarted,
+      isOngoing,
+      isFuture: !hasStarted,
+    };
+  });
+
+  const sortedMaster = [...masterUnits].sort((a, b) => a.orderIndex - b.orderIndex);
+
+  const dayFleetAgg = dayMetaList.map(() => ({
+    readyMinutes: 0,
+    periodMinutes: 0,
+    bdMinutes: 0,
+    bdUnitCount: 0,
+  }));
+
+  const rows: DailyPaMatrixRow[] = [];
+
+  for (const unit of sortedMaster) {
+    const code = unit.code.trim().toUpperCase();
+    const activeBd = activeByCode.get(code) ?? null;
+    const unitEvents = eventsByUnit.get(code) ?? [];
+
+    let unitPeriodTotal = 0;
+    let unitReadyTotal = 0;
+    let unitBdTotal = 0;
+    let daysWithBdCount = 0;
+    const uniqueEventIds = new Set<string>();
+
+    const cells: DailyPaMatrixCell[] = dayMetaList.map((day, dayIdx) => {
+      if (!day.hasStarted || day.periodMinutes <= 0) {
+        return {
+          dateStr: day.dateStr,
+          hasStarted: false,
+          isOngoing: false,
+          periodMinutes: 0,
+          readyMinutes: 0,
+          bdMinutes: 0,
+          paPct: null,
+          bdEventCount: 0,
+          events: [],
+        };
+      }
+
+      const daySlices: UnitPaEventSlice[] = [];
+      for (const ev of unitEvents) {
+        const overlapStartMs = Math.max(ev.startMs, day.dayStartMs);
+        const overlapEndMs = Math.min(ev.endMs, day.effectiveEndMs);
+        if (overlapEndMs <= overlapStartMs) continue;
+
+        const overlapMinutes = Math.max(1, Math.round((overlapEndMs - overlapStartMs) / 60000));
+        const totalEventMinutes = Math.max(1, Math.round((ev.endMs - ev.startMs) / 60000));
+        const proportionalWait =
+          ev.waitingPartMinutes > 0
+            ? Math.min(
+                overlapMinutes,
+                Math.round((ev.waitingPartMinutes * overlapMinutes) / totalEventMinutes)
+              )
+            : 0;
+
+        uniqueEventIds.add(ev.id);
+        daySlices.push({
+          id: ev.id,
+          source: ev.source,
+          isActiveBd: ev.isActiveBd,
+          unitCode: code,
+          fleetGroup: ev.fleetGroup,
+          status: ev.status,
+          tanggalBd: ev.tanggalBd,
+          jamBd: ev.jamBd,
+          tanggalRfu: ev.tanggalRfu,
+          jamRfu: ev.jamRfu,
+          overlapStartMs,
+          overlapEndMs,
+          overlapMinutes,
+          waitingPartMinutesInSlice: proportionalWait,
+          lokasi: ev.lokasi,
+          keterangan: ev.keterangan,
+          komponen: ev.komponen,
+          picMekanik: ev.picMekanik,
+        });
+      }
+
+      daySlices.sort((a, b) => b.overlapStartMs - a.overlapStartMs);
+
+      const rawMergedBdMinutes = mergeIntervals(
+        daySlices.map((s) => [s.overlapStartMs, s.overlapEndMs])
+      );
+      const bdMinutes = Math.min(day.periodMinutes, rawMergedBdMinutes);
+      const readyMinutes = Math.max(0, day.periodMinutes - bdMinutes);
+      const paPct = (readyMinutes / day.periodMinutes) * 100;
+
+      unitPeriodTotal += day.periodMinutes;
+      unitReadyTotal += readyMinutes;
+      unitBdTotal += bdMinutes;
+      if (bdMinutes > 0) daysWithBdCount += 1;
+
+      dayFleetAgg[dayIdx].periodMinutes += day.periodMinutes;
+      dayFleetAgg[dayIdx].readyMinutes += readyMinutes;
+      dayFleetAgg[dayIdx].bdMinutes += bdMinutes;
+      if (bdMinutes > 0) dayFleetAgg[dayIdx].bdUnitCount += 1;
+
+      return {
+        dateStr: day.dateStr,
+        hasStarted: true,
+        isOngoing: day.isOngoing,
+        periodMinutes: day.periodMinutes,
+        readyMinutes,
+        bdMinutes,
+        paPct,
+        bdEventCount: daySlices.length,
+        events: daySlices,
+      };
+    });
+
+    const avgPaPct =
+      unitPeriodTotal > 0 ? (unitReadyTotal / unitPeriodTotal) * 100 : null;
+
+    rows.push({
+      unitCode: unit.code,
+      fleetGroup: unit.fleetGroup,
+      orderIndex: unit.orderIndex,
+      currentState: activeBd ? 'BD' : 'RUNNING',
+      activeBdStatus: activeBd ? activeBd.status : null,
+      avgPaPct,
+      totalPeriodMinutes: unitPeriodTotal,
+      totalReadyMinutes: unitReadyTotal,
+      totalBdMinutes: unitBdTotal,
+      totalBdEvents: uniqueEventIds.size,
+      daysWithBdCount,
+      cells,
+    });
+  }
+
+  const days: DailyPaMatrixDayColumn[] = dayMetaList.map((d, idx) => {
+    const agg = dayFleetAgg[idx];
+    return {
+      ...d,
+      fleetAvgPaPct:
+        d.hasStarted && agg.periodMinutes > 0
+          ? (agg.readyMinutes / agg.periodMinutes) * 100
+          : null,
+      fleetReadyMinutes: agg.readyMinutes,
+      fleetPeriodMinutes: agg.periodMinutes,
+      fleetBdMinutes: agg.bdMinutes,
+      fleetBdUnitCount: agg.bdUnitCount,
+    };
+  });
+
+  let totalFleetReadyMinutes = 0;
+  let totalFleetPeriodMinutes = 0;
+  let totalFleetBdMinutes = 0;
+  for (const row of rows) {
+    totalFleetReadyMinutes += row.totalReadyMinutes;
+    totalFleetPeriodMinutes += row.totalPeriodMinutes;
+    totalFleetBdMinutes += row.totalBdMinutes;
+  }
+
+  const overallFleetPaPct =
+    totalFleetPeriodMinutes > 0
+      ? (totalFleetReadyMinutes / totalFleetPeriodMinutes) * 100
+      : null;
+
+  return {
+    rangeLabel,
+    targetPaPct,
+    days,
+    rows,
+    overallFleetPaPct,
+    totalFleetReadyMinutes,
+    totalFleetPeriodMinutes,
+    totalFleetBdMinutes,
+    wasTruncated,
+  };
+}
+
+export function exportDailyPaMatrixCsv(
+  matrix: DailyPaMatrixReport,
+  filteredRows: DailyPaMatrixRow[]
+): void {
+  const header = [
+    'No',
+    'Kode Unit',
+    'Grup Fleet',
+    'Status Saat Ini',
+    ...matrix.days.map((d) => d.shortDateLabel),
+    'Rata-rata PA (%)',
+    'Total Jam BD (Jam)',
+  ];
+
+  const lines: string[] = [header.map(escapeCsvCell).join(',')];
+
+  filteredRows.forEach((row, idx) => {
+    const dayCells = row.cells.map((cell) =>
+      cell.paPct !== null ? `${cell.paPct.toFixed(1)}%` : '-'
+    );
+    const line = [
+      String(idx + 1),
+      row.unitCode,
+      row.fleetGroup,
+      row.currentState === 'BD' && row.activeBdStatus
+        ? `BD (${row.activeBdStatus})`
+        : 'Running',
+      ...dayCells,
+      row.avgPaPct !== null ? `${row.avgPaPct.toFixed(1)}%` : '-',
+      (row.totalBdMinutes / 60).toFixed(2),
+    ]
+      .map(escapeCsvCell)
+      .join(',');
+
+    lines.push(line);
+  });
+
+  // Footer summary row (computed for the exported/filtered rows)
+  const fleetDailyCells = matrix.days.map((day, dayIdx) => {
+    if (!day.hasStarted) return '-';
+    let p = 0;
+    let r = 0;
+    for (const row of filteredRows) {
+      const cell = row.cells[dayIdx];
+      if (cell && cell.hasStarted) {
+        p += cell.periodMinutes;
+        r += cell.readyMinutes;
+      }
+    }
+    return p > 0 ? `${((r / p) * 100).toFixed(1)}%` : '-';
+  });
+
+  const totPeriod = filteredRows.reduce((acc, row) => acc + row.totalPeriodMinutes, 0);
+  const totReady = filteredRows.reduce((acc, row) => acc + row.totalReadyMinutes, 0);
+  const totBd = filteredRows.reduce((acc, row) => acc + row.totalBdMinutes, 0);
+  const totAvg = totPeriod > 0 ? `${((totReady / totPeriod) * 100).toFixed(1)}%` : '-';
+
+  lines.push(
+    [
+      '',
+      'PA FLEET (RATA-RATA)',
+      `${filteredRows.length} Unit`,
+      '',
+      ...fleetDailyCells,
+      totAvg,
+      (totBd / 60).toFixed(2),
+    ]
+      .map(escapeCsvCell)
+      .join(',')
+  );
+
+  const csvContent = '\uFEFF' + lines.join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const stamp = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `Matriks_PA_Daily_${stamp}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+

@@ -35,6 +35,11 @@ import {
 } from '../utils/fleetUtils';
 import { buildHistoricalTimeline } from '../utils/historicalBdUtils';
 import { buildHourlyShiftRows, getCurrentOperationalShiftDate } from '../utils/hourlyShiftUtils';
+import {
+  AppsScriptSyncPayload,
+  pushSyncViaAppsScript,
+  readTabsViaAppsScript,
+} from './appsScriptBridge';
 
 export const MASTER_SPREADSHEET_DEFAULT_TITLE =
   'Master Data Monitoring Breakdown & RFU — IP HAULING KAI';
@@ -329,7 +334,9 @@ export async function createOfficialMasterSpreadsheet(
 }
 
 export interface SyncWorkspaceSheetsParams {
-  accessToken: string;
+  accessToken?: string;
+  appsScriptUrl?: string;
+  appsScriptSecret?: string;
   spreadsheetId: string;
   masterUnits: FleetUnit[];
   runningUnits: FleetUnit[];
@@ -364,6 +371,8 @@ export async function syncAllDataToSingleSpreadsheet(
 ): Promise<SyncWorkspaceSheetsResult> {
   const {
     accessToken,
+    appsScriptUrl,
+    appsScriptSecret,
     spreadsheetId,
     masterUnits,
     runningUnits,
@@ -376,56 +385,14 @@ export async function syncAllDataToSingleSpreadsheet(
     activeShiftDate,
   } = params;
 
+  const useAppsScript = Boolean(appsScriptUrl?.trim());
+  if (!useAppsScript && !accessToken) {
+    throw new SheetsApiError('Sesi akses Google Sheets belum aktif.', 401);
+  }
+
   const nowMs = Date.now();
   const todayStr = getCurrentDateYYYYMMDD();
   const nowTimeStr = getCurrentTimeHHMM();
-
-  // 1. Always inspect existing spreadsheet metadata first (per Sheets API guidelines)
-  const meta = await sheetsFetch<SpreadsheetMetadataResponse>(
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-      spreadsheetId
-    )}?fields=spreadsheetId,spreadsheetUrl,properties.title,sheets(properties(sheetId,title))`,
-    accessToken
-  );
-
-  const existingTitles = new Map<string, number>();
-  for (const s of meta.sheets ?? []) {
-    if (s.properties?.title && typeof s.properties.sheetId === 'number') {
-      existingTitles.set(s.properties.title, s.properties.sheetId);
-    }
-  }
-
-  const missingTabs = SHEET_TABS.filter((tab) => !existingTitles.has(tab));
-  if (missingTabs.length > 0) {
-    const addResp = await sheetsFetch<{
-      replies?: Array<{ addSheet?: { properties?: { sheetId?: number; title?: string } } }>;
-    }>(
-      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-        spreadsheetId
-      )}:batchUpdate`,
-      accessToken,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          requests: missingTabs.map((tabTitle) => ({
-            addSheet: {
-              properties: {
-                title: tabTitle,
-                gridProperties: { frozenRowCount: 1 },
-              },
-            },
-          })),
-        }),
-      }
-    );
-
-    for (const rep of addResp.replies ?? []) {
-      const props = rep.addSheet?.properties;
-      if (props?.title && typeof props.sheetId === 'number') {
-        existingTitles.set(props.title, props.sheetId);
-      }
-    }
-  }
 
   // 2. Build Sheet 1: Ringkasan
   const totalPop = masterUnits.length;
@@ -1061,12 +1028,210 @@ export async function syncAllDataToSingleSpreadsheet(
     ]);
   });
 
-  // 8. Clear previous contents & write all 9 sheets atomically
+  const lastRowSummary = `${bdRecords.length} BD aktif · ${rfuHistory.length} Riwayat RFU · ${rekapCombined.length} Rekap BD+RFU · ${b1ScmRecords.length} B1 SCM · ${detailPartRows.length - 1} baris part · ${hourlyRows.length - 1} slot PA jam · ${masterUnits.length} unit · ${sortedAuditLogs.length} log`;
+
+  // 8a. If Apps Script Web App bridge is configured, push everything without requiring Google OAuth login
+  if (useAppsScript && appsScriptUrl) {
+    const bridgePayload: AppsScriptSyncPayload = {
+      spreadsheetId,
+      ringkasanRows,
+      ringkasanMeta: {
+        leftRowCount: leftTableRows.length,
+        rightRowCount: rightTableRows.length,
+        bdCount: bdRecords.length,
+        b1Count: b1ScmRecords.length,
+        livePaPct,
+        targetPaPct,
+        totalRepeatCount,
+        pmscPaPct,
+        pmvvPaPct,
+      },
+      sheets: [
+        {
+          title: 'Unit_BD_Aktif',
+          tabColorHex: '#DC2626',
+          rows: bdRows,
+          colWidths: [48, 130, 105, 78, 100, 72, 100, 95, 95, 95, 78, 175, 130, 140, 120, 120, 135, 190, 200, 125, 72, 185, 250, 115, 155, 85, 85, 145, 145, 155, 210],
+          centerCols: [0, 3, 4, 5, 10, 20, 23],
+          rightCols: [25, 26],
+          integerCols: [7, 8, 9],
+          boldCols: [2],
+          headerSegments: [
+            { startCol: 0, endCol: 4, bgHex: '#0F172A' },
+            { startCol: 4, endCol: 10, bgHex: '#991B1B' },
+            { startCol: 10, endCol: 13, bgHex: '#3730A3' },
+            { startCol: 13, endCol: 20, bgHex: '#B45309' },
+            { startCol: 20, endCol: 25, bgHex: '#1E293B' },
+            { startCol: 25, endCol: 31, bgHex: '#0F766E' },
+          ],
+        },
+        {
+          title: 'Riwayat_RFU',
+          tabColorHex: '#059669',
+          rows: rfuRows,
+          colWidths: [48, 130, 105, 78, 100, 72, 100, 72, 100, 95, 95, 95, 165, 125, 140, 120, 120, 135, 190, 140, 140, 150, 180, 125, 72, 180, 250, 145, 85, 85],
+          centerCols: [0, 3, 4, 5, 6, 7, 24, 27],
+          rightCols: [28, 29],
+          integerCols: [9, 10, 11],
+          boldCols: [2],
+          headerSegments: [
+            { startCol: 0, endCol: 4, bgHex: '#0F172A' },
+            { startCol: 4, endCol: 8, bgHex: '#047857' },
+            { startCol: 8, endCol: 14, bgHex: '#3730A3' },
+            { startCol: 14, endCol: 19, bgHex: '#B45309' },
+            { startCol: 19, endCol: 23, bgHex: '#0F766E' },
+            { startCol: 23, endCol: 30, bgHex: '#1E293B' },
+          ],
+        },
+        {
+          title: 'Rekap_BD_RFU',
+          tabColorHex: '#0284C7',
+          rows: rekapRows,
+          colWidths: [105, 115, 88, 88, 88, 108, 98, 88, 135, 240, 150, 150, 160, 230],
+          centerCols: [0, 4, 5, 6, 7],
+          rightCols: [2, 3],
+          boldCols: [1],
+          headerSegments: [
+            { startCol: 0, endCol: 5, bgHex: '#0F172A' },
+            { startCol: 5, endCol: 6, bgHex: '#047857' },
+            { startCol: 6, endCol: 9, bgHex: '#3730A3' },
+            { startCol: 9, endCol: 14, bgHex: '#0F766E' },
+          ],
+        },
+        {
+          title: 'ROLE_SCM',
+          tabColorHex: '#D97706',
+          rows: scmRows,
+          colWidths: [48, 130, 105, 78, 100, 72, 95, 220, 200, 135, 145, 155, 155, 130, 210, 145, 135],
+          centerCols: [0, 3, 4, 5, 6, 11, 13],
+          boldCols: [2],
+        },
+        {
+          title: 'Detail_Part',
+          tabColorHex: '#2563EB',
+          rows: detailPartRows,
+          colWidths: [48, 115, 130, 105, 78, 100, 72, 165, 200, 135, 145, 150, 150, 125, 210],
+          centerCols: [0, 1, 4, 5, 6, 11, 13],
+          boldCols: [3],
+        },
+        {
+          title: 'PA_Per_Jam',
+          tabColorHex: '#4F46E5',
+          rows: hourlyRows,
+          colWidths: [110, 72, 115, 110, 105, 105, 90, 88, 105, 320],
+          centerCols: [0, 1, 2, 3, 8],
+          integerCols: [4, 5, 6],
+          decimalCols: [7],
+          boldCols: [1, 7],
+        },
+        {
+          title: 'Populasi_Unit',
+          tabColorHex: '#0D9488',
+          rows: populationRows,
+          colWidths: [52, 165, 125, 110, 140, 80],
+          centerCols: [0, 3, 4],
+          integerCols: [5],
+          boldCols: [2],
+        },
+        {
+          title: 'Log_Aktivitas',
+          tabColorHex: '#475569',
+          rows: auditRows,
+          colWidths: [48, 155, 185, 150, 145, 110, 360],
+          centerCols: [0, 4, 5],
+          boldCols: [5],
+        },
+      ],
+      rekapRowMeta: rekapCombined.map((item) => ({
+        tanggalBd: item.tanggalBd,
+        isRfu: item.isRfu,
+        statusCode: item.statusCode,
+        fleetGroup: item.fleetGroup,
+        hasEtr: Boolean(String(item.row[7] ?? '').trim()),
+        hasKomponen: Boolean(String(item.row[10] ?? '').trim()),
+      })),
+      targetPaPct,
+    };
+
+    const bridgeRes = await pushSyncViaAppsScript({
+      appsScriptUrl,
+      appsScriptSecret,
+      payload: bridgePayload,
+    });
+
+    return {
+      spreadsheetId,
+      spreadsheetUrl: bridgeRes.spreadsheetUrl || buildSpreadsheetUrl(spreadsheetId),
+      spreadsheetTitle: bridgeRes.spreadsheetTitle || MASTER_SPREADSHEET_DEFAULT_TITLE,
+      lastRowSummary,
+      counts: {
+        activeBd: bdRecords.length,
+        rfuHistory: rfuHistory.length,
+        rekapBdRfu: rekapCombined.length,
+        scmRows: scmRows.length - 1,
+        detailPartRows: detailPartRows.length - 1,
+        hourlyRows: hourlyRows.length - 1,
+        population: masterUnits.length,
+        auditRows: sortedAuditLogs.length,
+      },
+    };
+  }
+
+  const oauthToken = accessToken!;
+
+  // 8b. Inspect existing spreadsheet metadata & create missing tabs via Google Sheets REST API
+  const meta = await sheetsFetch<SpreadsheetMetadataResponse>(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      spreadsheetId
+    )}?fields=spreadsheetId,spreadsheetUrl,properties.title,sheets(properties(sheetId,title))`,
+    oauthToken
+  );
+
+  const existingTitles = new Map<string, number>();
+  for (const s of meta.sheets ?? []) {
+    if (s.properties?.title && typeof s.properties.sheetId === 'number') {
+      existingTitles.set(s.properties.title, s.properties.sheetId);
+    }
+  }
+
+  const missingTabs = SHEET_TABS.filter((tab) => !existingTitles.has(tab));
+  if (missingTabs.length > 0) {
+    const addResp = await sheetsFetch<{
+      replies?: Array<{ addSheet?: { properties?: { sheetId?: number; title?: string } } }>;
+    }>(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+        spreadsheetId
+      )}:batchUpdate`,
+      oauthToken,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          requests: missingTabs.map((tabTitle) => ({
+            addSheet: {
+              properties: {
+                title: tabTitle,
+                gridProperties: { frozenRowCount: 1 },
+              },
+            },
+          })),
+        }),
+      }
+    );
+
+    for (const rep of addResp.replies ?? []) {
+      const props = rep.addSheet?.properties;
+      if (props?.title && typeof props.sheetId === 'number') {
+        existingTitles.set(props.title, props.sheetId);
+      }
+    }
+  }
+
+  // Clear previous contents & write all 9 sheets atomically
   await sheetsFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId
     )}/values:batchClear`,
-    accessToken,
+    oauthToken,
     {
       method: 'POST',
       body: JSON.stringify({
@@ -1079,7 +1244,7 @@ export async function syncAllDataToSingleSpreadsheet(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId
     )}/values:batchUpdate`,
-    accessToken,
+    oauthToken,
     {
       method: 'POST',
       body: JSON.stringify({
@@ -2290,7 +2455,7 @@ export async function syncAllDataToSingleSpreadsheet(
           `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
             spreadsheetId
           )}:batchUpdate`,
-          accessToken,
+          oauthToken,
           {
             method: 'POST',
             body: JSON.stringify({ requests: chunk }),
@@ -2304,8 +2469,6 @@ export async function syncAllDataToSingleSpreadsheet(
       }
     }
   }
-
-  const lastRowSummary = `${bdRecords.length} BD aktif · ${rfuHistory.length} Riwayat RFU · ${rekapCombined.length} Rekap BD+RFU · ${b1ScmRecords.length} B1 SCM · ${detailPartRows.length - 1} baris part · ${hourlyRows.length - 1} slot PA jam · ${masterUnits.length} unit · ${sortedAuditLogs.length} log`;
 
   return {
     spreadsheetId,
@@ -2483,7 +2646,9 @@ function resolveHourlySlotIndex(hourLabel: string, shiftLabel: string): number |
 }
 
 export async function inspectSpreadsheetChanges(params: {
-  accessToken: string;
+  accessToken?: string;
+  appsScriptUrl?: string;
+  appsScriptSecret?: string;
   spreadsheetId: string;
   isOwnerOrAdmin: boolean;
   masterUnits: FleetUnit[];
@@ -2493,6 +2658,8 @@ export async function inspectSpreadsheetChanges(params: {
 }): Promise<SheetPullDiffPreview> {
   const {
     accessToken,
+    appsScriptUrl,
+    appsScriptSecret,
     spreadsheetId,
     isOwnerOrAdmin,
     masterUnits,
@@ -2501,43 +2668,71 @@ export async function inspectSpreadsheetChanges(params: {
     hourlyOverrides,
   } = params;
 
+  const useAppsScript = Boolean(appsScriptUrl?.trim());
+  if (!useAppsScript && !accessToken) {
+    throw new SheetsApiError('Sesi akses Google Sheets belum aktif.', 401);
+  }
+
   const nowMs = Date.now();
   const todayStr = getCurrentDateYYYYMMDD();
   const nowTimeStr = getCurrentTimeHHMM();
 
-  // 1. Metadata check
-  const meta = await sheetsFetch<SpreadsheetMetadataResponse>(
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-      spreadsheetId
-    )}?fields=spreadsheetId,properties.title,sheets(properties(title))`,
-    accessToken
-  );
+  const TARGET_PULL_TABS = [
+    'Populasi_Unit',
+    'Unit_BD_Aktif',
+    'Riwayat_RFU',
+    'Rekap_BD_RFU',
+    'PA_Per_Jam',
+  ] as const;
 
-  const availableTabs = new Set(
-    (meta.sheets ?? [])
-      .map((s) => s.properties?.title)
-      .filter((t): t is string => Boolean(t))
-  );
-
-  const tabsToRead = (
-    ['Populasi_Unit', 'Unit_BD_Aktif', 'Riwayat_RFU', 'Rekap_BD_RFU', 'PA_Per_Jam'] as const
-  ).filter((t) => availableTabs.has(t));
-
+  let resolvedTitle = MASTER_SPREADSHEET_DEFAULT_TITLE;
   const rowsByTab = new Map<string, unknown[][]>();
-  if (tabsToRead.length > 0) {
-    const rangesQuery = tabsToRead
-      .map((t) => `ranges=${encodeURIComponent(quoteSheetRange(t, 'A1:AZ'))}`)
-      .join('&');
-    const batchRes = await sheetsFetch<BatchGetValuesResponse>(
+
+  if (useAppsScript && appsScriptUrl) {
+    const res = await readTabsViaAppsScript({
+      appsScriptUrl,
+      appsScriptSecret,
+      spreadsheetId,
+      tabs: [...TARGET_PULL_TABS],
+    });
+    resolvedTitle = res.spreadsheetTitle || MASTER_SPREADSHEET_DEFAULT_TITLE;
+    for (const tab of TARGET_PULL_TABS) {
+      rowsByTab.set(tab, res.sheets?.[tab] ?? []);
+    }
+  } else {
+    const oauthToken = accessToken!;
+    // 1. Metadata check
+    const meta = await sheetsFetch<SpreadsheetMetadataResponse>(
       `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
         spreadsheetId
-      )}/values:batchGet?${rangesQuery}`,
-      accessToken
+      )}?fields=spreadsheetId,properties.title,sheets(properties(title))`,
+      oauthToken
+    );
+    resolvedTitle = meta.properties?.title || MASTER_SPREADSHEET_DEFAULT_TITLE;
+
+    const availableTabs = new Set(
+      (meta.sheets ?? [])
+        .map((s) => s.properties?.title)
+        .filter((t): t is string => Boolean(t))
     );
 
-    tabsToRead.forEach((tab, idx) => {
-      rowsByTab.set(tab, batchRes.valueRanges?.[idx]?.values ?? []);
-    });
+    const tabsToRead = TARGET_PULL_TABS.filter((t) => availableTabs.has(t));
+
+    if (tabsToRead.length > 0) {
+      const rangesQuery = tabsToRead
+        .map((t) => `ranges=${encodeURIComponent(quoteSheetRange(t, 'A1:AZ'))}`)
+        .join('&');
+      const batchRes = await sheetsFetch<BatchGetValuesResponse>(
+        `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+          spreadsheetId
+        )}/values:batchGet?${rangesQuery}`,
+        oauthToken
+      );
+
+      tabsToRead.forEach((tab, idx) => {
+        rowsByTab.set(tab, batchRes.valueRanges?.[idx]?.values ?? []);
+      });
+    }
   }
 
   const warnings: string[] = [];
@@ -3331,7 +3526,7 @@ export async function inspectSpreadsheetChanges(params: {
 
   return {
     checkedAt: new Date(nowMs).toISOString(),
-    spreadsheetTitle: meta.properties?.title || MASTER_SPREADSHEET_DEFAULT_TITLE,
+    spreadsheetTitle: resolvedTitle,
     newUnits,
     newBdRecords,
     updatedBdRecords,

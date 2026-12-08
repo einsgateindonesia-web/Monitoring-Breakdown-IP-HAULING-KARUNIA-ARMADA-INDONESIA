@@ -1233,6 +1233,8 @@ export function subscribeBoardSheetConfig(
         lastSyncedByUid: String(data.lastSyncedByUid ?? ''),
         lastSyncedByName: String(data.lastSyncedByName ?? ''),
         lastRowSummary: String(data.lastRowSummary ?? ''),
+        appsScriptUrl: typeof data.appsScriptUrl === 'string' ? data.appsScriptUrl : '',
+        appsScriptSecret: typeof data.appsScriptSecret === 'string' ? data.appsScriptSecret : '',
       });
     },
     (error) => {
@@ -1303,6 +1305,32 @@ export async function updateSheetSyncStatusCloud(
       lastSyncedByUid: actor.uid,
       lastSyncedByName: actor.displayName,
       lastRowSummary: String(payload.lastRowSummary ?? '').slice(0, 200),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateSheetAppsScriptConfigCloud(
+  workspaceId: string,
+  payload: {
+    appsScriptUrl: string;
+    appsScriptSecret: string;
+  }
+): Promise<void> {
+  const path = `workspaces/${workspaceId}/board/sheetConfig`;
+  const cleanUrl = String(payload.appsScriptUrl ?? '').trim().slice(0, 400);
+  const cleanSecret = String(payload.appsScriptSecret ?? '').trim().slice(0, 120);
+  if (cleanUrl && !/^https:\/\/script\.google\.com\/(a\/)?macros\/.*$/.test(cleanUrl)) {
+    throw new Error(
+      'URL Web App Apps Script tidak valid. Harus diawali https://script.google.com/macros/...'
+    );
+  }
+  try {
+    await updateDoc(doc(db, 'workspaces', workspaceId, 'board', 'sheetConfig'), {
+      appsScriptUrl: cleanUrl,
+      appsScriptSecret: cleanSecret,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {

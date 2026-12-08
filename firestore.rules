@@ -356,6 +356,8 @@ service cloud.firestore {
           'lastSyncedByUid',
           'lastSyncedByName',
           'lastRowSummary',
+          'appsScriptUrl',
+          'appsScriptSecret',
           'updatedAt'
         ])
         && isValidId(data.spreadsheetId)
@@ -378,6 +380,18 @@ service cloud.firestore {
         && data.lastSyncedByName.size() <= 80
         && data.lastRowSummary is string
         && data.lastRowSummary.size() <= 200
+        && (!data.keys().hasAny(['appsScriptUrl']) || (
+          data.appsScriptUrl is string
+          && data.appsScriptUrl.size() <= 400
+          && (
+            data.appsScriptUrl == ''
+            || data.appsScriptUrl.matches('^https://script\\.google\\.com/(a/)?macros/.*$')
+          )
+        ))
+        && (!data.keys().hasAny(['appsScriptSecret']) || (
+          data.appsScriptSecret is string
+          && data.appsScriptSecret.size() <= 120
+        ))
         && data.updatedAt is timestamp
         && data.updatedAt == request.time;
     }
@@ -675,15 +689,27 @@ service cloud.firestore {
           && incoming().spreadsheetUrl == existing().spreadsheetUrl
           && incoming().createdByUid == existing().createdByUid
           && incoming().createdByName == existing().createdByName
-          && incoming().lastSyncedByUid == request.auth.uid
-          && incoming().diff(existing()).affectedKeys().hasOnly([
-            'spreadsheetTitle',
-            'lastSyncedAt',
-            'lastSyncedByUid',
-            'lastSyncedByName',
-            'lastRowSummary',
-            'updatedAt'
-          ]);
+          && (
+            (
+              incoming().lastSyncedByUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'spreadsheetTitle',
+                'lastSyncedAt',
+                'lastSyncedByUid',
+                'lastSyncedByName',
+                'lastRowSummary',
+                'updatedAt'
+              ])
+            )
+            || (
+              isWorkspaceAdmin(workspaceId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'appsScriptUrl',
+                'appsScriptSecret',
+                'updatedAt'
+              ])
+            )
+          );
         allow delete: if false;
       }
 

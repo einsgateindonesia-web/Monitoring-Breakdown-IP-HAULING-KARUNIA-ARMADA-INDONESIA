@@ -169,6 +169,8 @@ export interface WorkspaceSheetConfig {
   lastSyncedByUid: string;
   lastSyncedByName: string;
   lastRowSummary: string;
+  appsScriptUrl?: string;
+  appsScriptSecret?: string;
 }
 
 export interface AuditLogEntry {
