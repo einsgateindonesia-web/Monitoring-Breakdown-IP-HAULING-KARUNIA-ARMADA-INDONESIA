@@ -945,35 +945,25 @@ export function RfuHistoryView({
           )}
         </div>
 
-        {/* Desktop Table (>= md) */}
-        <div className="hidden md:block overflow-x-auto ops-scroll">
-          <table className="w-full text-left border-collapse text-xs min-w-[1860px]">
+        {/* Desktop Table (>= md) — full width, zero horizontal scroll */}
+        <div className="hidden md:block w-full">
+          <table className="w-full table-fixed text-left border-collapse text-xs">
             <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
               <tr>
-                <th className="py-2.5 pl-4 pr-2 w-10 font-mono">NO</th>
-                <th className="py-2.5 px-2 w-28">TANGGAL</th>
-                <th className="py-2.5 px-2 w-28">UNIT CODE</th>
-                <th className="py-2.5 px-2 w-20 text-right">HM</th>
-                <th className="py-2.5 px-2 w-20 text-right">KM</th>
-                <th className="py-2.5 px-2 w-24">BD TIME</th>
-                <th className="py-2.5 px-2 w-28">JAM READY</th>
-                <th className="py-2.5 px-2 w-36">STATUS CODE</th>
-                <th className="py-2.5 px-2 w-20">EST RFU</th>
-                <th className="py-2.5 px-2 w-32">POSITION</th>
-                <th className="py-2.5 px-2 w-48">PROBLEM</th>
-                <th className="py-2.5 px-2 w-36">KOMPONEN</th>
-                <th className="py-2.5 px-2 w-36">SUB KOMPONEN</th>
-                <th className="py-2.5 px-2 w-40">DETAIL SUB KOMPONEN</th>
-                <th className="py-2.5 px-2 w-52">ACTIVITY PERBAIKAN</th>
-                <th className="py-2.5 px-2 w-24">DURASI</th>
-                <th className="py-2.5 px-2 w-36">NOMOR MR</th>
-                {!readOnly && <th className="py-2.5 pl-2 pr-4 text-right w-20">AKSI</th>}
+                <th className="py-2.5 pl-3 pr-1.5 w-[38px] font-mono text-center">NO</th>
+                <th className="py-2.5 px-2 w-[14%]">UNIT &amp; METER</th>
+                <th className="py-2.5 px-2 w-[16%]">WAKTU BD → RFU</th>
+                <th className="py-2.5 px-2 w-[13%]">STATUS &amp; DURASI</th>
+                <th className="py-2.5 px-2 w-[23%]">PROBLEM &amp; KOMPONEN</th>
+                <th className="py-2.5 px-2 w-[16%]">ACTIVITY PERBAIKAN</th>
+                <th className="py-2.5 px-2 w-[14%]">MR &amp; SPAREPART</th>
+                {!readOnly && <th className="py-2.5 pl-1.5 pr-3 text-right w-[64px]">AKSI</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={readOnly ? 17 : 18} className="py-16 px-4 text-center">
+                  <td colSpan={readOnly ? 7 : 8} className="py-16 px-4 text-center">
                     <div className="max-w-xs mx-auto space-y-2">
                       <div className="w-9 h-9 mx-auto rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
                         <History className="w-4 h-4" aria-hidden="true" />
@@ -993,94 +983,127 @@ export function RfuHistoryView({
                 filtered.map((item, idx) => {
                   const split = computeRfuTimeSplit(item);
                   const durText = formatDurationId(split.totalMinutes);
+                  const componentPath = [
+                    item.komponen?.trim(),
+                    item.subKomponen?.trim(),
+                    item.detailSubKomponen?.trim(),
+                  ]
+                    .filter(Boolean)
+                    .join(' → ');
+
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 align-top">
-                      <td className="py-2.5 pl-4 pr-2 font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                      <td className="py-2.5 pl-3 pr-1.5 font-mono tabular-nums text-center text-slate-400 dark:text-slate-500">
                         {idx + 1}
                       </td>
-                      <td className="py-2.5 px-2 font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                        {formatReadableDateId(item.tanggalBd)}
-                      </td>
-                      <td className="py-2.5 px-2 font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                        <div>{item.unitCode}</div>
+
+                      {/* UNIT, POSITION, HM/KM, PIC */}
+                      <td className="py-2.5 px-2 break-words">
+                        <div className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                          {item.unitCode}
+                        </div>
+                        {item.lokasi?.trim() && (
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                            {item.lokasi}
+                          </div>
+                        )}
+                        {(item.hm?.trim() || item.km?.trim()) && (
+                          <div className="text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-0.5">
+                            {item.hm?.trim() ? `HM ${item.hm}` : ''}
+                            {item.hm?.trim() && item.km?.trim() ? ' · ' : ''}
+                            {item.km?.trim() ? `KM ${item.km}` : ''}
+                          </div>
+                        )}
                         {item.picMekanik?.trim() && (
-                          <div className="text-[10px] font-sans font-normal text-slate-500 dark:text-slate-400 mt-0.5">
+                          <div className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5">
                             PIC: {item.picMekanik}
                           </div>
                         )}
                       </td>
-                      <td className="py-2.5 px-2 font-mono tabular-nums text-right text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                        {item.hm?.trim() || '—'}
+
+                      {/* WAKTU BD -> RFU & EST RFU */}
+                      <td className="py-2.5 px-2 font-mono tabular-nums break-words">
+                        <div className="text-[11px] text-slate-700 dark:text-slate-300">
+                          <span className="font-sans text-[10px] font-semibold uppercase text-slate-400 dark:text-slate-500 mr-1">
+                            BD
+                          </span>
+                          {formatReadableDateId(item.tanggalBd)} · {item.jamBd}
+                        </div>
+                        <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold mt-0.5">
+                          <span className="font-sans text-[10px] uppercase text-emerald-600/80 dark:text-emerald-500/80 mr-1">
+                            RFU
+                          </span>
+                          {item.tanggalRfu !== item.tanggalBd
+                            ? `${formatReadableDateId(item.tanggalRfu)} · ${item.jamRfu}`
+                            : item.jamRfu}
+                        </div>
+                        {item.etr?.trim() && (
+                          <div className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            EST RFU: {item.etr}
+                          </div>
+                        )}
                       </td>
-                      <td className="py-2.5 px-2 font-mono tabular-nums text-right text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                        {item.km?.trim() || '—'}
-                      </td>
-                      <td className="py-2.5 px-2 font-mono tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                        {item.jamBd}
-                      </td>
-                      <td className="py-2.5 px-2 font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-semibold whitespace-nowrap">
-                        {item.jamRfu}
-                      </td>
-                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300">
+
+                      {/* STATUS CODE & DURASI */}
+                      <td className="py-2.5 px-2 break-words">
                         <div className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                          {item.lastStatus}
+                          {item.lastStatus}{' '}
+                          <span className="font-sans font-normal text-[10.5px] text-slate-500 dark:text-slate-400">
+                            {BD_STATUS_LABELS[item.lastStatus] ?? ''}
+                          </span>
                         </div>
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                          {BD_STATUS_LABELS[item.lastStatus] ?? ''}
+                        <div className="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
+                          {durText}
                         </div>
-                      </td>
-                      <td className="py-2.5 px-2 font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                        {item.etr?.trim() || '—'}
-                      </td>
-                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300">
-                        {item.lokasi?.trim() ? item.lokasi : '—'}
-                      </td>
-                      <td className="py-2.5 px-2 text-slate-800 dark:text-slate-200">
-                        {item.keterangan?.trim() ? item.keterangan : '—'}
-                      </td>
-                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300 font-medium">
-                        {item.komponen?.trim() ? item.komponen : '—'}
-                      </td>
-                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300">
-                        {item.subKomponen?.trim() ? item.subKomponen : '—'}
-                      </td>
-                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300">
-                        {item.detailSubKomponen?.trim() ? item.detailSubKomponen : '—'}
-                      </td>
-                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300">
-                        {item.activityPerbaikan?.trim() ? item.activityPerbaikan : '—'}
-                      </td>
-                      <td className="py-2.5 px-2 font-mono tabular-nums text-slate-800 dark:text-slate-200 font-semibold whitespace-nowrap">
-                        <div>{durText}</div>
                         {split.waitingPartMinutes > 0 && (
-                          <div className="text-[10px] font-normal text-amber-800 dark:text-amber-300 mt-0.5">
+                          <div className="text-[10.5px] font-mono tabular-nums text-amber-800 dark:text-amber-300 mt-0.5">
                             Part: {formatDurationId(split.waitingPartMinutes)}
                           </div>
                         )}
                       </td>
-                      <td className="py-2.5 px-2 font-mono tabular-nums text-slate-800 dark:text-slate-200">
+
+                      {/* PROBLEM & KOMPONEN CASCADE */}
+                      <td className="py-2.5 px-2 break-words space-y-1">
+                        <div className="text-slate-800 dark:text-slate-200 leading-snug">
+                          {item.keterangan?.trim() ? item.keterangan : '—'}
+                        </div>
+                        {componentPath && (
+                          <div className="text-[11px] font-medium text-blue-800 dark:text-blue-300 leading-snug">
+                            {componentPath}
+                          </div>
+                        )}
+                      </td>
+
+                      {/* ACTIVITY PERBAIKAN */}
+                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300 break-words leading-snug">
+                        {item.activityPerbaikan?.trim() ? item.activityPerbaikan : '—'}
+                      </td>
+
+                      {/* NOMOR MR, PR/PO, STATUS PART */}
+                      <td className="py-2.5 px-2 font-mono tabular-nums text-slate-800 dark:text-slate-200 break-words">
                         <div>{formatMrNumbers(item.mrNumbers, '—')}</div>
                         {(item.prNumber?.trim() || item.poNumber?.trim()) && (
-                          <div className="text-[10px] text-slate-600 dark:text-slate-400 mt-0.5">
+                          <div className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5">
                             {item.prNumber?.trim() ? `PR: ${item.prNumber}` : ''}
                             {item.prNumber?.trim() && item.poNumber?.trim() ? ' · ' : ''}
                             {item.poNumber?.trim() ? `PO: ${item.poNumber}` : ''}
                           </div>
                         )}
                         {item.partStatus && (
-                          <div className="font-sans text-[10px] text-blue-700 dark:text-blue-400 mt-0.5">
+                          <div className="font-sans text-[10.5px] text-blue-700 dark:text-blue-400 mt-0.5">
                             {PART_STATUS_LABELS[item.partStatus]}
                           </div>
                         )}
                         {item.partName?.trim() && (
-                          <div className="font-sans text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          <div className="font-sans text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5">
                             {item.partName}
                           </div>
                         )}
                       </td>
+
                       {!readOnly && (
-                        <td className="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-1">
+                        <td className="py-2.5 pl-1.5 pr-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-0.5">
                             <button
                               type="button"
                               onClick={() => openEditModal(item)}
