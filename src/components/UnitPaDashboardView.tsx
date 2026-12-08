@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Clock,
   Download,
+  FileDown,
   FileText,
   ImageDown,
   Printer,
@@ -29,7 +30,10 @@ import {
   getCurrentDateYYYYMMDD,
 } from '../utils/fleetUtils';
 import { getCurrentOperationalShiftDate } from '../utils/hourlyShiftUtils';
-import { exportReportAsPagedPngs } from '../utils/pngReportExporter';
+import {
+  exportReportAsPagedPdf,
+  exportReportAsPagedPngs,
+} from '../utils/pngReportExporter';
 import {
   computeDailyPaMatrix,
   computeUnitPaReport,
@@ -41,6 +45,7 @@ import {
   UnitPaRow,
 } from '../utils/unitPaUtils';
 import { UnitPaChartsSection } from './UnitPaChartsSection';
+import { UnitPaMatrixPrintSheet } from './UnitPaMatrixPrintSheet';
 import { MatrixSortMode, UnitPaMatrixView } from './UnitPaMatrixView';
 import { UnitPaPrintSheet } from './UnitPaPrintSheet';
 
@@ -136,6 +141,8 @@ export function UnitPaDashboardView({
   const [includeEventLogsInPrint, setIncludeEventLogsInPrint] = useState(true);
   const [exportingPng, setExportingPng] = useState(false);
   const [pngProgress, setPngProgress] = useState<string | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [pdfProgress, setPdfProgress] = useState<string | null>(null);
   const [pngError, setPngError] = useState<string | null>(null);
   const printSheetRef = useRef<HTMLDivElement | null>(null);
 
@@ -309,19 +316,31 @@ export function UnitPaDashboardView({
   const avgPaColor = getPaTextTone(report.avgPaPct, targetPaPct);
 
   const handleDownloadPng = async () => {
-    if (!printSheetRef.current || exportingPng) return;
+    if (!printSheetRef.current || exportingPng || exportingPdf) return;
     setExportingPng(true);
     setPngError(null);
     setPngProgress('Menyiapkan halaman...');
     try {
       const stamp = getCurrentDateYYYYMMDD();
-      await exportReportAsPagedPngs({
-        sourceElement: printSheetRef.current,
-        documentTitle: 'DASHBOARD PA PER UNIT & DISTRIBUSI STATUS BD',
-        periodSummaryText: `${report.windowLabel} · Basis ${report.totalFleetCount} unit`,
-        fileBaseName: `Laporan_PA_Per_Unit_${report.preset}_${stamp}`,
-        onProgress: (cur, tot) => setPngProgress(`Memproses halaman ${cur} / ${tot}...`),
-      });
+      if (viewMode === 'MATRIX') {
+        await exportReportAsPagedPngs({
+          sourceElement: printSheetRef.current,
+          documentTitle: 'MATRIKS PA DAILY — UNIT × TANGGAL',
+          periodSummaryText: `${matrixReport.rangeLabel} · ${filteredMatrixRows.length} unit × ${matrixReport.days.length} hari`,
+          fileBaseName: `Matriks_PA_Daily_${stamp}`,
+          pageWidth: 1160,
+          maxPageHeight: 800,
+          onProgress: (cur, tot) => setPngProgress(`Memproses halaman ${cur} / ${tot}...`),
+        });
+      } else {
+        await exportReportAsPagedPngs({
+          sourceElement: printSheetRef.current,
+          documentTitle: 'DASHBOARD PA PER UNIT & DISTRIBUSI STATUS BD',
+          periodSummaryText: `${report.windowLabel} · Basis ${report.totalFleetCount} unit`,
+          fileBaseName: `Laporan_PA_Per_Unit_${report.preset}_${stamp}`,
+          onProgress: (cur, tot) => setPngProgress(`Memproses halaman ${cur} / ${tot}...`),
+        });
+      }
       setPngProgress(null);
     } catch (err) {
       setPngError(
@@ -330,6 +349,45 @@ export function UnitPaDashboardView({
       setPngProgress(null);
     } finally {
       setExportingPng(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!printSheetRef.current || exportingPdf || exportingPng) return;
+    setExportingPdf(true);
+    setPngError(null);
+    setPdfProgress('Menyiapkan PDF...');
+    try {
+      const stamp = getCurrentDateYYYYMMDD();
+      if (viewMode === 'MATRIX') {
+        await exportReportAsPagedPdf({
+          sourceElement: printSheetRef.current,
+          documentTitle: 'MATRIKS PA DAILY — UNIT × TANGGAL',
+          periodSummaryText: `${matrixReport.rangeLabel} · ${filteredMatrixRows.length} unit × ${matrixReport.days.length} hari`,
+          fileBaseName: `Matriks_PA_Daily_${stamp}`,
+          orientation: 'landscape',
+          pageWidth: 1160,
+          maxPageHeight: 800,
+          onProgress: (cur, tot) => setPdfProgress(`Membuat PDF ${cur} / ${tot}...`),
+        });
+      } else {
+        await exportReportAsPagedPdf({
+          sourceElement: printSheetRef.current,
+          documentTitle: 'DASHBOARD PA PER UNIT & DISTRIBUSI STATUS BD',
+          periodSummaryText: `${report.windowLabel} · Basis ${report.totalFleetCount} unit`,
+          fileBaseName: `Laporan_PA_Per_Unit_${report.preset}_${stamp}`,
+          orientation: 'portrait',
+          onProgress: (cur, tot) => setPdfProgress(`Membuat PDF ${cur} / ${tot}...`),
+        });
+      }
+      setPdfProgress(null);
+    } catch (err) {
+      setPngError(
+        err instanceof Error ? err.message : 'Gagal mengekspor file PDF.'
+      );
+      setPdfProgress(null);
+    } finally {
+      setExportingPdf(false);
     }
   };
 
@@ -383,7 +441,7 @@ export function UnitPaDashboardView({
               className="inline-flex items-center gap-1.5 min-h-[40px] md:min-h-0 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 rounded-md cursor-pointer whitespace-nowrap"
             >
               <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Cetak / PNG</span>
+              <span>Cetak / PDF / PNG</span>
             </button>
           </div>
         </div>
@@ -1135,7 +1193,7 @@ export function UnitPaDashboardView({
         </div>
       )}
 
-      {/* Printable / PNG Export Modal rendered via Portal outside .no-print main */}
+      {/* Printable / PDF / PNG Export Modal rendered via Portal outside .no-print main */}
       {printModalOpen &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -1143,29 +1201,60 @@ export function UnitPaDashboardView({
             className="print-modal-root fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
             role="dialog"
             aria-modal="true"
-            aria-label="Pratinjau Cetak Laporan PA Per Unit"
+            aria-label={
+              viewMode === 'MATRIX'
+                ? 'Pratinjau Cetak Laporan Matriks PA Daily'
+                : 'Pratinjau Cetak Laporan PA Per Unit'
+            }
           >
-            <div className="print-sheet-wrapper bg-white text-slate-900 rounded-lg max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-slate-300">
+            <div
+              className={`print-sheet-wrapper bg-white text-slate-900 rounded-lg ${
+                viewMode === 'MATRIX' ? 'max-w-6xl' : 'max-w-5xl'
+              } w-full max-h-[92vh] flex flex-col overflow-hidden border border-slate-300`}
+            >
               {/* Modal Toolbar */}
               <div className="no-print px-4 py-3 border-b border-slate-200 bg-slate-50 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">
-                      Pratinjau Laporan PA Per Unit &amp; Distribusi Status BD
+                      {viewMode === 'MATRIX'
+                        ? 'Pratinjau Laporan Matriks PA Daily (A4 Landscape)'
+                        : 'Pratinjau Laporan PA Per Unit & Distribusi Status BD'}
                     </h3>
                     <p className="text-xs text-slate-500">
-                      {report.windowLabel} · {filteredRows.length} unit ditampilkan
+                      {viewMode === 'MATRIX'
+                        ? `${matrixReport.rangeLabel} · ${filteredMatrixRows.length} unit × ${matrixReport.days.length} hari`
+                        : `${report.windowLabel} · ${filteredRows.length} unit ditampilkan`}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      disabled={exportingPng}
+                      disabled={exportingPdf || exportingPng}
+                      onClick={() => void handleDownloadPdf()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md cursor-pointer disabled:opacity-60"
+                    >
+                      <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {pdfProgress ??
+                          (viewMode === 'MATRIX'
+                            ? 'Unduh PDF (Landscape)'
+                            : 'Unduh PDF (A4)')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={exportingPng || exportingPdf}
                       onClick={() => void handleDownloadPng()}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer disabled:opacity-60"
                     >
                       <ImageDown className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{pngProgress ?? 'Unduh PNG (A4)'}</span>
+                      <span>
+                        {pngProgress ??
+                          (viewMode === 'MATRIX'
+                            ? 'Unduh PNG (Landscape)'
+                            : 'Unduh PNG (A4)')}
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -1173,7 +1262,7 @@ export function UnitPaDashboardView({
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-md cursor-pointer"
                     >
                       <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Cetak / Simpan PDF</span>
+                      <span>Cetak / Print</span>
                     </button>
                     <button
                       type="button"
@@ -1186,26 +1275,28 @@ export function UnitPaDashboardView({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-slate-200 text-xs text-slate-700">
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={includeHeatmapInPrint}
-                      onChange={(e) => setIncludeHeatmapInPrint(e.target.checked)}
-                      className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
-                    />
-                    <span>Sertakan Peta Kesehatan {report.totalFleetCount} Unit</span>
-                  </label>
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={includeEventLogsInPrint}
-                      onChange={(e) => setIncludeEventLogsInPrint(e.target.checked)}
-                      className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
-                    />
-                    <span>Sertakan Rincian Log Kejadian BD Per Unit</span>
-                  </label>
-                </div>
+                {viewMode === 'SUMMARY' && (
+                  <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-slate-200 text-xs text-slate-700">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={includeHeatmapInPrint}
+                        onChange={(e) => setIncludeHeatmapInPrint(e.target.checked)}
+                        className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                      />
+                      <span>Sertakan Peta Kesehatan {report.totalFleetCount} Unit</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={includeEventLogsInPrint}
+                        onChange={(e) => setIncludeEventLogsInPrint(e.target.checked)}
+                        className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                      />
+                      <span>Sertakan Rincian Log Kejadian BD Per Unit</span>
+                    </label>
+                  </div>
+                )}
               </div>
 
               {pngError && (
@@ -1216,16 +1307,26 @@ export function UnitPaDashboardView({
 
               {/* Printable Sheet Content */}
               <div className="overflow-y-auto p-6 bg-white text-slate-900">
-                <UnitPaPrintSheet
-                  ref={printSheetRef}
-                  report={report}
-                  filteredRows={filteredRows}
-                  targetPaPct={targetPaPct}
-                  activePrintStatuses={activePrintStatuses}
-                  activeFilterSummaryText={activeFilterSummaryText}
-                  includeHeatmap={includeHeatmapInPrint}
-                  includeEventLogs={includeEventLogsInPrint}
-                />
+                {viewMode === 'MATRIX' ? (
+                  <UnitPaMatrixPrintSheet
+                    ref={printSheetRef}
+                    matrix={matrixReport}
+                    filteredRows={filteredMatrixRows}
+                    targetPaPct={targetPaPct}
+                    activeFilterSummaryText={activeFilterSummaryText}
+                  />
+                ) : (
+                  <UnitPaPrintSheet
+                    ref={printSheetRef}
+                    report={report}
+                    filteredRows={filteredRows}
+                    targetPaPct={targetPaPct}
+                    activePrintStatuses={activePrintStatuses}
+                    activeFilterSummaryText={activeFilterSummaryText}
+                    includeHeatmap={includeHeatmapInPrint}
+                    includeEventLogs={includeEventLogsInPrint}
+                  />
+                )}
               </div>
             </div>
           </div>,

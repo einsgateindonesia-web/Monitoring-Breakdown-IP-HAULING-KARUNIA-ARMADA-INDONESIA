@@ -1,4 +1,5 @@
 import { toPng } from 'html-to-image';
+import { jsPDF } from 'jspdf';
 
 export interface PagedPngExportOptions {
   sourceElement: HTMLElement;
@@ -11,9 +12,18 @@ export interface PagedPngExportOptions {
   onProgress?: (current: number, total: number) => void;
 }
 
+export interface PagedPdfExportOptions extends PagedPngExportOptions {
+  orientation?: 'portrait' | 'landscape';
+}
+
 export interface PagedPngExportResult {
   pageCount: number;
   fileNames: string[];
+}
+
+export interface PagedPdfExportResult {
+  pageCount: number;
+  fileName: string;
 }
 
 const DEFAULT_PAGE_WIDTH = 820;
@@ -148,9 +158,15 @@ function createPageShell(pageWidth: number): HTMLElement {
   return page;
 }
 
-export async function exportReportAsPagedPngs(
+interface RenderedPageImage {
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+async function renderReportPageImages(
   options: PagedPngExportOptions
-): Promise<PagedPngExportResult> {
+): Promise<RenderedPageImage[]> {
   const {
     sourceElement,
     documentTitle,
@@ -428,8 +444,7 @@ export async function exportReportAsPagedPngs(
     }
 
     const totalPages = pages.length;
-    const fileNames: string[] = [];
-    const dataUrls: string[] = [];
+    const renderedImages: RenderedPageImage[] = [];
 
     measureBox.innerHTML = '';
 
@@ -478,32 +493,92 @@ export async function exportReportAsPagedPngs(
         },
       });
 
-      const fileName =
-        totalPages === 1
-          ? `${fileBaseName}.png`
-          : `${fileBaseName}_Hal_${pageNum}_dari_${totalPages}.png`;
-
-      fileNames.push(fileName);
-      dataUrls.push(dataUrl);
+      renderedImages.push({
+        dataUrl,
+        width: pageWidth,
+        height: renderHeight,
+      });
     }
 
-    // Trigger sequential file downloads with a brief pause so browsers don't drop files
-    for (let i = 0; i < dataUrls.length; i++) {
-      const link = document.createElement('a');
-      link.download = fileNames[i];
-      link.href = dataUrls[i];
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      if (i < dataUrls.length - 1) {
-        await delay(350);
-      }
-    }
-
-    return { pageCount: totalPages, fileNames };
+    return renderedImages;
   } finally {
     if (stagingRoot.parentNode) {
       stagingRoot.parentNode.removeChild(stagingRoot);
     }
   }
 }
+
+export async function exportReportAsPagedPngs(
+  options: PagedPngExportOptions
+): Promise<PagedPngExportResult> {
+  const renderedImages = await renderReportPageImages(options);
+  const totalPages = renderedImages.length;
+  const fileNames: string[] = [];
+
+  for (let i = 0; i < totalPages; i++) {
+    const pageNum = i + 1;
+    const fileName =
+      totalPages === 1
+        ? `${options.fileBaseName}.png`
+        : `${options.fileBaseName}_Hal_${pageNum}_dari_${totalPages}.png`;
+    fileNames.push(fileName);
+
+    const link = document.createElement('a');
+    link.download = fileName;
+    link.href = renderedImages[i].dataUrl;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    if (i < totalPages - 1) {
+      await delay(350);
+    }
+  }
+
+  return { pageCount: totalPages, fileNames };
+}
+
+export async function exportReportAsPagedPdf(
+  options: PagedPdfExportOptions
+): Promise<PagedPdfExportResult> {
+  const orientation = options.orientation ?? 'portrait';
+  const renderedImages = await renderReportPageImages(options);
+  const doc = new jsPDF({
+    orientation,
+    unit: 'mm',
+    format: 'a4',
+    compress: true,
+  });
+
+  const pageWidthMm = doc.internal.pageSize.getWidth();
+  const pageHeightMm = doc.internal.pageSize.getHeight();
+  const marginMm = 4;
+  const maxDrawWidth = pageWidthMm - marginMm * 2;
+  const maxDrawHeight = pageHeightMm - marginMm * 2;
+
+  renderedImages.forEach((img, idx) => {
+    if (idx > 0) {
+      doc.addPage('a4', orientation);
+    }
+    const aspectRatio = img.height / Math.max(1, img.width);
+    let drawW = maxDrawWidth;
+    let drawH = drawW * aspectRatio;
+
+    if (drawH > maxDrawHeight) {
+      drawH = maxDrawHeight;
+      drawW = drawH / aspectRatio;
+    }
+
+    const offsetX = (pageWidthMm - drawW) / 2;
+    const offsetY = marginMm;
+    doc.addImage(img.dataUrl, 'PNG', offsetX, offsetY, drawW, drawH, undefined, 'FAST');
+  });
+
+  const fileName = `${options.fileBaseName}.pdf`;
+  doc.save(fileName);
+
+  return {
+    pageCount: renderedImages.length,
+    fileName,
+  };
+}
+

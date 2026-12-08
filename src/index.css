@@ -83,6 +83,15 @@ html.dark .ops-scroll::-webkit-scrollbar-thumb:hover {
     margin: 11mm;
   }
 
+  @page matrixLandscape {
+    size: A4 landscape;
+    margin: 7mm;
+  }
+
+  .print-landscape-sheet {
+    page: matrixLandscape;
+  }
+
   html,
   body {
     background: #ffffff !important;
