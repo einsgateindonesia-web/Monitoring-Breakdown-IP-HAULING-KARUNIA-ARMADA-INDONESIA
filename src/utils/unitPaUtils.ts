@@ -46,6 +46,8 @@ export interface UnitPaEventSlice {
   lokasi: string;
   keterangan: string;
   komponen: string;
+  subKomponen?: string;
+  activityPerbaikan?: string;
   picMekanik: string;
 }
 
@@ -387,7 +389,7 @@ export function computeUnitPaReport(params: {
       waitingPartMinutes: waitAcc + activeWait,
       lokasi: rec.lokasi ?? '',
       keterangan: rec.keterangan ?? '',
-      komponen: '',
+      komponen: rec.komponen ?? '',
       picMekanik: rec.picMekanik ?? '',
     });
   }
@@ -743,6 +745,227 @@ export interface DailyPaMatrixCell {
   events: UnitPaEventSlice[];
 }
 
+export type PaBracketKey =
+  | 'ALL'
+  | '90_100'
+  | '80_90'
+  | '70_80'
+  | '60_70'
+  | '50_60'
+  | '40_50'
+  | '30_40'
+  | '20_30'
+  | '10_20'
+  | '0_10';
+
+export interface PaBracketDefinition {
+  key: Exclude<PaBracketKey, 'ALL'>;
+  label: string;
+  shortLabel: string;
+  rangeNote: string;
+  minInclusive: number;
+  maxExclusive: number | null;
+  tone: 'emerald' | 'amber' | 'orange' | 'red';
+}
+
+export interface PaBracketBucketSummary extends PaBracketDefinition {
+  unitCount: number;
+  sharePct: number;
+  totalBdMinutes: number;
+  totalBdEvents: number;
+  unitCodes: string[];
+}
+
+export const PA_BRACKET_DEFINITIONS: readonly PaBracketDefinition[] = [
+  {
+    key: '90_100',
+    label: '100% – 90%',
+    shortLabel: '100–90%',
+    rangeNote: '90.0% – 100.0%',
+    minInclusive: 90,
+    maxExclusive: null,
+    tone: 'emerald',
+  },
+  {
+    key: '80_90',
+    label: '90% – 80%',
+    shortLabel: '90–80%',
+    rangeNote: '80.0% – <90.0%',
+    minInclusive: 80,
+    maxExclusive: 90,
+    tone: 'amber',
+  },
+  {
+    key: '70_80',
+    label: '80% – 70%',
+    shortLabel: '80–70%',
+    rangeNote: '70.0% – <80.0%',
+    minInclusive: 70,
+    maxExclusive: 80,
+    tone: 'orange',
+  },
+  {
+    key: '60_70',
+    label: '70% – 60%',
+    shortLabel: '70–60%',
+    rangeNote: '60.0% – <70.0%',
+    minInclusive: 60,
+    maxExclusive: 70,
+    tone: 'red',
+  },
+  {
+    key: '50_60',
+    label: '60% – 50%',
+    shortLabel: '60–50%',
+    rangeNote: '50.0% – <60.0%',
+    minInclusive: 50,
+    maxExclusive: 60,
+    tone: 'red',
+  },
+  {
+    key: '40_50',
+    label: '50% – 40%',
+    shortLabel: '50–40%',
+    rangeNote: '40.0% – <50.0%',
+    minInclusive: 40,
+    maxExclusive: 50,
+    tone: 'red',
+  },
+  {
+    key: '30_40',
+    label: '40% – 30%',
+    shortLabel: '40–30%',
+    rangeNote: '30.0% – <40.0%',
+    minInclusive: 30,
+    maxExclusive: 40,
+    tone: 'red',
+  },
+  {
+    key: '20_30',
+    label: '30% – 20%',
+    shortLabel: '30–20%',
+    rangeNote: '20.0% – <30.0%',
+    minInclusive: 20,
+    maxExclusive: 30,
+    tone: 'red',
+  },
+  {
+    key: '10_20',
+    label: '20% – 10%',
+    shortLabel: '20–10%',
+    rangeNote: '10.0% – <20.0%',
+    minInclusive: 10,
+    maxExclusive: 20,
+    tone: 'red',
+  },
+  {
+    key: '0_10',
+    label: '10% – 0%',
+    shortLabel: '10–0%',
+    rangeNote: '0.0% – <10.0%',
+    minInclusive: 0,
+    maxExclusive: 10,
+    tone: 'red',
+  },
+] as const;
+
+export function getPaBracketKeyForPct(
+  paPct: number | null
+): Exclude<PaBracketKey, 'ALL'> | null {
+  if (paPct === null || !Number.isFinite(paPct)) return null;
+  for (const def of PA_BRACKET_DEFINITIONS) {
+    if (def.maxExclusive === null) {
+      if (paPct >= def.minInclusive) return def.key;
+    } else if (def.minInclusive === 0) {
+      if (paPct < def.maxExclusive) return def.key;
+    } else if (paPct >= def.minInclusive && paPct < def.maxExclusive) {
+      return def.key;
+    }
+  }
+  return '0_10';
+}
+
+export function getPaBracketLabel(key: PaBracketKey): string {
+  if (key === 'ALL') return 'Semua Rentang PA';
+  return PA_BRACKET_DEFINITIONS.find((d) => d.key === key)?.label ?? key;
+}
+
+export function matchesPaBracket(
+  paPct: number | null,
+  bracket: PaBracketKey
+): boolean {
+  if (bracket === 'ALL') return true;
+  const resolved = getPaBracketKeyForPct(paPct);
+  return resolved === bracket;
+}
+
+export function computePaBracketDistribution(
+  rows: DailyPaMatrixRow[]
+): PaBracketBucketSummary[] {
+  const buckets = new Map<
+    Exclude<PaBracketKey, 'ALL'>,
+    {
+      unitCount: number;
+      totalBdMinutes: number;
+      totalBdEvents: number;
+      unitCodes: string[];
+    }
+  >();
+
+  for (const def of PA_BRACKET_DEFINITIONS) {
+    buckets.set(def.key, {
+      unitCount: 0,
+      totalBdMinutes: 0,
+      totalBdEvents: 0,
+      unitCodes: [],
+    });
+  }
+
+  let evaluatedCount = 0;
+  for (const row of rows) {
+    const key = getPaBracketKeyForPct(row.avgPaPct);
+    if (!key) continue;
+    evaluatedCount += 1;
+    const entry = buckets.get(key)!;
+    entry.unitCount += 1;
+    entry.totalBdMinutes += row.totalBdMinutes;
+    entry.totalBdEvents += row.totalBdEvents;
+    entry.unitCodes.push(row.unitCode);
+  }
+
+  return PA_BRACKET_DEFINITIONS.map((def) => {
+    const agg = buckets.get(def.key)!;
+    return {
+      ...def,
+      unitCount: agg.unitCount,
+      sharePct: evaluatedCount > 0 ? (agg.unitCount / evaluatedCount) * 100 : 0,
+      totalBdMinutes: agg.totalBdMinutes,
+      totalBdEvents: agg.totalBdEvents,
+      unitCodes: agg.unitCodes,
+    };
+  });
+}
+
+export interface DailyPaUnitEventSummary {
+  id: string;
+  source: 'ACTIVE_BD' | 'RFU_HISTORY';
+  isActiveBd: boolean;
+  status: BdStatus;
+  tanggalBd: string;
+  jamBd: string;
+  tanggalRfu: string | null;
+  jamRfu: string | null;
+  lokasi: string;
+  komponen: string;
+  subKomponen: string;
+  keterangan: string;
+  activityPerbaikan: string;
+  picMekanik: string;
+  minutesInMatrixWindow: number;
+  firstOverlapMs: number;
+  lastOverlapMs: number;
+}
+
 export interface DailyPaMatrixRow {
   unitCode: string;
   fleetGroup: FleetGroup;
@@ -750,11 +973,14 @@ export interface DailyPaMatrixRow {
   currentState: 'RUNNING' | 'BD';
   activeBdStatus: BdStatus | null;
   avgPaPct: number | null;
+  paBracketKey: Exclude<PaBracketKey, 'ALL'> | null;
   totalPeriodMinutes: number;
   totalReadyMinutes: number;
   totalBdMinutes: number;
   totalBdEvents: number;
   daysWithBdCount: number;
+  periodEvents: DailyPaUnitEventSummary[];
+  justificationSummary: string;
   cells: DailyPaMatrixCell[];
 }
 
@@ -901,6 +1127,8 @@ export function computeDailyPaMatrix(params: {
     lokasi: string;
     keterangan: string;
     komponen: string;
+    subKomponen: string;
+    activityPerbaikan: string;
     picMekanik: string;
   }
 
@@ -940,7 +1168,9 @@ export function computeDailyPaMatrix(params: {
       waitingPartMinutes: waitAcc + activeWait,
       lokasi: rec.lokasi ?? '',
       keterangan: rec.keterangan ?? '',
-      komponen: '',
+      komponen: rec.komponen ?? '',
+      subKomponen: rec.subKomponen ?? '',
+      activityPerbaikan: rec.activityPerbaikan ?? '',
       picMekanik: rec.picMekanik ?? '',
     });
     eventsByUnit.set(code, list);
@@ -973,6 +1203,8 @@ export function computeDailyPaMatrix(params: {
       lokasi: hist.lokasi ?? '',
       keterangan: hist.keterangan ?? '',
       komponen: hist.komponen ?? '',
+      subKomponen: hist.subKomponen ?? '',
+      activityPerbaikan: hist.activityPerbaikan ?? '',
       picMekanik: hist.picMekanik ?? '',
     });
     eventsByUnit.set(code, list);
@@ -1036,6 +1268,7 @@ export function computeDailyPaMatrix(params: {
     let unitBdTotal = 0;
     let daysWithBdCount = 0;
     const uniqueEventIds = new Set<string>();
+    const unitEventAggMap = new Map<string, DailyPaUnitEventSummary>();
 
     const cells: DailyPaMatrixCell[] = dayMetaList.map((day, dayIdx) => {
       if (!day.hasStarted || day.periodMinutes <= 0) {
@@ -1069,6 +1302,34 @@ export function computeDailyPaMatrix(params: {
             : 0;
 
         uniqueEventIds.add(ev.id);
+
+        const prevAgg = unitEventAggMap.get(ev.id);
+        if (prevAgg) {
+          prevAgg.minutesInMatrixWindow += overlapMinutes;
+          prevAgg.firstOverlapMs = Math.min(prevAgg.firstOverlapMs, overlapStartMs);
+          prevAgg.lastOverlapMs = Math.max(prevAgg.lastOverlapMs, overlapEndMs);
+        } else {
+          unitEventAggMap.set(ev.id, {
+            id: ev.id,
+            source: ev.source,
+            isActiveBd: ev.isActiveBd,
+            status: ev.status,
+            tanggalBd: ev.tanggalBd,
+            jamBd: ev.jamBd,
+            tanggalRfu: ev.tanggalRfu,
+            jamRfu: ev.jamRfu,
+            lokasi: ev.lokasi,
+            komponen: ev.komponen,
+            subKomponen: ev.subKomponen,
+            keterangan: ev.keterangan,
+            activityPerbaikan: ev.activityPerbaikan,
+            picMekanik: ev.picMekanik,
+            minutesInMatrixWindow: overlapMinutes,
+            firstOverlapMs: overlapStartMs,
+            lastOverlapMs: overlapEndMs,
+          });
+        }
+
         daySlices.push({
           id: ev.id,
           source: ev.source,
@@ -1087,6 +1348,8 @@ export function computeDailyPaMatrix(params: {
           lokasi: ev.lokasi,
           keterangan: ev.keterangan,
           komponen: ev.komponen,
+          subKomponen: ev.subKomponen,
+          activityPerbaikan: ev.activityPerbaikan,
           picMekanik: ev.picMekanik,
         });
       }
@@ -1125,6 +1388,31 @@ export function computeDailyPaMatrix(params: {
 
     const avgPaPct =
       unitPeriodTotal > 0 ? (unitReadyTotal / unitPeriodTotal) * 100 : null;
+    const paBracketKey = getPaBracketKeyForPct(avgPaPct);
+
+    const periodEvents = Array.from(unitEventAggMap.values()).sort((a, b) => {
+      if (b.minutesInMatrixWindow !== a.minutesInMatrixWindow) {
+        return b.minutesInMatrixWindow - a.minutesInMatrixWindow;
+      }
+      return b.firstOverlapMs - a.firstOverlapMs;
+    });
+
+    const justificationSummary =
+      periodEvents.length === 0
+        ? ''
+        : periodEvents
+            .map((ev) => {
+              const compParts = [ev.komponen.trim(), ev.subKomponen.trim()].filter(Boolean);
+              const compText = compParts.join(' / ');
+              const noteText = ev.keterangan.trim();
+              const detailText =
+                compText && noteText
+                  ? `${compText} — ${noteText}`
+                  : compText || noteText || formatBdStatus(ev.status);
+              const statusTag = ev.isActiveBd ? `${ev.status} Aktif` : ev.status;
+              return `[${statusTag} · ${formatDurationId(ev.minutesInMatrixWindow)}] ${detailText}`;
+            })
+            .join('; ');
 
     rows.push({
       unitCode: unit.code,
@@ -1133,11 +1421,14 @@ export function computeDailyPaMatrix(params: {
       currentState: activeBd ? 'BD' : 'RUNNING',
       activeBdStatus: activeBd ? activeBd.status : null,
       avgPaPct,
+      paBracketKey,
       totalPeriodMinutes: unitPeriodTotal,
       totalReadyMinutes: unitReadyTotal,
       totalBdMinutes: unitBdTotal,
       totalBdEvents: uniqueEventIds.size,
       daysWithBdCount,
+      periodEvents,
+      justificationSummary,
       cells,
     });
   }
@@ -1195,7 +1486,10 @@ export function exportDailyPaMatrixCsv(
     'Status Saat Ini',
     ...matrix.days.map((d) => d.shortDateLabel),
     'Rata-rata PA (%)',
+    'Rentang PA',
+    'Jumlah Kejadian BD',
     'Total Jam BD (Jam)',
+    'Justifikasi Breakdown',
   ];
 
   const lines: string[] = [header.map(escapeCsvCell).join(',')];
@@ -1204,6 +1498,7 @@ export function exportDailyPaMatrixCsv(
     const dayCells = row.cells.map((cell) =>
       cell.paPct !== null ? `${cell.paPct.toFixed(1)}%` : '-'
     );
+    const bracketLabel = row.paBracketKey ? getPaBracketLabel(row.paBracketKey) : '-';
     const line = [
       String(idx + 1),
       row.unitCode,
@@ -1213,7 +1508,10 @@ export function exportDailyPaMatrixCsv(
         : 'Running',
       ...dayCells,
       row.avgPaPct !== null ? `${row.avgPaPct.toFixed(1)}%` : '-',
+      bracketLabel,
+      String(row.totalBdEvents),
       (row.totalBdMinutes / 60).toFixed(2),
+      row.justificationSummary || '100% Ready (Tanpa BD)',
     ]
       .map(escapeCsvCell)
       .join(',');
@@ -1239,6 +1537,7 @@ export function exportDailyPaMatrixCsv(
   const totPeriod = filteredRows.reduce((acc, row) => acc + row.totalPeriodMinutes, 0);
   const totReady = filteredRows.reduce((acc, row) => acc + row.totalReadyMinutes, 0);
   const totBd = filteredRows.reduce((acc, row) => acc + row.totalBdMinutes, 0);
+  const totEvents = filteredRows.reduce((acc, row) => acc + row.totalBdEvents, 0);
   const totAvg = totPeriod > 0 ? `${((totReady / totPeriod) * 100).toFixed(1)}%` : '-';
 
   lines.push(
@@ -1249,7 +1548,10 @@ export function exportDailyPaMatrixCsv(
       '',
       ...fleetDailyCells,
       totAvg,
+      '',
+      String(totEvents),
       (totBd / 60).toFixed(2),
+      '',
     ]
       .map(escapeCsvCell)
       .join(',')

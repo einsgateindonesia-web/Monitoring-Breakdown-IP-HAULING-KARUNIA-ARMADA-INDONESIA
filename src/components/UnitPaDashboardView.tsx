@@ -40,6 +40,9 @@ import {
   exportDailyPaMatrixCsv,
   exportUnitPaCsv,
   formatHoursDecimalId,
+  getPaBracketLabel,
+  matchesPaBracket,
+  PaBracketKey,
   UnitPaPeriodPreset,
   UnitPaPeriodSelection,
   UnitPaRow,
@@ -132,6 +135,7 @@ export function UnitPaDashboardView({
   const [groupFilter, setGroupFilter] = useState<'ALL' | FleetGroup>('ALL');
   const [conditionFilter, setConditionFilter] = useState<UnitConditionFilter>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | BdStatus>('ALL');
+  const [paBracketFilter, setPaBracketFilter] = useState<PaBracketKey>('ALL');
   const [sortMode, setSortMode] = useState<UnitSortMode>('PA_ASC');
   const [matrixSortMode, setMatrixSortMode] = useState<MatrixSortMode>('ORDER_INDEX');
 
@@ -233,9 +237,9 @@ export function UnitPaDashboardView({
     [masterUnits, bdRecords, rfuHistory, selection, targetPaPct, nowMs]
   );
 
-  const filteredMatrixRows = useMemo(() => {
+  const preBracketMatrixRows = useMemo(() => {
     const q = search.trim().toUpperCase();
-    const list = matrixReport.rows.filter((row) => {
+    return matrixReport.rows.filter((row) => {
       if (q && !row.unitCode.toUpperCase().includes(q)) return false;
       if (groupFilter !== 'ALL' && row.fleetGroup !== groupFilter) return false;
       if (conditionFilter === 'HAS_BD' && row.totalBdMinutes <= 0) return false;
@@ -243,6 +247,15 @@ export function UnitPaDashboardView({
       if (conditionFilter === 'CURRENTLY_BD' && row.currentState !== 'BD') return false;
       return true;
     });
+  }, [matrixReport.rows, search, groupFilter, conditionFilter]);
+
+  const filteredMatrixRows = useMemo(() => {
+    const list =
+      paBracketFilter === 'ALL'
+        ? preBracketMatrixRows
+        : preBracketMatrixRows.filter((row) =>
+            matchesPaBracket(row.avgPaPct, paBracketFilter)
+          );
 
     return [...list].sort((a, b) => {
       if (matrixSortMode === 'AVG_PA_ASC') {
@@ -268,7 +281,7 @@ export function UnitPaDashboardView({
       }
       return a.orderIndex - b.orderIndex;
     });
-  }, [matrixReport.rows, search, groupFilter, conditionFilter, matrixSortMode]);
+  }, [preBracketMatrixRows, paBracketFilter, matrixSortMode]);
 
   const handleSwitchViewMode = (mode: 'SUMMARY' | 'MATRIX') => {
     setViewMode(mode);
@@ -301,16 +314,22 @@ export function UnitPaDashboardView({
     if (conditionFilter === 'HAS_BD') parts.push('Ada Kejadian BD');
     else if (conditionFilter === 'PERFECT_100') parts.push('100% Tanpa BD');
     else if (conditionFilter === 'CURRENTLY_BD') parts.push('Sedang BD Sekarang');
-    if (statusFilter !== 'ALL') parts.push(`Status ${statusFilter}`);
+    if (viewMode === 'MATRIX' && paBracketFilter !== 'ALL') {
+      parts.push(`Rentang PA ${getPaBracketLabel(paBracketFilter)}`);
+    }
+    if (viewMode === 'SUMMARY' && statusFilter !== 'ALL') {
+      parts.push(`Status ${statusFilter}`);
+    }
     if (search.trim()) parts.push(`Cari "${search.trim().toUpperCase()}"`);
     return parts.join(', ');
-  }, [conditionFilter, groupFilter, search, statusFilter]);
+  }, [conditionFilter, groupFilter, paBracketFilter, search, statusFilter, viewMode]);
 
   const resetTableFilters = () => {
     setSearch('');
     setGroupFilter('ALL');
     setConditionFilter('ALL');
     setStatusFilter('ALL');
+    setPaBracketFilter('ALL');
   };
 
   const avgPaColor = getPaTextTone(report.avgPaPct, targetPaPct);
@@ -726,6 +745,7 @@ export function UnitPaDashboardView({
       {viewMode === 'MATRIX' ? (
         <UnitPaMatrixView
           matrix={matrixReport}
+          preBracketRows={preBracketMatrixRows}
           filteredRows={filteredMatrixRows}
           targetPaPct={targetPaPct}
           search={search}
@@ -734,12 +754,15 @@ export function UnitPaDashboardView({
           onGroupFilterChange={setGroupFilter}
           conditionFilter={conditionFilter}
           onConditionFilterChange={setConditionFilter}
+          paBracketFilter={paBracketFilter}
+          onPaBracketFilterChange={setPaBracketFilter}
           sortMode={matrixSortMode}
           onSortModeChange={setMatrixSortMode}
           hasActiveFilters={
             search.trim() !== '' ||
             groupFilter !== 'ALL' ||
-            conditionFilter !== 'ALL'
+            conditionFilter !== 'ALL' ||
+            paBracketFilter !== 'ALL'
           }
           onResetFilters={resetTableFilters}
           onSelectUnitPeriod={(unitCode) => setDetailUnitCode(unitCode)}
@@ -1311,7 +1334,9 @@ export function UnitPaDashboardView({
                   <UnitPaMatrixPrintSheet
                     ref={printSheetRef}
                     matrix={matrixReport}
+                    preBracketRows={preBracketMatrixRows}
                     filteredRows={filteredMatrixRows}
+                    paBracketFilter={paBracketFilter}
                     targetPaPct={targetPaPct}
                     activeFilterSummaryText={activeFilterSummaryText}
                   />

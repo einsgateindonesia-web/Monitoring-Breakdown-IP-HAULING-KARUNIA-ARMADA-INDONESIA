@@ -1,15 +1,26 @@
 import { forwardRef, useMemo } from 'react';
-import { formatDurationId, getCurrentDateYYYYMMDD, getCurrentTimeHHMM, formatReadableDateId } from '../utils/fleetUtils';
+import { formatBdStatus } from '../data/initialUnits';
 import {
+  formatDurationId,
+  formatReadableDateId,
+  getCurrentDateYYYYMMDD,
+  getCurrentTimeHHMM,
+} from '../utils/fleetUtils';
+import {
+  computePaBracketDistribution,
   DailyPaMatrixCell,
   DailyPaMatrixReport,
   DailyPaMatrixRow,
   formatHoursDecimalId,
+  getPaBracketLabel,
+  PaBracketKey,
 } from '../utils/unitPaUtils';
 
 interface UnitPaMatrixPrintSheetProps {
   matrix: DailyPaMatrixReport;
+  preBracketRows?: DailyPaMatrixRow[];
   filteredRows: DailyPaMatrixRow[];
+  paBracketFilter?: PaBracketKey;
   targetPaPct: number;
   activeFilterSummaryText: string;
 }
@@ -48,7 +59,14 @@ function getPrintCellClasses(
 
 export const UnitPaMatrixPrintSheet = forwardRef<HTMLDivElement, UnitPaMatrixPrintSheetProps>(
   function UnitPaMatrixPrintSheet(
-    { matrix, filteredRows, targetPaPct, activeFilterSummaryText },
+    {
+      matrix,
+      preBracketRows,
+      filteredRows,
+      paBracketFilter = 'ALL',
+      targetPaPct,
+      activeFilterSummaryText,
+    },
     ref
   ) {
     const todayStr = getCurrentDateYYYYMMDD();
@@ -58,6 +76,35 @@ export const UnitPaMatrixPrintSheet = forwardRef<HTMLDivElement, UnitPaMatrixPri
     const dayCount = matrix.days.length;
     // Use compact numeric format (e.g. "95.2" instead of "95.2%") when printing > 16 days
     const compactValues = dayCount > 16;
+
+    const bracketDistribution = useMemo(
+      () => computePaBracketDistribution(preBracketRows ?? filteredRows),
+      [preBracketRows, filteredRows]
+    );
+
+    const visiblePrintBrackets = useMemo(
+      () =>
+        bracketDistribution.filter(
+          (b) =>
+            b.unitCount > 0 ||
+            b.key === paBracketFilter ||
+            ['90_100', '80_90', '70_80', '60_70', '50_60'].includes(b.key)
+        ),
+      [bracketDistribution, paBracketFilter]
+    );
+
+    const bdJustificationRows = useMemo(
+      () =>
+        [...filteredRows]
+          .filter((r) => r.periodEvents.length > 0)
+          .sort((a, b) => {
+            const av = a.avgPaPct ?? 101;
+            const bv = b.avgPaPct ?? 101;
+            if (av !== bv) return av - bv;
+            return b.totalBdMinutes - a.totalBdMinutes;
+          }),
+      [filteredRows]
+    );
 
     const filteredSummary = useMemo(() => {
       const perDay = matrix.days.map((day, dayIdx) => {
@@ -151,7 +198,7 @@ export const UnitPaMatrixPrintSheet = forwardRef<HTMLDivElement, UnitPaMatrixPri
           </div>
         </header>
 
-        {/* Compact Summary + Color Legend */}
+        {/* Compact Summary + PA Bracket Distribution + Color Legend */}
         <section data-png-section className="space-y-1.5 print-avoid-break">
           <div className="grid grid-cols-4 gap-2 text-[10.5px]">
             <div className="border border-slate-300 rounded px-2.5 py-1.5 bg-slate-50/70">
@@ -202,6 +249,34 @@ export const UnitPaMatrixPrintSheet = forwardRef<HTMLDivElement, UnitPaMatrixPri
                     )})`
                   : '0m'}
               </div>
+            </div>
+          </div>
+
+          {/* PA Bracket Distribution Row */}
+          <div className="border border-slate-300 rounded px-2.5 py-1.5 bg-slate-50/60">
+            <div className="text-[9px] font-bold uppercase tracking-wide text-slate-600 mb-1">
+              Distribusi Jumlah Unit per Rentang Persentase PA
+              {paBracketFilter !== 'ALL' ? ` (Filter Aktif: ${getPaBracketLabel(paBracketFilter)})` : ''}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[9.5px] font-mono tabular-nums">
+              {visiblePrintBrackets.map((b) => {
+                const isSelected = paBracketFilter === b.key;
+                return (
+                  <span
+                    key={b.key}
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border ${
+                      isSelected
+                        ? 'border-blue-700 bg-blue-100 text-blue-950 font-bold'
+                        : b.unitCount > 0
+                        ? 'border-slate-300 bg-white text-slate-900'
+                        : 'border-slate-200 bg-slate-50 text-slate-400'
+                    }`}
+                  >
+                    <span>{b.shortLabel}:</span>
+                    <strong>{b.unitCount} unit</strong>
+                  </span>
+                );
+              })}
             </div>
           </div>
 
@@ -364,6 +439,115 @@ export const UnitPaMatrixPrintSheet = forwardRef<HTMLDivElement, UnitPaMatrixPri
               </tbody>
             </table>
           </div>
+        </section>
+
+        {/* Per-Unit Breakdown Justification Section (automatically paginated cleanly by pngReportExporter) */}
+        <section data-png-section className="space-y-1.5">
+          <h3
+            data-png-section-header
+            className="text-[11px] font-bold uppercase tracking-wide text-slate-800 border-b border-slate-200 pb-0.5"
+          >
+            Justifikasi Breakdown Per Unit ({bdJustificationRows.length} Unit Mengalami BD)
+          </h3>
+
+          {bdJustificationRows.length === 0 ? (
+            <div className="border border-slate-300 rounded px-3 py-2 text-[10px] text-emerald-800 bg-emerald-50/50">
+              Seluruh unit pada filter ini mencapai 100% PA tanpa kejadian breakdown.
+            </div>
+          ) : (
+            <div data-png-table-wrap className="w-full">
+              <table className="w-full border-collapse border border-slate-300 text-[9px]">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-800 border-b border-slate-300">
+                    <th className="border border-slate-300 w-[26px] py-1 px-1 text-center font-mono font-bold">
+                      No
+                    </th>
+                    <th className="border border-slate-300 w-[78px] py-1 px-1.5 text-left font-bold">
+                      Unit
+                    </th>
+                    <th className="border border-slate-300 w-[52px] py-1 px-1 text-right font-mono font-bold">
+                      Avg PA
+                    </th>
+                    <th className="border border-slate-300 w-[64px] py-1 px-1 text-center font-mono font-bold">
+                      Rentang
+                    </th>
+                    <th className="border border-slate-300 w-[84px] py-1 px-1.5 text-right font-mono font-bold">
+                      Total BD
+                    </th>
+                    <th className="border border-slate-300 py-1 px-2 text-left font-bold">
+                      Justifikasi Breakdown (Status · Komponen · Kendala · Waktu)
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bdJustificationRows.map((row, idx) => {
+                    const avgTone =
+                      row.avgPaPct === null
+                        ? 'text-slate-400'
+                        : row.avgPaPct >= targetPaPct
+                        ? 'text-emerald-800'
+                        : row.avgPaPct >= targetPaPct - 10
+                        ? 'text-amber-800'
+                        : 'text-red-800';
+                    const bracketText = row.paBracketKey
+                      ? getPaBracketLabel(row.paBracketKey)
+                      : '-';
+
+                    return (
+                      <tr key={row.unitCode} className="align-top">
+                        <td className="border border-slate-200 py-1 px-1 text-center font-mono tabular-nums text-slate-500">
+                          {idx + 1}
+                        </td>
+                        <td className="border border-slate-200 py-1 px-1.5 font-mono font-bold text-slate-900 whitespace-nowrap">
+                          {row.unitCode}{' '}
+                          <span className="font-normal text-[8px] text-slate-500">
+                            ({row.fleetGroup})
+                          </span>
+                        </td>
+                        <td
+                          className={`border border-slate-200 py-1 px-1 text-right font-mono tabular-nums font-bold ${avgTone}`}
+                        >
+                          {row.avgPaPct !== null ? `${row.avgPaPct.toFixed(1)}%` : '-'}
+                        </td>
+                        <td className="border border-slate-200 py-1 px-1 text-center font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                          {bracketText}
+                        </td>
+                        <td className="border border-slate-200 py-1 px-1.5 text-right font-mono tabular-nums text-red-800 whitespace-nowrap">
+                          {row.totalBdEvents}x · {formatDurationId(row.totalBdMinutes)}
+                        </td>
+                        <td className="border border-slate-200 py-1 px-2 text-slate-800 space-y-0.5">
+                          {row.periodEvents.map((ev) => {
+                            const comp = [ev.komponen.trim(), ev.subKomponen.trim()]
+                              .filter(Boolean)
+                              .join(' / ');
+                            const desc = ev.keterangan.trim();
+                            const timeRange = `${formatReadableDateId(ev.tanggalBd)} ${ev.jamBd} → ${
+                              ev.isActiveBd
+                                ? 'Masih BD Aktif'
+                                : `${formatReadableDateId(ev.tanggalRfu ?? '')} ${ev.jamRfu ?? ''}`
+                            }`;
+                            return (
+                              <div key={ev.id} className="leading-snug">
+                                <span className="font-mono font-bold text-slate-900">
+                                  [{formatBdStatus(ev.status)} ·{' '}
+                                  {formatDurationId(ev.minutesInMatrixWindow)}]
+                                </span>{' '}
+                                {comp && <strong className="text-slate-900">{comp}: </strong>}
+                                <span>{desc || '-'}</span>{' '}
+                                <span className="font-mono text-[8px] text-slate-500">
+                                  ({timeRange})
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
 
         {/* Footer */}
