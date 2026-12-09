@@ -24,7 +24,7 @@ service cloud.firestore {
     }
 
     function currentUserEmailHash() {
-      return hashing.sha256(request.auth.token.email.lower().toUtf8()).toHexString();
+      return hashing.sha256(request.auth.token.email.lower().toUtf8()).toHexString().lower();
     }
 
     function incoming() {
@@ -42,6 +42,7 @@ service cloud.firestore {
     function isBootstrappedAdmin() {
       return isSignedIn()
         && isVerifiedEmail()
+        && ('email' in request.auth.token)
         && request.auth.token.email == 'einsgateindonesia@gmail.com';
     }
 
@@ -482,7 +483,8 @@ service cloud.firestore {
           && (
             isWorkspaceAdmin(workspaceId)
             || (
-              request.auth.token.email is string
+              ('email' in request.auth.token)
+              && request.auth.token.email is string
               && request.auth.token.email.size() >= 3
               && currentUserEmailHash() == emailHash
             )
@@ -554,6 +556,7 @@ service cloud.firestore {
             )
             || (
               request.auth.uid == memberUid
+              && ('email' in request.auth.token)
               && request.auth.token.email is string
               && request.auth.token.email.size() >= 3
               && incoming().inviteCode == 'EMAIL-DIRECT'

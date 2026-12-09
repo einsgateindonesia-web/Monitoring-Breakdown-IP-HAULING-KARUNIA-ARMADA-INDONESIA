@@ -186,6 +186,55 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function parseFirestoreOrAuthError(error: unknown): {
+  code: string;
+  message: string;
+  path: string | null;
+} {
+  const fallbackCode =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '')
+      : '';
+  const rawMessage = error instanceof Error ? error.message : String(error ?? '');
+
+  try {
+    const parsed = JSON.parse(rawMessage) as { error?: unknown; path?: unknown };
+    if (parsed && typeof parsed.error === 'string') {
+      const innerMsg = parsed.error;
+      const lower = innerMsg.toLowerCase();
+      const derivedCode =
+        fallbackCode ||
+        (lower.includes('permission') || lower.includes('insufficient')
+          ? 'permission-denied'
+          : lower.includes('unavailable') || lower.includes('offline')
+          ? 'unavailable'
+          : '');
+      return {
+        code: derivedCode,
+        message: innerMsg,
+        path: typeof parsed.path === 'string' ? parsed.path : null,
+      };
+    }
+  } catch {
+    // Plain error message
+  }
+
+  const lowerRaw = rawMessage.toLowerCase();
+  const derivedCode =
+    fallbackCode ||
+    (lowerRaw.includes('permission') || lowerRaw.includes('insufficient')
+      ? 'permission-denied'
+      : lowerRaw.includes('unavailable') || lowerRaw.includes('offline')
+      ? 'unavailable'
+      : '');
+
+  return {
+    code: derivedCode,
+    message: rawMessage,
+    path: null,
+  };
+}
+
 async function testConnection() {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));

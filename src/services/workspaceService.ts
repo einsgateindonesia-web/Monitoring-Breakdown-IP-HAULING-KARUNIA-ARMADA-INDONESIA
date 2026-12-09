@@ -535,15 +535,22 @@ export function extractInviteCodeFromInput(rawInput: string): string {
   const trimmed = rawInput.trim();
   if (!trimmed) return '';
 
+  let normalized = trimmed;
+  try {
+    normalized = decodeURIComponent(trimmed);
+  } catch {
+    normalized = trimmed;
+  }
+
   // Handle full invite URL pasted directly into code box
-  if (/^https?:\/\//i.test(trimmed) || trimmed.includes('invite=')) {
-    const match = trimmed.match(/[?&]invite=([a-zA-Z0-9_-]+)/i);
+  if (/^https?:\/\//i.test(normalized) || normalized.includes('invite=')) {
+    const match = normalized.match(/[?&]invite=([a-zA-Z0-9_-]+)/i);
     if (match?.[1]) {
       return sanitizeId(match[1].trim().toUpperCase());
     }
   }
 
-  return sanitizeId(trimmed.toUpperCase());
+  return sanitizeId(normalized.toUpperCase());
 }
 
 export async function joinWorkspaceWithInvite(
@@ -559,18 +566,38 @@ export async function joinWorkspaceWithInvite(
     };
   }
 
+  const safeWorkspaceId = sanitizeId(workspaceId) || DEFAULT_WORKSPACE_ID;
   const inviteCode = extractInviteCodeFromInput(rawInviteCode);
   if (!inviteCode) {
     return { ok: false, message: 'Masukkan kode undangan tim terlebih dahulu.' };
   }
 
-  const invitePath = `workspaces/${workspaceId}/invites/${inviteCode}`;
+  const invitePath = `workspaces/${safeWorkspaceId}/invites/${inviteCode}`;
+  const memberPath = `workspaces/${safeWorkspaceId}/members/${user.uid}`;
   try {
-    const inviteSnap = await getDoc(doc(db, 'workspaces', workspaceId, 'invites', inviteCode));
+    // If coworker is already registered as a member, return existing record cleanly instead of overwriting immutable joinedAt/inviteCode
+    const memberRef = doc(db, 'workspaces', safeWorkspaceId, 'members', user.uid);
+    const existingMemberSnap = await getDoc(memberRef);
+    if (existingMemberSnap.exists()) {
+      const existingData = existingMemberSnap.data();
+      return {
+        ok: true,
+        membership: {
+          uid: String(existingData.uid ?? user.uid),
+          workspaceId: String(existingData.workspaceId ?? safeWorkspaceId),
+          ownerUid: String(existingData.ownerUid ?? ''),
+          displayName: String(existingData.displayName ?? sanitizeDisplayName(user.displayName, user.email)),
+          role: normalizeWorkspaceRole(existingData.role),
+          inviteCode: String(existingData.inviteCode ?? inviteCode),
+        },
+      };
+    }
+
+    const inviteSnap = await getDoc(doc(db, 'workspaces', safeWorkspaceId, 'invites', inviteCode));
     if (!inviteSnap.exists()) {
       return {
         ok: false,
-        message: 'Kode undangan tidak ditemukan atau tim belum diinisialisasi oleh Admin.',
+        message: `Kode undangan "${inviteCode}" tidak ditemukan di workspace "${safeWorkspaceId}". Minta Admin membuka menu Tim & Undangan untuk memastikan kode aktif.`,
       };
     }
 
@@ -578,11 +605,18 @@ export async function joinWorkspaceWithInvite(
     if (!inviteData.active) {
       return {
         ok: false,
-        message: 'Kode undangan ini sudah dinonaktifkan. Minta kode terbaru ke Admin tim.',
+        message: `Kode undangan "${inviteCode}" sudah dinonaktifkan. Minta link atau kode terbaru ke Admin tim.`,
       };
     }
 
-    const ownerUid = String(inviteData.ownerUid ?? '');
+    const ownerUid = String(inviteData.ownerUid ?? '').trim();
+    if (!ownerUid) {
+      return {
+        ok: false,
+        message: 'Data undangan tim belum lengkap (owner tidak ditemukan). Hubungi Admin tim.',
+      };
+    }
+
     const assignedRole: InviteRole =
       inviteData.role === 'scm'
         ? 'scm'
@@ -590,24 +624,27 @@ export async function joinWorkspaceWithInvite(
           ? 'viewer'
           : 'operator';
     const displayName = sanitizeDisplayName(user.displayName, user.email);
-    const memberRef = doc(db, 'workspaces', workspaceId, 'members', user.uid);
 
-    await setDoc(memberRef, {
-      uid: user.uid,
-      workspaceId,
-      ownerUid,
-      displayName,
-      role: assignedRole,
-      inviteCode,
-      joinedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    try {
+      await setDoc(memberRef, {
+        uid: user.uid,
+        workspaceId: safeWorkspaceId,
+        ownerUid,
+        displayName,
+        role: assignedRole,
+        inviteCode,
+        joinedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (writeErr) {
+      handleFirestoreError(writeErr, OperationType.CREATE, memberPath);
+    }
 
     return {
       ok: true,
       membership: {
         uid: user.uid,
-        workspaceId,
+        workspaceId: safeWorkspaceId,
         ownerUid,
         displayName,
         role: assignedRole,

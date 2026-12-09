@@ -10,7 +10,7 @@ import {
   Sun,
   Users,
 } from 'lucide-react';
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { ThemeMode } from '../hooks/useTheme';
 
 interface OnlineAuthGateProps {
@@ -52,12 +52,24 @@ export function OnlineAuthGate({
   const [submitting, setSubmitting] = useState(false);
   const [rechecking, setRechecking] = useState(false);
 
+  useEffect(() => {
+    if (pendingInviteCode) {
+      setInviteInput((prev) => prev || pendingInviteCode);
+    }
+  }, [pendingInviteCode]);
+
   const isInIframe = useMemo(() => {
     try {
       return typeof window !== 'undefined' && window.self !== window.top;
     } catch {
       return true;
     }
+  }, []);
+
+  const isInAppBrowser = useMemo(() => {
+    if (typeof navigator === 'undefined') return false;
+    const ua = navigator.userAgent || '';
+    return /\b(WhatsApp|FBAN|FBAV|Instagram|Line|MicroMessenger|wv)\b/i.test(ua);
   }, []);
 
   const currentUrl = typeof window !== 'undefined' ? window.location.href : '';
@@ -173,6 +185,12 @@ export function OnlineAuthGate({
                 <LogIn className="w-4 h-4" aria-hidden="true" />
                 <span>{loading ? 'Membuka Login Google...' : 'Masuk dengan Akun Google'}</span>
               </button>
+
+              {isInAppBrowser && (
+                <div className="p-3 rounded-md bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/80 text-xs text-amber-950 dark:text-amber-200 leading-relaxed">
+                  Terdeteksi dibuka dari browser bawaan aplikasi (WhatsApp/IG). Jika login Google ditolak, ketuk menu titik tiga (⋮) atau ikon Bagikan lalu pilih <strong>Buka di Chrome / Safari</strong>.
+                </div>
+              )}
 
               {isInIframe && currentUrl && (
                 <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2">

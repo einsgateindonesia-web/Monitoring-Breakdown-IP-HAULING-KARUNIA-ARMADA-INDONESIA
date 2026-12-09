@@ -116,6 +116,7 @@ export function TeamManagementModal({
   const scmShareCode = activeScmInvite?.code || '';
   const viewerShareCode = activeViewerInvite?.code || '';
   const originUrl = typeof window !== 'undefined' ? window.location.origin : '';
+  const isDevPreviewUrl = originUrl.includes('ais-dev-');
   const wsId = workspace?.id || DEFAULT_WORKSPACE_ID;
   const inviteLink = shareCode
     ? `${originUrl}/?ws=${encodeURIComponent(wsId)}&invite=${encodeURIComponent(shareCode)}`
@@ -306,6 +307,12 @@ export function TeamManagementModal({
               </span>
             </div>
           </div>
+
+          {isDevPreviewUrl && (
+            <div className="p-3 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/80 rounded-md text-xs text-amber-950 dark:text-amber-200 leading-relaxed">
+              Anda sedang membuka mode editor/preview pengembang (<span className="font-mono">ais-dev-</span>). Untuk dibagikan ke rekan/pengunjung, buka aplikasi lewat tombol <strong>Share App</strong> (<span className="font-mono">ais-pre-...</span>) lalu salin link dari sana, atau cukup kirimkan <strong>Kode Undangan</strong> (<span className="font-mono font-semibold">KAI-VIEWER</span> / <span className="font-mono font-semibold">KAI-SCM</span>) untuk dimasukkan setelah login.
+            </div>
+          )}
 
           {/* Share Link & Invite Code Section: Operator */}
           <div className="border border-slate-200 dark:border-slate-800 rounded-md p-4 space-y-3">

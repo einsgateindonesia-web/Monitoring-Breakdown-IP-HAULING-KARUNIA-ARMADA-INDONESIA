@@ -51,6 +51,7 @@ import {
   getCachedWorkspaceAccessToken,
   googleProvider,
   isTransientNetworkError,
+  parseFirestoreOrAuthError,
   requestGoogleSheetsAccessToken,
   sanitizeDisplayName,
   setCachedWorkspaceAccessToken,
@@ -176,14 +177,65 @@ function loadFromStorage<T>(key: string, fallback: T): T {
   }
 }
 
+const PENDING_INVITE_STORAGE_KEY = 'fleetbd_pending_invite_v1';
+
+function readPersistedPendingInvite(): { workspaceId: string; inviteCode: string } | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(PENDING_INVITE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { workspaceId?: unknown; inviteCode?: unknown };
+    const ws = typeof parsed.workspaceId === 'string' ? parsed.workspaceId.trim() : '';
+    const invite = typeof parsed.inviteCode === 'string' ? parsed.inviteCode.trim().toUpperCase() : '';
+    if (!invite) return null;
+    return {
+      workspaceId: ws || DEFAULT_WORKSPACE_ID,
+      inviteCode: invite,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedPendingInvite(workspaceId: string, inviteCode: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!inviteCode) {
+      sessionStorage.removeItem(PENDING_INVITE_STORAGE_KEY);
+    } else {
+      sessionStorage.setItem(
+        PENDING_INVITE_STORAGE_KEY,
+        JSON.stringify({ workspaceId, inviteCode })
+      );
+    }
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
 function getInviteParamsFromUrl(): { workspaceId: string; inviteCode: string } {
   if (typeof window === 'undefined') {
     return { workspaceId: DEFAULT_WORKSPACE_ID, inviteCode: '' };
   }
   const params = new URLSearchParams(window.location.search);
-  const ws = (params.get('ws') || DEFAULT_WORKSPACE_ID).trim() || DEFAULT_WORKSPACE_ID;
-  const invite = (params.get('invite') || '').trim().toUpperCase();
-  return { workspaceId: ws, inviteCode: invite };
+  const urlWs = (params.get('ws') || '').trim();
+  const urlInvite = (params.get('invite') || '').trim().toUpperCase();
+
+  if (urlInvite) {
+    const resolvedWs = urlWs || DEFAULT_WORKSPACE_ID;
+    writePersistedPendingInvite(resolvedWs, urlInvite);
+    return { workspaceId: resolvedWs, inviteCode: urlInvite };
+  }
+
+  const persisted = readPersistedPendingInvite();
+  if (persisted) {
+    return {
+      workspaceId: urlWs || persisted.workspaceId || DEFAULT_WORKSPACE_ID,
+      inviteCode: persisted.inviteCode,
+    };
+  }
+
+  return { workspaceId: urlWs || DEFAULT_WORKSPACE_ID, inviteCode: '' };
 }
 
 export default function App() {
@@ -476,21 +528,29 @@ export default function App() {
         } else {
           let existingMember = await fetchMembership(workspaceId, user.uid);
           if (!existingMember) {
-            const allowedMember = await autoJoinIfEmailAllowed(workspaceId, user);
-            if (allowedMember) {
-              existingMember = allowedMember;
-              pendingInviteRef.current = '';
-              setPendingInviteCode('');
-              if (typeof window !== 'undefined' && window.location.search) {
-                window.history.replaceState({}, '', window.location.pathname);
+            try {
+              const allowedMember = await autoJoinIfEmailAllowed(workspaceId, user);
+              if (allowedMember) {
+                existingMember = allowedMember;
+                pendingInviteRef.current = '';
+                setPendingInviteCode('');
+                writePersistedPendingInvite(workspaceId, '');
+                if (typeof window !== 'undefined' && window.location.search) {
+                  window.history.replaceState({}, '', window.location.pathname);
+                }
+                showToast(
+                  allowedMember.role === 'viewer'
+                    ? 'Email Anda terdaftar — berhasil masuk sebagai Pengunjung (Mode Hanya Lihat).'
+                    : allowedMember.role === 'scm'
+                    ? 'Email Anda terdaftar — berhasil masuk sebagai Tim SCM.'
+                    : 'Email Anda terdaftar — berhasil masuk ke tim operasional.'
+                );
               }
-              showToast(
-                allowedMember.role === 'viewer'
-                  ? 'Email Anda terdaftar — berhasil masuk sebagai Pengunjung (Mode Hanya Lihat).'
-                  : allowedMember.role === 'scm'
-                  ? 'Email Anda terdaftar — berhasil masuk sebagai Tim SCM.'
-                  : 'Email Anda terdaftar — berhasil masuk ke tim operasional.'
-              );
+            } catch (allowErr) {
+              // If user has an invite code (e.g., Viewer/SCM/Operator link), continue cleanly to invite onboarding
+              if (!pendingInviteRef.current) {
+                throw allowErr;
+              }
             }
           }
 
@@ -501,6 +561,7 @@ export default function App() {
               existingMember = joinRes.membership;
               pendingInviteRef.current = '';
               setPendingInviteCode('');
+              writePersistedPendingInvite(workspaceId, '');
               if (typeof window !== 'undefined' && window.location.search) {
                 window.history.replaceState({}, '', window.location.pathname);
               }
@@ -517,6 +578,9 @@ export default function App() {
           }
 
           if (existingMember) {
+            pendingInviteRef.current = '';
+            setPendingInviteCode('');
+            writePersistedPendingInvite(workspaceId, '');
             setMembership(existingMember);
             const ws = await fetchWorkspaceInfo(workspaceId);
             setWorkspaceInfo(ws);
@@ -552,11 +616,19 @@ export default function App() {
             );
           }
         } else {
+          const parsed = parseFirestoreOrAuthError(err);
           setMembership(null);
           setWorkspaceInfo(null);
-          setAuthError(
-            'Akses akun belum dapat diverifikasi ke tim operasional. Pastikan Anda menggunakan akun Google / Gmail yang aktif atau minta Admin mendaftarkan email Anda.'
-          );
+          setAuthErrorCode(parsed.code || null);
+          if (parsed.code === 'permission-denied') {
+            setAuthError(
+              `Izin akses Firestore ditolak (${parsed.path || 'verifikasi tim'}). Pastikan link/kode undangan masih aktif dan email akun Google Anda terverifikasi.`
+            );
+          } else {
+            setAuthError(
+              `Akses akun belum dapat diverifikasi ke tim operasional (${parsed.message || 'kesalahan tidak diketahui'}). Pastikan Anda menggunakan akun Google / Gmail aktif atau masukkan kode undangan secara manual.`
+            );
+          }
         }
       } finally {
         setWorkspaceLoading(false);
@@ -803,6 +875,12 @@ export default function App() {
     try {
       const res = await joinWorkspaceWithInvite(workspaceId, code, currentUser);
       if (res.ok && res.membership) {
+        pendingInviteRef.current = '';
+        setPendingInviteCode('');
+        writePersistedPendingInvite(workspaceId, '');
+        if (typeof window !== 'undefined' && window.location.search) {
+          window.history.replaceState({}, '', window.location.pathname);
+        }
         setMembership(res.membership);
         const ws = await fetchWorkspaceInfo(workspaceId);
         setWorkspaceInfo(ws);
@@ -816,11 +894,14 @@ export default function App() {
         return { ok: true };
       }
       return { ok: false, message: res.message };
-    } catch {
+    } catch (err) {
+      const parsed = parseFirestoreOrAuthError(err);
       return {
         ok: false,
         message:
-          'Kode undangan tidak dapat diverifikasi saat ini. Pastikan kode benar dan email akun Google Anda terverifikasi.',
+          parsed.code === 'permission-denied'
+            ? `Akses ditolak saat memverifikasi kode (${parsed.path || 'invites'}). Pastikan kode masih aktif dan email akun Google Anda terverifikasi.`
+            : `Kode undangan tidak dapat diverifikasi (${parsed.message || 'kesalahan jaringan/database'}).`,
       };
     }
   };
@@ -832,6 +913,9 @@ export default function App() {
         (await fetchMembership(workspaceId, currentUser.uid)) ||
         (await autoJoinIfEmailAllowed(workspaceId, currentUser));
       if (existingMember) {
+        pendingInviteRef.current = '';
+        setPendingInviteCode('');
+        writePersistedPendingInvite(workspaceId, '');
         setMembership(existingMember);
         const ws = await fetchWorkspaceInfo(workspaceId);
         setWorkspaceInfo(ws);
@@ -848,10 +932,14 @@ export default function App() {
         ok: false,
         message: `Email ${currentUser.email || ''} belum terdaftar di daftar akses langsung. Minta Admin menambahkannya di menu Tim & Undangan, atau masukkan kode undangan di atas.`,
       };
-    } catch {
+    } catch (err) {
+      const parsed = parseFirestoreOrAuthError(err);
       return {
         ok: false,
-        message: 'Gagal memeriksa akses email. Periksa koneksi internet lalu coba lagi.',
+        message:
+          parsed.code === 'permission-denied'
+            ? `Gagal memeriksa akses email (${parsed.path || 'izin Firestore ditolak'}). Pastikan email akun Google Anda sudah terverifikasi.`
+            : 'Gagal memeriksa akses email. Periksa koneksi internet lalu coba lagi.',
       };
     }
   };
