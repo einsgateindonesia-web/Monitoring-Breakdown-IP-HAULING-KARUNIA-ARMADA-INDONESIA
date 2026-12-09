@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, FileText, History, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { Download, FileText, History, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import {
   BD_LOCATION_SUGGESTIONS,
   BD_STATUS_CATALOG,
@@ -8,7 +8,7 @@ import {
   PART_STATUS_LABELS,
   formatBdStatus,
 } from '../data/initialUnits';
-import { BdStatus, FleetUnit, PartStatus, RfuHistoryRecord } from '../types/fleet';
+import { BdStatus, FleetGroup, FleetUnit, PartStatus, RfuHistoryRecord } from '../types/fleet';
 import {
   computeRfuTimeSplit,
   formatDurationId,
@@ -49,8 +49,13 @@ interface RfuHistoryViewProps {
     etr?: string;
   }) => { ok: boolean; message?: string };
   onDeleteItem: (id: string) => void;
-  onExportCsv: () => void;
-  onOpenPdfReport: () => void;
+  onExportCsv: (records: RfuHistoryRecord[], isFiltered: boolean) => void;
+  onOpenPdfReport: (scope: {
+    records: RfuHistoryRecord[];
+    totalCount: number;
+    isFiltered: boolean;
+    filterSummary: string;
+  }) => void;
   onClearHistory: () => void;
   onBackToBoard: () => void;
   readOnly?: boolean;
@@ -111,6 +116,11 @@ export function RfuHistoryView({
   onOpenSpreadsheetModal,
 }: RfuHistoryViewProps) {
   const [search, setSearch] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [groupFilter, setGroupFilter] = useState<'ALL' | FleetGroup>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | BdStatus>('ALL');
+  const [componentFilter, setComponentFilter] = useState<string>('ALL');
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
 
@@ -135,11 +145,68 @@ export function RfuHistoryView({
   const [newEtr, setNewEtr] = useState('');
   const [addError, setAddError] = useState('');
 
+  const availableComponents = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of history) {
+      const comp = (item.komponen ?? '').trim();
+      if (comp) set.add(comp);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [history]);
+
+  const hasActiveFilter = Boolean(
+    search.trim() ||
+      startDate ||
+      endDate ||
+      groupFilter !== 'ALL' ||
+      statusFilter !== 'ALL' ||
+      componentFilter !== 'ALL'
+  );
+
+  const filterSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (startDate && endDate) {
+      parts.push(`Tgl RFU: ${formatReadableDateId(startDate)} s/d ${formatReadableDateId(endDate)}`);
+    } else if (startDate) {
+      parts.push(`Tgl RFU ≥ ${formatReadableDateId(startDate)}`);
+    } else if (endDate) {
+      parts.push(`Tgl RFU ≤ ${formatReadableDateId(endDate)}`);
+    }
+    if (groupFilter !== 'ALL') {
+      parts.push(`Grup: ${groupFilter}`);
+    }
+    if (statusFilter !== 'ALL') {
+      parts.push(`Status: ${formatBdStatus(statusFilter)}`);
+    }
+    if (componentFilter !== 'ALL') {
+      parts.push(`Komponen: ${componentFilter}`);
+    }
+    if (search.trim()) {
+      parts.push(`Cari: "${search.trim()}"`);
+    }
+    return parts.length > 0 ? parts.join(' · ') : 'Semua Data (Tanpa Filter)';
+  }, [startDate, endDate, groupFilter, statusFilter, componentFilter, search]);
+
+  const handleResetFilters = () => {
+    setSearch('');
+    setStartDate('');
+    setEndDate('');
+    setGroupFilter('ALL');
+    setStatusFilter('ALL');
+    setComponentFilter('ALL');
+  };
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return history;
-    return history.filter(
-      (h) =>
+    return history.filter((h) => {
+      if (startDate && h.tanggalRfu < startDate) return false;
+      if (endDate && h.tanggalRfu > endDate) return false;
+      if (groupFilter !== 'ALL' && h.fleetGroup !== groupFilter) return false;
+      if (statusFilter !== 'ALL' && h.lastStatus !== statusFilter) return false;
+      if (componentFilter !== 'ALL' && (h.komponen ?? '').trim() !== componentFilter) return false;
+
+      if (!q) return true;
+      return (
         h.unitCode.toLowerCase().includes(q) ||
         (h.hm ?? '').toLowerCase().includes(q) ||
         (h.km ?? '').toLowerCase().includes(q) ||
@@ -156,8 +223,9 @@ export function RfuHistoryView({
         (h.activityPerbaikan ?? '').toLowerCase().includes(q) ||
         h.lastStatus.toLowerCase().includes(q) ||
         (BD_STATUS_LABELS[h.lastStatus] ?? '').toLowerCase().includes(q)
-    );
-  }, [history, search]);
+      );
+    });
+  }, [history, search, startDate, endDate, groupFilter, statusFilter, componentFilter]);
 
   const openEditModal = (item: RfuHistoryRecord) => {
     setEditDraft({
@@ -329,20 +397,42 @@ export function RfuHistoryView({
           )}
           <button
             type="button"
-            onClick={onExportCsv}
-            disabled={history.length === 0}
+            onClick={() => onExportCsv(filtered, hasActiveFilter)}
+            disabled={filtered.length === 0}
+            title={
+              hasActiveFilter
+                ? `Export ${filtered.length} catatan RFU hasil filter ke CSV`
+                : `Export seluruh ${filtered.length} catatan RFU ke CSV`
+            }
             className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-            <span>Export CSV</span>
+            <span>
+              {hasActiveFilter ? `Export CSV (${filtered.length})` : 'Export CSV'}
+            </span>
           </button>
           <button
             type="button"
-            onClick={onOpenPdfReport}
-            className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+            onClick={() =>
+              onOpenPdfReport({
+                records: filtered,
+                totalCount: history.length,
+                isFiltered: hasActiveFilter,
+                filterSummary,
+              })
+            }
+            disabled={filtered.length === 0}
+            title={
+              hasActiveFilter
+                ? `Unduh PDF / PNG untuk ${filtered.length} catatan RFU hasil filter`
+                : 'Unduh Laporan PDF / PNG'
+            }
+            className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer whitespace-nowrap shrink-0"
           >
             <FileText className="w-3.5 h-3.5 text-red-600 dark:text-red-400" aria-hidden="true" />
-            <span>Unduh PDF</span>
+            <span>
+              {hasActiveFilter ? `Unduh PDF (${filtered.length})` : 'Unduh PDF'}
+            </span>
           </button>
           {!readOnly && isOwnerOrAdmin && history.length > 0 && !confirmClearAll && (
             <button
@@ -671,19 +761,25 @@ export function RfuHistoryView({
 
             <div className="flex flex-col sm:flex-row gap-2 sm:items-end">
               <div className="flex-1 min-w-0">
-                <label
-                  htmlFor="add-rfu-activity"
-                  className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1"
-                >
-                  ACTIVITY PERBAIKAN
-                </label>
-                <input
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label
+                    htmlFor="add-rfu-activity"
+                    className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400"
+                  >
+                    ACTIVITY PERBAIKAN
+                  </label>
+                  <span className="text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                    {newActivityPerbaikan.length}/4000
+                  </span>
+                </div>
+                <textarea
                   id="add-rfu-activity"
-                  type="text"
+                  rows={3}
+                  maxLength={4000}
                   value={newActivityPerbaikan}
                   onChange={(e) => setNewActivityPerbaikan(e.target.value)}
-                  placeholder="Misal: Replace hose & top up oli..."
-                  className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  placeholder="Misal: Bongkar hose bocor, replace seal & hose baru, top up oli hydraulic, bleeding dan test operasi normal..."
+                  className="w-full min-h-[68px] px-2.5 py-1.5 text-xs leading-relaxed bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 resize-y"
                 />
               </div>
               <div className="sm:w-32">
@@ -717,23 +813,138 @@ export function RfuHistoryView({
 
       {/* Table & Mobile Cards Card */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-        <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 sm:gap-3">
-          <div className="relative flex-1 max-w-md min-w-0">
-            <Search
-              className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari unit, HM, KM, nomor MR, problem, komponen..."
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
+        <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-md">
+              <Search
+                className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari unit, HM, KM, nomor MR, problem, komponen, activity..."
+                className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 ml-auto">
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                  <span>Reset Filter</span>
+                </button>
+              )}
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums whitespace-nowrap shrink-0">
+                {hasActiveFilter
+                  ? `${filtered.length} dari ${history.length} catatan (terfilter)`
+                  : `${history.length} catatan`}
+              </span>
+            </div>
           </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums whitespace-nowrap shrink-0">
-            {filtered.length} catatan
-          </span>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 text-xs">
+            <div>
+              <label
+                htmlFor="rfu-filter-start"
+                className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5"
+              >
+                Tgl RFU Dari
+              </label>
+              <input
+                id="rfu-filter-start"
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="w-full px-2 py-1 text-xs font-mono bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600 dark:[color-scheme:dark]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="rfu-filter-end"
+                className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5"
+              >
+                Tgl RFU Sampai
+              </label>
+              <input
+                id="rfu-filter-end"
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full px-2 py-1 text-xs font-mono bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600 dark:[color-scheme:dark]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="rfu-filter-group"
+                className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5"
+              >
+                Grup Armada
+              </label>
+              <select
+                id="rfu-filter-group"
+                value={groupFilter}
+                onChange={(e) => setGroupFilter(e.target.value as 'ALL' | FleetGroup)}
+                className="w-full px-2 py-1 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              >
+                <option value="ALL">Semua Grup</option>
+                <option value="PMSC">PMSC</option>
+                <option value="PMVV">PMVV</option>
+                <option value="LAINNYA">LAINNYA</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="rfu-filter-status"
+                className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5"
+              >
+                Status Akhir BD
+              </label>
+              <select
+                id="rfu-filter-status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'ALL' | BdStatus)}
+                className="w-full px-2 py-1 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              >
+                <option value="ALL">Semua Status</option>
+                {BD_STATUS_CATALOG.map((st) => (
+                  <option key={st.code} value={st.code}>
+                    {st.code} - {st.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="col-span-2 sm:col-span-1">
+              <label
+                htmlFor="rfu-filter-component"
+                className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5"
+              >
+                Komponen
+              </label>
+              <select
+                id="rfu-filter-component"
+                value={componentFilter}
+                onChange={(e) => setComponentFilter(e.target.value)}
+                className="w-full px-2 py-1 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              >
+                <option value="ALL">Semua Komponen</option>
+                {availableComponents.map((comp) => (
+                  <option key={comp} value={comp}>
+                    {comp}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
         </div>
 
         {/* Mobile Card View (< md) */}
@@ -925,7 +1136,7 @@ export function RfuHistoryView({
                     )}
 
                     {item.activityPerbaikan?.trim() ? (
-                      <p className="text-slate-700 dark:text-slate-300">
+                      <p className="text-slate-700 dark:text-slate-300 whitespace-pre-line break-words leading-relaxed">
                         <span className="text-slate-400 dark:text-slate-500">Activity:</span> {item.activityPerbaikan}
                       </p>
                     ) : !readOnly ? (
@@ -951,12 +1162,12 @@ export function RfuHistoryView({
             <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
               <tr>
                 <th className="py-2.5 pl-3 pr-1.5 w-[38px] font-mono text-center">NO</th>
-                <th className="py-2.5 px-2 w-[14%]">UNIT &amp; METER</th>
-                <th className="py-2.5 px-2 w-[16%]">WAKTU BD → RFU</th>
-                <th className="py-2.5 px-2 w-[13%]">STATUS &amp; DURASI</th>
-                <th className="py-2.5 px-2 w-[23%]">PROBLEM &amp; KOMPONEN</th>
-                <th className="py-2.5 px-2 w-[16%]">ACTIVITY PERBAIKAN</th>
-                <th className="py-2.5 px-2 w-[14%]">MR &amp; SPAREPART</th>
+                <th className="py-2.5 px-2 w-[13%]">UNIT &amp; METER</th>
+                <th className="py-2.5 px-2 w-[14%]">WAKTU BD → RFU</th>
+                <th className="py-2.5 px-2 w-[12%]">STATUS &amp; DURASI</th>
+                <th className="py-2.5 px-2 w-[21%]">PROBLEM &amp; KOMPONEN</th>
+                <th className="py-2.5 px-2 w-[22%]">ACTIVITY PERBAIKAN</th>
+                <th className="py-2.5 px-2 w-[13%]">MR &amp; SPAREPART</th>
                 {!readOnly && <th className="py-2.5 pl-1.5 pr-3 text-right w-[64px]">AKSI</th>}
               </tr>
             </thead>
@@ -1075,7 +1286,7 @@ export function RfuHistoryView({
                       </td>
 
                       {/* ACTIVITY PERBAIKAN */}
-                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300 break-words leading-snug">
+                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300 whitespace-pre-line break-words leading-snug">
                         {item.activityPerbaikan?.trim() ? item.activityPerbaikan : '—'}
                       </td>
 
@@ -1523,21 +1734,27 @@ export function RfuHistoryView({
               </div>
 
               <div>
-                <label
-                  htmlFor="edit-rfu-activity"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                >
-                  ACTIVITY PERBAIKAN
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label
+                    htmlFor="edit-rfu-activity"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    ACTIVITY PERBAIKAN
+                  </label>
+                  <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                    {editDraft.activityPerbaikan.length}/4000
+                  </span>
+                </div>
                 <textarea
                   id="edit-rfu-activity"
-                  rows={2}
+                  rows={5}
+                  maxLength={4000}
                   value={editDraft.activityPerbaikan}
                   onChange={(e) =>
                     setEditDraft({ ...editDraft, activityPerbaikan: e.target.value })
                   }
-                  placeholder="Contoh: Bongkar hose bocor, ganti seal baru, bleeding & test fungsi normal..."
-                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  placeholder="Contoh: Bongkar hose bocor, ganti seal baru, top up oli, bleeding & test fungsi normal..."
+                  className="w-full min-h-[108px] px-3 py-2 text-xs leading-relaxed bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 resize-y"
                 />
               </div>
 

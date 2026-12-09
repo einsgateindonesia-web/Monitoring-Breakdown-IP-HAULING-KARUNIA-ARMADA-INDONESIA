@@ -885,17 +885,13 @@ export function UnitPaMatrixView({
                                           {ev.keterangan.trim()}
                                         </p>
                                       )}
-                                      {(ev.activityPerbaikan.trim() ||
-                                        ev.lokasi.trim() ||
-                                        ev.picMekanik.trim()) && (
+                                      {ev.activityPerbaikan.trim() && (
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-pre-line break-words leading-relaxed">
+                                          Perbaikan: {ev.activityPerbaikan.trim()}
+                                        </p>
+                                      )}
+                                      {(ev.lokasi.trim() || ev.picMekanik.trim()) && (
                                         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                          {ev.activityPerbaikan.trim()
-                                            ? `Perbaikan: ${ev.activityPerbaikan.trim()}`
-                                            : ''}
-                                          {ev.activityPerbaikan.trim() &&
-                                          (ev.lokasi.trim() || ev.picMekanik.trim())
-                                            ? ' · '
-                                            : ''}
                                           {ev.lokasi.trim() ? `Lokasi: ${ev.lokasi.trim()}` : ''}
                                           {ev.lokasi.trim() && ev.picMekanik.trim() ? ' · ' : ''}
                                           {ev.picMekanik.trim() ? `PIC: ${ev.picMekanik.trim()}` : ''}
@@ -1126,7 +1122,7 @@ export function UnitPaMatrixView({
                             </p>
                           )}
                           {ev.activityPerbaikan && (
-                            <p className="text-slate-600 dark:text-slate-400">
+                            <p className="text-slate-600 dark:text-slate-400 whitespace-pre-line break-words leading-relaxed">
                               <strong>Perbaikan:</strong> {ev.activityPerbaikan}
                             </p>
                           )}

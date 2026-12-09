@@ -30,6 +30,13 @@ import {
 import { buildHistoricalTimeline } from '../utils/historicalBdUtils';
 import { buildHourlyShiftRows, getCurrentOperationalShiftDate } from '../utils/hourlyShiftUtils';
 
+export interface FilteredRfuReportScope {
+  records: RfuHistoryRecord[];
+  totalCount: number;
+  isFiltered: boolean;
+  filterSummary: string;
+}
+
 interface PdfReportModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -42,12 +49,14 @@ interface PdfReportModalProps {
   defaultShiftDate?: string;
   preparedByName?: string;
   defaultMode?: PdfReportMode;
+  filteredRfuScope?: FilteredRfuReportScope | null;
 }
 
-export type PdfReportMode = 'HOURLY' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'WAITING_PART';
+export type PdfReportMode = 'HOURLY' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'WAITING_PART' | 'RFU_FILTERED';
 type WaitPartFilter = 'ALL' | 'B1_ONLY' | 'WAIT_PO_PR' | 'READY_STOCK';
 
 const MODE_LABELS: Record<PdfReportMode, string> = {
+  RFU_FILTERED: 'RFU Terfilter',
   HOURLY: 'Per Jam',
   DAILY: 'Per Hari',
   WEEKLY: 'Per 7 Hari',
@@ -63,6 +72,7 @@ const WAIT_PART_FILTER_LABELS: Record<WaitPartFilter, string> = {
 };
 
 const DOCUMENT_TITLES: Record<PdfReportMode, string> = {
+  RFU_FILTERED: 'LAPORAN RIWAYAT UNIT READY FOR USE (RFU)',
   HOURLY: 'LAPORAN MONITORING PA & STATUS UNIT PER JAM (SHIFT 1 & 2)',
   DAILY: 'LAPORAN HARIAN STATUS UNIT BREAKDOWN & RIWAYAT RFU',
   WEEKLY: 'LAPORAN MINGGUAN (7 HARI) KINERJA ARMADA, BD & RFU',
@@ -126,6 +136,7 @@ export function PdfReportModal({
   defaultShiftDate,
   preparedByName = '',
   defaultMode = 'DAILY',
+  filteredRfuScope = null,
 }: PdfReportModalProps) {
   const todayStr = getCurrentDateYYYYMMDD();
   const currentOperationalShift = defaultShiftDate || getCurrentOperationalShiftDate();
@@ -154,6 +165,9 @@ export function PdfReportModal({
   useEffect(() => {
     if (isOpen) {
       setReportMode(defaultMode);
+      if (defaultMode === 'RFU_FILTERED') {
+        setGroupFilter('ALL');
+      }
       setPngError(null);
       setPngInfo(null);
       setPngProgress(null);
@@ -214,6 +228,14 @@ export function PdfReportModal({
 
   // Date range resolved for HOURLY / DAILY / WEEKLY / MONTHLY / WAITING_PART
   const periodRange = useMemo(() => {
+    if (reportMode === 'RFU_FILTERED') {
+      return {
+        startDate: todayStr,
+        endDate: todayStr,
+        displayLabel: filteredRfuScope?.filterSummary || 'Semua Data (Tanpa Filter)',
+        includesToday: false,
+      };
+    }
     if (reportMode === 'WAITING_PART') {
       return {
         startDate: todayStr,
@@ -264,6 +286,7 @@ export function PdfReportModal({
     };
   }, [
     reportMode,
+    filteredRfuScope,
     selectedShiftDate,
     selectedDayDate,
     weeklyEndDate,
@@ -329,6 +352,12 @@ export function PdfReportModal({
 
   // 2) RFU & BD records scoped to the selected mode
   const scopedRfu = useMemo(() => {
+    if (reportMode === 'RFU_FILTERED') {
+      const base = filteredRfuScope?.records ?? rfuHistory;
+      return groupFilter === 'ALL'
+        ? base
+        : base.filter((h) => h.fleetGroup === groupFilter);
+    }
     if (reportMode === 'HOURLY') {
       return hourlyReportData.shiftRfu;
     }
@@ -337,9 +366,20 @@ export function PdfReportModal({
       if (!refDate) return false;
       return refDate >= periodRange.startDate && refDate <= periodRange.endDate;
     });
-  }, [reportMode, hourlyReportData.shiftRfu, groupRfuAll, periodRange]);
+  }, [
+    reportMode,
+    filteredRfuScope,
+    rfuHistory,
+    groupFilter,
+    hourlyReportData.shiftRfu,
+    groupRfuAll,
+    periodRange,
+  ]);
 
   const scopedBd = useMemo(() => {
+    if (reportMode === 'RFU_FILTERED') {
+      return [];
+    }
     if (reportMode === 'HOURLY') {
       return hourlyReportData.shiftBd;
     }
@@ -428,7 +468,9 @@ export function PdfReportModal({
 
   // 3) Daily Recap Rows (used in DAILY, WEEKLY, MONTHLY)
   const dailyRecapRows = useMemo((): DailyRecapRow[] => {
-    if (reportMode === 'HOURLY' || reportMode === 'WAITING_PART') return [];
+    if (reportMode === 'HOURLY' || reportMode === 'WAITING_PART' || reportMode === 'RFU_FILTERED') {
+      return [];
+    }
 
     const overridesByDate = new Map<string, HourlySlotOverride[]>();
     if (groupFilter === 'ALL') {
@@ -728,10 +770,13 @@ export function PdfReportModal({
   if (!isOpen) return null;
 
   const isWaitingPartMode = reportMode === 'WAITING_PART';
+  const isRfuOnlyMode = reportMode === 'RFU_FILTERED';
   const hasDetailSection =
     reportMode === 'HOURLY' || reportMode === 'WEEKLY' || reportMode === 'MONTHLY';
   const nothingSelected = isWaitingPartMode
     ? !includeSummary && !includeBdList
+    : isRfuOnlyMode
+    ? !includeSummary && !includeRfuList
     : !includeSummary &&
       !(hasDetailSection && includePeriodDetail) &&
       !includeBdList &&
@@ -740,8 +785,9 @@ export function PdfReportModal({
   // Dynamic section numbering
   let secIdx = 0;
   const secNumSummary = includeSummary ? ++secIdx : 0;
-  const secNumDetail = !isWaitingPartMode && hasDetailSection && includePeriodDetail ? ++secIdx : 0;
-  const secNumBd = includeBdList ? ++secIdx : 0;
+  const secNumDetail =
+    !isWaitingPartMode && !isRfuOnlyMode && hasDetailSection && includePeriodDetail ? ++secIdx : 0;
+  const secNumBd = !isRfuOnlyMode && includeBdList ? ++secIdx : 0;
   const secNumRfu = !isWaitingPartMode && includeRfuList ? ++secIdx : 0;
 
   const handleTriggerPrint = () => {
@@ -759,7 +805,11 @@ export function PdfReportModal({
       const dateStamp = getCurrentDateYYYYMMDD();
       const timeStamp = getCurrentTimeHHMM().replace(':', '');
       const modeSlug =
-        reportMode === 'WAITING_PART'
+        reportMode === 'RFU_FILTERED'
+          ? filteredRfuScope?.isFiltered
+            ? 'Riwayat_RFU_Terfilter'
+            : 'Riwayat_RFU'
+          : reportMode === 'WAITING_PART'
           ? 'Waiting_Part'
           : reportMode === 'HOURLY'
           ? 'Per_Jam'
@@ -769,15 +819,22 @@ export function PdfReportModal({
           ? '7_Hari'
           : 'Bulanan';
 
-      const scopeSummary = `${isWaitingPartMode ? 'Status Data' : 'Periode'}: ${
-        periodRange.displayLabel
-      } · Cakupan: ${
-        groupFilter === 'ALL' ? 'Seluruh Armada (PMSC & PMVV)' : `Grup ${groupFilter}`
-      }`;
+      const scopeSummary = isRfuOnlyMode
+        ? `Filter: ${periodRange.displayLabel} · ${scopedRfu.length} dari ${
+            filteredRfuScope?.totalCount ?? rfuHistory.length
+          } catatan`
+        : `${isWaitingPartMode ? 'Status Data' : 'Periode'}: ${
+            periodRange.displayLabel
+          } · Cakupan: ${
+            groupFilter === 'ALL' ? 'Seluruh Armada (PMSC & PMVV)' : `Grup ${groupFilter}`
+          }`;
 
       const result = await exportReportAsPagedPngs({
         sourceElement: node,
-        documentTitle: DOCUMENT_TITLES[reportMode],
+        documentTitle:
+          isRfuOnlyMode && filteredRfuScope?.isFiltered
+            ? `${DOCUMENT_TITLES[reportMode]} (HASIL FILTER)`
+            : DOCUMENT_TITLES[reportMode],
         periodSummaryText: scopeSummary,
         fileBaseName: `Laporan_${modeSlug}_IP_Hauling_${dateStamp}_${timeStamp}`,
         pixelRatio: 2,
@@ -853,7 +910,11 @@ export function PdfReportModal({
                 JENIS LAPORAN PDF
               </span>
               <div className="inline-flex flex-wrap items-center p-0.5 bg-slate-200/80 dark:bg-slate-800 border border-transparent dark:border-slate-700 rounded-md w-full sm:w-auto">
-                {(['HOURLY', 'DAILY', 'WEEKLY', 'MONTHLY', 'WAITING_PART'] as const).map((mode) => (
+                {(
+                  (filteredRfuScope
+                    ? ['RFU_FILTERED', 'HOURLY', 'DAILY', 'WEEKLY', 'MONTHLY', 'WAITING_PART']
+                    : ['HOURLY', 'DAILY', 'WEEKLY', 'MONTHLY', 'WAITING_PART']) as PdfReportMode[]
+                ).map((mode) => (
                   <button
                     key={mode}
                     type="button"
@@ -862,6 +923,8 @@ export function PdfReportModal({
                       reportMode === mode
                         ? mode === 'WAITING_PART'
                           ? 'bg-white dark:bg-slate-900 text-red-700 dark:text-red-400 shadow-xs font-semibold'
+                          : mode === 'RFU_FILTERED'
+                          ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-xs font-semibold'
                           : 'bg-white dark:bg-slate-900 text-blue-800 dark:text-blue-300 shadow-xs font-semibold'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
@@ -874,7 +937,9 @@ export function PdfReportModal({
 
             <div className="lg:col-span-4 space-y-1">
               <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                {reportMode === 'WAITING_PART'
+                {reportMode === 'RFU_FILTERED'
+                  ? 'FILTER RIWAYAT RFU AKTIF'
+                  : reportMode === 'WAITING_PART'
                   ? 'FILTER STATUS WAITING PART & GRUP'
                   : reportMode === 'HOURLY'
                   ? 'TANGGAL SHIFT (06:00 – 06:00)'
@@ -885,6 +950,15 @@ export function PdfReportModal({
                   : 'PILIH BULAN LAPORAN'}
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
+                {reportMode === 'RFU_FILTERED' && (
+                  <span
+                    className="px-2 py-1 text-[11px] bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded text-emerald-900 dark:text-emerald-200 max-w-[230px] truncate"
+                    title={periodRange.displayLabel}
+                  >
+                    {scopedRfu.length}/{filteredRfuScope?.totalCount ?? rfuHistory.length} catatan ·{' '}
+                    {periodRange.displayLabel}
+                  </span>
+                )}
                 {reportMode === 'WAITING_PART' && (
                   <select
                     aria-label="Filter unit waiting part untuk PDF"
@@ -1029,19 +1103,21 @@ export function PdfReportModal({
               </label>
             )}
 
-            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={includeBdList}
-                onChange={(e) => setIncludeBdList(e.target.checked)}
-                className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-blue-700 focus:ring-blue-600"
-              />
-              <span className="font-medium text-slate-800 dark:text-slate-200">
-                {isWaitingPartMode
-                  ? `Tabel MR · PR/PO · Status (${waitingPartFiltered.length} Unit)`
-                  : `Unit BD Aktif (${scopedBd.length})`}
-              </span>
-            </label>
+            {!isRfuOnlyMode && (
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={includeBdList}
+                  onChange={(e) => setIncludeBdList(e.target.checked)}
+                  className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-blue-700 focus:ring-blue-600"
+                />
+                <span className="font-medium text-slate-800 dark:text-slate-200">
+                  {isWaitingPartMode
+                    ? `Tabel MR · PR/PO · Status (${waitingPartFiltered.length} Unit)`
+                    : `Unit BD Aktif (${scopedBd.length})`}
+                </span>
+              </label>
+            )}
 
             {!isWaitingPartMode && (
               <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded cursor-pointer select-none">
@@ -1086,21 +1162,42 @@ export function PdfReportModal({
                     PT KARUNIA ARMADA INDONESIA · IP HAULING
                   </p>
                   <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 mt-0.5">
-                    {DOCUMENT_TITLES[reportMode]}
+                    {isRfuOnlyMode && filteredRfuScope?.isFiltered
+                      ? `${DOCUMENT_TITLES[reportMode]} — HASIL FILTER`
+                      : DOCUMENT_TITLES[reportMode]}
                   </h1>
                   <p className="text-[11px] text-slate-600 mt-0.5">
-                    {isWaitingPartMode ? 'Status Data:' : 'Periode:'}{' '}
-                    <strong className="text-slate-900">{periodRange.displayLabel}</strong>
-                    {' · '}Cakupan:{' '}
-                    <strong className="text-slate-900">
-                      {groupFilter === 'ALL' ? 'Seluruh Armada (PMSC & PMVV)' : `Grup ${groupFilter}`}
-                    </strong>
-                    {isWaitingPartMode && waitPartFilter !== 'ALL' && (
+                    {isRfuOnlyMode ? (
                       <>
-                        {' · '}Filter:{' '}
-                        <strong className="text-red-700">
-                          {WAIT_PART_FILTER_LABELS[waitPartFilter]}
+                        Filter Aktif:{' '}
+                        <strong className="text-slate-900">{periodRange.displayLabel}</strong>
+                        {' · '}Data Tercetak:{' '}
+                        <strong className="text-emerald-700">
+                          {scopedRfu.length} dari {filteredRfuScope?.totalCount ?? rfuHistory.length} catatan
                         </strong>
+                        {groupFilter !== 'ALL' && (
+                          <>
+                            {' · '}Grup:{' '}
+                            <strong className="text-slate-900">{groupFilter}</strong>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {isWaitingPartMode ? 'Status Data:' : 'Periode:'}{' '}
+                        <strong className="text-slate-900">{periodRange.displayLabel}</strong>
+                        {' · '}Cakupan:{' '}
+                        <strong className="text-slate-900">
+                          {groupFilter === 'ALL' ? 'Seluruh Armada (PMSC & PMVV)' : `Grup ${groupFilter}`}
+                        </strong>
+                        {isWaitingPartMode && waitPartFilter !== 'ALL' && (
+                          <>
+                            {' · '}Filter:{' '}
+                            <strong className="text-red-700">
+                              {WAIT_PART_FILTER_LABELS[waitPartFilter]}
+                            </strong>
+                          </>
+                        )}
                       </>
                     )}
                   </p>
@@ -1154,15 +1251,77 @@ export function PdfReportModal({
                   <h2
                     data-png-section-header
                     className={`text-xs font-bold uppercase tracking-wider text-slate-800 border-l-3 pl-2 ${
-                      isWaitingPartMode ? 'border-red-700' : 'border-blue-700'
+                      isWaitingPartMode
+                        ? 'border-red-700'
+                        : isRfuOnlyMode
+                        ? 'border-emerald-600'
+                        : 'border-blue-700'
                     }`}
                   >
                     {isWaitingPartMode
                       ? `${secNumSummary}. Ringkasan Unit Waiting Part & Pengadaan Sparepart`
+                      : isRfuOnlyMode
+                      ? `${secNumSummary}. Ringkasan Riwayat RFU (${
+                          filteredRfuScope?.isFiltered ? 'Hasil Filter' : 'Seluruh Data'
+                        })`
                       : `${secNumSummary}. Ringkasan Kinerja & Ketersediaan Armada (${MODE_LABELS[reportMode]})`}
                   </h2>
 
-                  {isWaitingPartMode ? (
+                  {isRfuOnlyMode ? (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div className="p-2.5 border border-slate-200 rounded bg-slate-50/70">
+                        <span className="block text-[10px] font-semibold uppercase text-slate-500">
+                          Catatan RFU Tercetak
+                        </span>
+                        <span className="block text-base font-bold font-mono tabular-nums text-emerald-700 mt-0.5">
+                          {scopedRfu.length} Catatan
+                        </span>
+                        <span className="block text-[10px] text-slate-500 mt-0.5 tabular-nums">
+                          dari total {filteredRfuScope?.totalCount ?? rfuHistory.length} riwayat
+                        </span>
+                      </div>
+
+                      <div className="p-2.5 border border-slate-200 rounded bg-slate-50/70">
+                        <span className="block text-[10px] font-semibold uppercase text-slate-500">
+                          Total Downtime &amp; MTTR
+                        </span>
+                        <span className="block text-base font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                          {formatDurationId(periodMetrics.totalDowntimeMinutes)}
+                        </span>
+                        <span className="block text-[10px] text-slate-500 mt-0.5 tabular-nums">
+                          MTTR rata-rata: {formatDurationId(periodMetrics.avgMttrMinutes)}
+                        </span>
+                      </div>
+
+                      <div className="p-2.5 border border-slate-200 rounded bg-slate-50/70">
+                        <span className="block text-[10px] font-semibold uppercase text-slate-500">
+                          Kerja Mekanik vs Part
+                        </span>
+                        <span className="block text-sm font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                          {formatDurationId(periodMetrics.totalActiveRepairMinutes)}{' '}
+                          <span className="text-slate-400 font-normal">/</span>{' '}
+                          <span className="text-amber-700">
+                            {formatDurationId(periodMetrics.totalWaitingPartMinutes)}
+                          </span>
+                        </span>
+                        <span className="block text-[10px] text-slate-500 mt-0.5 tabular-nums">
+                          Mekanik {periodMetrics.repairPct}% · Tunggu Part {periodMetrics.waitingPct}%
+                        </span>
+                      </div>
+
+                      <div className="p-2.5 border border-slate-200 rounded bg-slate-50/70">
+                        <span className="block text-[10px] font-semibold uppercase text-slate-500">
+                          Klasifikasi &amp; Komponen
+                        </span>
+                        <span className="block text-sm font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                          BS: {periodMetrics.scheduledCount} · Unsched: {periodMetrics.unscheduledCount}
+                        </span>
+                        <span className="block text-[10px] text-slate-500 mt-0.5 truncate">
+                          Top: {periodMetrics.paretoComponents[0]?.komponen ?? '—'}
+                        </span>
+                      </div>
+                    </div>
+                  ) : isWaitingPartMode ? (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                       <div className="p-2.5 border border-slate-200 rounded bg-slate-50/70">
                         <span className="block text-[10px] font-semibold uppercase text-slate-500">
@@ -1381,7 +1540,7 @@ export function PdfReportModal({
                   )}
 
                   {/* Group Snapshot & Active BD Code Distribution (shown when current status relevant) */}
-                  {!isWaitingPartMode && (periodRange.includesToday || reportMode === 'HOURLY') && (
+                  {!isWaitingPartMode && !isRfuOnlyMode && (periodRange.includesToday || reportMode === 'HOURLY') && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="border border-slate-200 rounded overflow-hidden">
                         <table className="w-full text-left border-collapse text-[11px]">
@@ -1868,7 +2027,7 @@ export function PdfReportModal({
               )}
 
               {/* Section: Active Breakdown Units */}
-              {!isWaitingPartMode && includeBdList && (
+              {!isWaitingPartMode && !isRfuOnlyMode && includeBdList && (
                 <section data-png-section className="space-y-2">
                   <div data-png-section-header className="flex items-center justify-between gap-2">
                     <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-l-3 border-red-600 pl-2">
@@ -2054,13 +2213,17 @@ export function PdfReportModal({
                       {secNumRfu}. Riwayat Unit Ready For Use / RFU ({scopedRfu.length} Catatan)
                     </h2>
                     <span className="text-[10px] font-mono text-slate-500">
-                      Periode: {periodRange.displayLabel}
+                      {isRfuOnlyMode
+                        ? `Filter: ${periodRange.displayLabel}`
+                        : `Periode: ${periodRange.displayLabel}`}
                     </span>
                   </div>
 
                   {scopedRfu.length === 0 ? (
                     <div className="border border-slate-200 rounded p-4 text-center text-xs text-slate-500">
-                      Belum ada catatan unit RFU pada periode {periodRange.displayLabel}.
+                      {isRfuOnlyMode
+                        ? 'Tidak ada catatan unit RFU yang sesuai dengan filter saat ini.'
+                        : `Belum ada catatan unit RFU pada periode ${periodRange.displayLabel}.`}
                     </div>
                   ) : (
                     <div data-png-table-wrap className="border border-slate-200 rounded overflow-hidden">
@@ -2153,7 +2316,7 @@ export function PdfReportModal({
                                     <div className="text-slate-400">—</div>
                                   )}
                                   {item.activityPerbaikan?.trim() && (
-                                    <div className="text-slate-600 mt-0.5">
+                                    <div className="text-slate-600 mt-0.5 whitespace-pre-line break-words">
                                       Act: {item.activityPerbaikan.trim()}
                                     </div>
                                   )}

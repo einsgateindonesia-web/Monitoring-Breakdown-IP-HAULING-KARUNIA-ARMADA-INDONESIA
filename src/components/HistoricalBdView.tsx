@@ -956,7 +956,7 @@ export function HistoricalBdView({
                           </p>
                         )}
                         {ev.activityPerbaikan && (
-                          <p className="text-slate-700 dark:text-slate-300">
+                          <p className="text-slate-700 dark:text-slate-300 whitespace-pre-line break-words leading-relaxed">
                             <span className="text-slate-400 dark:text-slate-500">Activity:</span>{' '}
                             {ev.activityPerbaikan}
                           </p>
@@ -1088,7 +1088,7 @@ export function HistoricalBdView({
                       </p>
                     )}
                     {ev.activityPerbaikan && (
-                      <p className="text-slate-700 dark:text-slate-300">
+                      <p className="text-slate-700 dark:text-slate-300 whitespace-pre-line break-words leading-relaxed">
                         <span className="text-slate-400 dark:text-slate-500">Activity:</span> {ev.activityPerbaikan}
                       </p>
                     )}
@@ -1236,7 +1236,7 @@ export function HistoricalBdView({
                           {ev.keterangan || '—'}
                         </div>
                         {ev.activityPerbaikan && (
-                          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-snug">
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-snug whitespace-pre-line break-words">
                             <span className="font-semibold text-slate-700 dark:text-slate-300">Activity:</span>{' '}
                             {ev.activityPerbaikan}
                           </div>

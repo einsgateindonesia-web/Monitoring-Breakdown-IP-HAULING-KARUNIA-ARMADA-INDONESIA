@@ -22,7 +22,11 @@ import { InputBdPanel } from './components/InputBdPanel';
 import { MarkRfuConfirmPayload, MarkRfuModal } from './components/MarkRfuModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { OnlineAuthGate } from './components/OnlineAuthGate';
-import { PdfReportModal, PdfReportMode } from './components/PdfReportModal';
+import {
+  FilteredRfuReportScope,
+  PdfReportModal,
+  PdfReportMode,
+} from './components/PdfReportModal';
 import { PopulationManagerModal } from './components/PopulationManagerModal';
 import { RfuHistoryView } from './components/RfuHistoryView';
 import { ScmTrackingView } from './components/ScmTrackingView';
@@ -291,6 +295,7 @@ export default function App() {
   const [uploadHistModalOpen, setUploadHistModalOpen] = useState(false);
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
   const [pdfModalMode, setPdfModalMode] = useState<PdfReportMode>('DAILY');
+  const [pdfRfuScope, setPdfRfuScope] = useState<FilteredRfuReportScope | null>(null);
   const [sheetModalOpen, setSheetModalOpen] = useState(false);
   const [sheetModalInitialTab, setSheetModalInitialTab] = useState<'PULL' | 'PUSH'>('PULL');
   const [sheetConfig, setSheetConfig] = useState<WorkspaceSheetConfig | null>(null);
@@ -3023,6 +3028,7 @@ export default function App() {
                   onExportCsv={() => exportBoardCsv(runningUnits, bdRecords)}
                   onOpenUploadBd={() => setUploadBdModalOpen(true)}
                   onOpenPdfReport={() => {
+                    setPdfRfuScope(null);
                     setPdfModalMode('DAILY');
                     setPdfModalOpen(true);
                   }}
@@ -3039,6 +3045,7 @@ export default function App() {
             bdRecords={bdRecords}
             onUpdateBd={handleUpdateBd}
             onOpenWaitingPartPdf={() => {
+              setPdfRfuScope(null);
               setPdfModalMode('WAITING_PART');
               setPdfModalOpen(true);
             }}
@@ -3075,6 +3082,7 @@ export default function App() {
             onCopyWaReport={handleCopyWaReport}
             onExportCsv={() => exportBoardCsv(runningUnits, bdRecords)}
             onOpenPdfReport={() => {
+              setPdfRfuScope(null);
               setPdfModalMode('DAILY');
               setPdfModalOpen(true);
             }}
@@ -3114,9 +3122,12 @@ export default function App() {
             onUpdateItem={handleUpdateRfuHistory}
             onAddItem={handleAddRfuHistory}
             onDeleteItem={handleDeleteRfuHistoryItem}
-            onExportCsv={() => exportRfuHistoryCsv(rfuHistory)}
-            onOpenPdfReport={() => {
-              setPdfModalMode('DAILY');
+            onExportCsv={(records, isFiltered) =>
+              exportRfuHistoryCsv(records, isFiltered ? 'terfilter' : undefined)
+            }
+            onOpenPdfReport={(scope) => {
+              setPdfRfuScope(scope);
+              setPdfModalMode('RFU_FILTERED');
               setPdfModalOpen(true);
             }}
             onClearHistory={() => {
@@ -3158,6 +3169,7 @@ export default function App() {
             rfuHistory={rfuHistory}
             onOpenUploadHistorical={() => setUploadHistModalOpen(true)}
             onOpenPdfReport={() => {
+              setPdfRfuScope(null);
               setPdfModalMode('DAILY');
               setPdfModalOpen(true);
             }}
@@ -3170,7 +3182,10 @@ export default function App() {
       {!isScmOnly && (
         <PdfReportModal
           isOpen={pdfModalOpen}
-          onClose={() => setPdfModalOpen(false)}
+          onClose={() => {
+            setPdfModalOpen(false);
+            setPdfRfuScope(null);
+          }}
           runningUnits={runningUnits}
           bdRecords={bdRecords}
           rfuHistory={rfuHistory}
@@ -3180,6 +3195,7 @@ export default function App() {
           defaultShiftDate={shiftDate}
           preparedByName={membership.displayName}
           defaultMode={pdfModalMode}
+          filteredRfuScope={pdfRfuScope}
         />
       )}
 

@@ -769,19 +769,25 @@ export function InputBdModal({
                   inputPaddingClassName="px-2.5 py-2"
                 />
                 <div>
-                  <label
-                    htmlFor="modal-bd-activity"
-                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                  >
-                    ACTIVITY PERBAIKAN
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label
+                      htmlFor="modal-bd-activity"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                      ACTIVITY PERBAIKAN
+                    </label>
+                    <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                      {activityPerbaikan.length}/4000
+                    </span>
+                  </div>
                   <textarea
                     id="modal-bd-activity"
-                    rows={2}
+                    rows={4}
+                    maxLength={4000}
                     value={activityPerbaikan}
                     onChange={(e) => setActivityPerbaikan(e.target.value)}
                     placeholder="Isi rencana/progres perbaikan saat ini..."
-                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    className="w-full min-h-[88px] resize-y px-3 py-2 text-xs leading-relaxed bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
                 </div>
               </div>

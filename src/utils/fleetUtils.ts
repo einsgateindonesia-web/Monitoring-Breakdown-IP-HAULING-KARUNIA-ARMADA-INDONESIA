@@ -1217,7 +1217,7 @@ export function exportBoardCsv(runningUnits: FleetUnit[], bdRecords: BreakdownRe
   URL.revokeObjectURL(url);
 }
 
-export function exportRfuHistoryCsv(history: RfuHistoryRecord[]): void {
+export function exportRfuHistoryCsv(history: RfuHistoryRecord[], fileSuffix?: string): void {
   const headers = [
     'NO',
     'TANGGAL',
@@ -1300,7 +1300,8 @@ export function exportRfuHistoryCsv(history: RfuHistoryRecord[]): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `riwayat-rfu-${getCurrentDateYYYYMMDD()}.csv`;
+  const safeSuffix = fileSuffix?.trim() ? `-${fileSuffix.trim()}` : '';
+  a.download = `riwayat-rfu${safeSuffix}-${getCurrentDateYYYYMMDD()}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }

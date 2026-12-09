@@ -1260,7 +1260,7 @@ export function InputBdPanel({
           </button>
 
           {showQuickComponentFields && (
-            <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 items-end">
+            <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 items-end">
               <ComponentCascadeFields
                 key="quick-bd-component"
                 idPrefix="quick-bd"
@@ -1274,20 +1274,26 @@ export function InputBdPanel({
                 }}
                 labelClassName="block text-[11px] font-semibold text-slate-600 dark:text-slate-300"
               />
-              <div>
-                <label
-                  htmlFor="quick-activity-bd"
-                  className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
-                >
-                  ACTIVITY PERBAIKAN
-                </label>
-                <input
+              <div className="sm:col-span-2 lg:col-span-3">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label
+                    htmlFor="quick-activity-bd"
+                    className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300"
+                  >
+                    ACTIVITY PERBAIKAN
+                  </label>
+                  <span className="text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                    {activityPerbaikan.length}/4000
+                  </span>
+                </div>
+                <textarea
                   id="quick-activity-bd"
-                  type="text"
+                  rows={3}
+                  maxLength={4000}
                   value={activityPerbaikan}
                   onChange={(e) => setActivityPerbaikan(e.target.value)}
-                  placeholder="Rencana / progres perbaikan..."
-                  className="w-full px-2.5 py-2 md:py-1.5 text-sm md:text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  placeholder="Rencana / progres perbaikan detail (bisa tulis beberapa baris)..."
+                  className="w-full min-h-[68px] resize-y px-2.5 py-2 md:py-1.5 text-sm md:text-xs leading-relaxed bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
               </div>
             </div>
@@ -2039,7 +2045,7 @@ export function InputBdPanel({
                       </p>
                     )}
                     {rec.activityPerbaikan?.trim() && (
-                      <p className="text-xs text-slate-700 dark:text-slate-300">
+                      <p className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-line break-words">
                         Activity: {rec.activityPerbaikan}
                       </p>
                     )}
@@ -2391,15 +2397,17 @@ export function InputBdPanel({
                         onChange={(e) => onUpdateBd(rec.id, { keterangan: e.target.value })}
                         className="w-full px-2 py-1 text-xs leading-snug bg-slate-50/70 dark:bg-slate-950/70 hover:bg-white dark:hover:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 border border-slate-200/80 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-600 rounded focus:outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-y min-h-[44px] disabled:hover:bg-slate-50/70 dark:disabled:hover:bg-slate-950/70 disabled:hover:border-slate-200/80 dark:disabled:hover:border-slate-700 disabled:resize-none disabled:cursor-default"
                       />
-                      {(rec.komponen?.trim() || rec.subKomponen?.trim() || rec.detailSubKomponen?.trim()) && (
-                        <div className="text-[10px] leading-snug text-slate-600 dark:text-slate-300 px-1">
-                          <span className="font-semibold text-slate-700 dark:text-slate-200">
-                            {[rec.komponen?.trim(), rec.subKomponen?.trim(), rec.detailSubKomponen?.trim()]
-                              .filter(Boolean)
-                              .join(' → ')}
-                          </span>
+                      {(rec.komponen?.trim() || rec.subKomponen?.trim() || rec.detailSubKomponen?.trim() || rec.activityPerbaikan?.trim()) && (
+                        <div className="text-[10px] leading-snug text-slate-600 dark:text-slate-300 px-1 space-y-0.5">
+                          {(rec.komponen?.trim() || rec.subKomponen?.trim() || rec.detailSubKomponen?.trim()) && (
+                            <span className="font-semibold text-slate-700 dark:text-slate-200 block">
+                              {[rec.komponen?.trim(), rec.subKomponen?.trim(), rec.detailSubKomponen?.trim()]
+                                .filter(Boolean)
+                                .join(' → ')}
+                            </span>
+                          )}
                           {rec.activityPerbaikan?.trim() && (
-                            <div className="text-slate-500 dark:text-slate-400 line-clamp-2">
+                            <div className="text-slate-500 dark:text-slate-400 whitespace-pre-line break-words">
                               Act: {rec.activityPerbaikan}
                             </div>
                           )}
