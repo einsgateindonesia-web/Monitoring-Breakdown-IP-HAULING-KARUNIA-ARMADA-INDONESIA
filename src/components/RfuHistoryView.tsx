@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, FileText, History, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { Download, FileText, History, Pencil, Plus, RotateCcw, Search, Trash2, Upload, X } from 'lucide-react';
 import {
   BD_LOCATION_SUGGESTIONS,
   BD_STATUS_CATALOG,
@@ -57,6 +57,7 @@ interface RfuHistoryViewProps {
     filterSummary: string;
   }) => void;
   onClearHistory: () => void;
+  onOpenImportExcel?: () => void;
   onBackToBoard: () => void;
   readOnly?: boolean;
   sheetConfigured?: boolean;
@@ -105,6 +106,7 @@ export function RfuHistoryView({
   onExportCsv,
   onOpenPdfReport,
   onClearHistory,
+  onOpenImportExcel,
   onBackToBoard,
   readOnly = false,
   sheetConfigured = false,
@@ -393,6 +395,16 @@ export function RfuHistoryView({
                   <span>Tambah RFU</span>
                 </>
               )}
+            </button>
+          )}
+          {!readOnly && onOpenImportExcel && (
+            <button
+              type="button"
+              onClick={onOpenImportExcel}
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-950/80 border border-blue-200 dark:border-blue-800 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Import Excel</span>
             </button>
           )}
           <button

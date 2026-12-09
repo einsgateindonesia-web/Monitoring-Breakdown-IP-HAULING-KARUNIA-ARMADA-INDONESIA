@@ -1,6 +1,11 @@
 import * as XLSX from 'xlsx';
-import { BD_STATUS_CATALOG, detectFleetGroup } from '../data/initialUnits';
-import { BdStatus, RfuHistoryRecord } from '../types/fleet';
+import {
+  BD_STATUS_CATALOG,
+  PART_STATUS_CATALOG,
+  detectFleetGroup,
+  normalizePartStatus,
+} from '../data/initialUnits';
+import { BdStatus, PartStatus, RfuHistoryRecord } from '../types/fleet';
 import {
   parseExcelBdStatus,
   parseExcelDateToYYYYMMDD,
@@ -11,12 +16,20 @@ import { getCurrentDateYYYYMMDD, parseMrInput } from './fleetUtils';
 export interface ParsedHistoricalImportRow {
   rowNumber: number;
   unitCode: string;
+  hm: string;
+  km: string;
   tanggalBd: string;
   jamBd: string;
   tanggalRfu: string;
   jamRfu: string;
+  etr: string;
   lokasi: string;
   mrNumbers: string[];
+  prNumber: string;
+  poNumber: string;
+  partName: string;
+  partStatus: PartStatus;
+  waitingPartMinutes: number;
   picMekanik: string;
   keterangan: string;
   komponen: string;
@@ -37,12 +50,21 @@ export interface ParsedHistoricalWorkbookResult {
 type HistColKey =
   | 'no'
   | 'unit'
+  | 'hm'
+  | 'km'
   | 'tglBd'
   | 'jamBd'
   | 'tglRfu'
   | 'jamRfu'
+  | 'etr'
   | 'lokasi'
   | 'mr'
+  | 'prPo'
+  | 'pr'
+  | 'po'
+  | 'partName'
+  | 'partStatus'
+  | 'waitingPart'
   | 'pic'
   | 'keterangan'
   | 'komponen'
@@ -82,6 +104,95 @@ export function buildRfuDedupKey(item: {
   ].join('|');
 }
 
+function parseDurationTextToMinutes(raw: string): number {
+  const text = raw.trim().toLowerCase();
+  if (!text || text === '-' || text === '—') return 0;
+
+  // Plain integer treated as minutes
+  if (/^\d+$/.test(text)) {
+    return Math.max(0, Number(text));
+  }
+
+  let minutes = 0;
+  let matched = false;
+  const dayMatch = text.match(/(\d+(?:[.,]\d+)?)\s*(?:h(?:ari)?|d)\b/);
+  if (dayMatch && text.includes('hari')) {
+    minutes += Math.round(Number(dayMatch[1].replace(',', '.')) * 24 * 60);
+    matched = true;
+  }
+  const hourMatch = text.match(/(\d+(?:[.,]\d+)?)\s*(?:jam|j|hr|hrs|h)\b/);
+  if (hourMatch && !text.includes('hari')) {
+    minutes += Math.round(Number(hourMatch[1].replace(',', '.')) * 60);
+    matched = true;
+  }
+  const minMatch = text.match(/(\d+(?:[.,]\d+)?)\s*(?:menit|mnt|m|min)\b/);
+  if (minMatch) {
+    minutes += Math.round(Number(minMatch[1].replace(',', '.')));
+    matched = true;
+  }
+  return matched ? Math.max(0, minutes) : 0;
+}
+
+function parsePrPoText(raw: string): { prNumber: string; poNumber: string } {
+  const text = raw.trim();
+  if (!text || text === '-' || text === '—') {
+    return { prNumber: '', poNumber: '' };
+  }
+  let prNumber = '';
+  let poNumber = '';
+
+  const prMatch = text.match(/PR\s*[:\-]?\s*([A-Z0-9\-\/]+)/i);
+  const poMatch = text.match(/PO\s*[:\-]?\s*([A-Z0-9\-\/]+)/i);
+  if (prMatch) prNumber = prMatch[1].trim().toUpperCase();
+  if (poMatch) poNumber = poMatch[1].trim().toUpperCase();
+
+  if (!prNumber && !poNumber && text.includes('/')) {
+    const [left, right] = text.split('/').map((s) => s.trim());
+    if (left && left !== '-') prNumber = left.toUpperCase();
+    if (right && right !== '-') poNumber = right.toUpperCase();
+  }
+
+  return { prNumber, poNumber };
+}
+
+function parsePartStatusText(raw: string): PartStatus {
+  const text = raw.trim();
+  if (!text) return '';
+  const direct = normalizePartStatus(text);
+  if (direct) return direct;
+
+  const upper = text.toUpperCase();
+  for (const item of PART_STATUS_CATALOG) {
+    if (upper.includes(item.label.toUpperCase())) {
+      return item.code;
+    }
+  }
+  if (upper.includes('TERPASANG') || upper.includes('INSTALLED')) {
+    return 'INSTALLED';
+  }
+  if (
+    upper.includes('READY') ||
+    upper.includes('GUDANG') ||
+    upper.includes('TERSEDIA') ||
+    upper.includes('STOCK')
+  ) {
+    return 'READY_WAREHOUSE';
+  }
+  if (upper.includes('PENGIRIMAN') || upper.includes('TRANSIT') || upper.includes('KIRIM')) {
+    return 'IN_TRANSIT';
+  }
+  if (upper.includes('PO TERBIT') || upper.includes('PROSES BELI') || upper.includes('ORDERED')) {
+    return 'ORDERED';
+  }
+  if (upper.includes('SUDAH PR') || upper.includes('PROSES PO')) {
+    return 'PR_CREATED';
+  }
+  if (upper.includes('MENUNGGU') || upper.includes('WAIT') || upper.includes('PR') || upper.includes('PO')) {
+    return 'WAITING_PR_PO';
+  }
+  return '';
+}
+
 function identifyHistHeaderKey(headerRaw: string): HistColKey | null {
   const h = headerRaw.trim().toUpperCase().replace(/\s+/g, ' ');
   if (!h) return null;
@@ -90,14 +201,18 @@ function identifyHistHeaderKey(headerRaw: string): HistColKey | null {
   if (
     h === 'UNIT' ||
     h === 'UNIT BD' ||
+    h === 'UNIT CODE' ||
     h === 'KODE UNIT' ||
     h === 'NO UNIT' ||
     h === 'CN' ||
     h.includes('UNIT BD') ||
+    h.includes('UNIT CODE') ||
     h.includes('KODE UNIT')
   ) {
     return 'unit';
   }
+  if (h === 'HM' || h === 'HOUR METER') return 'hm';
+  if (h === 'KM' || h === 'KILOMETER') return 'km';
   if (
     h.includes('TGL RFU') ||
     h.includes('TANGGAL RFU') ||
@@ -111,9 +226,13 @@ function identifyHistHeaderKey(headerRaw: string): HistColKey | null {
     h.includes('JAM RFU') ||
     h.includes('WAKTU RFU') ||
     h.includes('JAM SELESAI') ||
+    h === 'JAM READY' ||
     h === 'TIME RFU'
   ) {
     return 'jamRfu';
+  }
+  if (h.includes('EST RFU') || h === 'ETR' || h.includes('ESTIMASI RFU')) {
+    return 'etr';
   }
   if (
     h.includes('TGL BD') ||
@@ -127,6 +246,7 @@ function identifyHistHeaderKey(headerRaw: string): HistColKey | null {
   if (
     h.includes('JAM BD') ||
     h.includes('WAKTU BD') ||
+    h === 'BD TIME' ||
     h.includes('JAM') ||
     h === 'TIME' ||
     h === 'PUKUL'
@@ -136,6 +256,7 @@ function identifyHistHeaderKey(headerRaw: string): HistColKey | null {
   if (
     h.includes('LOKASI') ||
     h.includes('POSISI') ||
+    h === 'POSITION' ||
     h.includes('AREA') ||
     h.includes('SITE')
   ) {
@@ -152,6 +273,14 @@ function identifyHistHeaderKey(headerRaw: string): HistColKey | null {
   ) {
     return 'mr';
   }
+  if (h === 'PR / PO' || h === 'PR/PO') return 'prPo';
+  if (h === 'PR' || h === 'NO PR' || h === 'NOMOR PR') return 'pr';
+  if (h === 'PO' || h === 'NO PO' || h === 'NOMOR PO') return 'po';
+  if (h === 'ITEM / PART' || h === 'NAMA PART' || h === 'PART NAME' || h === 'PART') {
+    return 'partName';
+  }
+  if (h === 'STATUS PART' || h.includes('STATUS PART')) return 'partStatus';
+  if (h === 'TUNGGU PART' || h.includes('WAITING PART')) return 'waitingPart';
   if (h.includes('PIC') || h.includes('MEKANIK')) return 'pic';
   if (h.includes('DETAIL SUB')) return 'detailSubKomponen';
   if (h.includes('SUB KOMPONEN') || h.includes('SUBKOMPONEN')) return 'subKomponen';
@@ -223,12 +352,21 @@ function parseMatrixToHistoricalRows(matrix: unknown[][]): {
     const cells = row.cells;
 
     let unitRaw = '';
+    let hmRaw = '';
+    let kmRaw = '';
     let tglBdRaw: unknown = '';
     let jamBdRaw: unknown = '';
     let tglRfuRaw: unknown = '';
     let jamRfuRaw: unknown = '';
+    let etrRaw: unknown = '';
     let lokasiRaw = '';
     let mrRaw = '';
+    let prPoRaw = '';
+    let prRaw = '';
+    let poRaw = '';
+    let partNameRaw = '';
+    let partStatusRaw = '';
+    let waitingPartRaw = '';
     let picRaw = '';
     let ketRaw = '';
     let komponenRaw = '';
@@ -239,12 +377,23 @@ function parseMatrixToHistoricalRows(matrix: unknown[][]): {
 
     if (headerRowIdx >= 0) {
       unitRaw = colMap.unit !== undefined ? normalizeCellText(cells[colMap.unit]) : '';
+      hmRaw = colMap.hm !== undefined ? normalizeCellText(cells[colMap.hm]) : '';
+      kmRaw = colMap.km !== undefined ? normalizeCellText(cells[colMap.km]) : '';
       tglBdRaw = colMap.tglBd !== undefined ? cells[colMap.tglBd] : '';
       jamBdRaw = colMap.jamBd !== undefined ? cells[colMap.jamBd] : '';
       tglRfuRaw = colMap.tglRfu !== undefined ? cells[colMap.tglRfu] : '';
       jamRfuRaw = colMap.jamRfu !== undefined ? cells[colMap.jamRfu] : '';
+      etrRaw = colMap.etr !== undefined ? cells[colMap.etr] : '';
       lokasiRaw = colMap.lokasi !== undefined ? normalizeCellText(cells[colMap.lokasi]) : '';
       mrRaw = colMap.mr !== undefined ? normalizeCellText(cells[colMap.mr]) : '';
+      prPoRaw = colMap.prPo !== undefined ? normalizeCellText(cells[colMap.prPo]) : '';
+      prRaw = colMap.pr !== undefined ? normalizeCellText(cells[colMap.pr]) : '';
+      poRaw = colMap.po !== undefined ? normalizeCellText(cells[colMap.po]) : '';
+      partNameRaw = colMap.partName !== undefined ? normalizeCellText(cells[colMap.partName]) : '';
+      partStatusRaw =
+        colMap.partStatus !== undefined ? normalizeCellText(cells[colMap.partStatus]) : '';
+      waitingPartRaw =
+        colMap.waitingPart !== undefined ? normalizeCellText(cells[colMap.waitingPart]) : '';
       picRaw = colMap.pic !== undefined ? normalizeCellText(cells[colMap.pic]) : '';
       ketRaw = colMap.keterangan !== undefined ? normalizeCellText(cells[colMap.keterangan]) : '';
       komponenRaw = colMap.komponen !== undefined ? normalizeCellText(cells[colMap.komponen]) : '';
@@ -286,6 +435,10 @@ function parseMatrixToHistoricalRows(matrix: unknown[][]): {
     const jamBd = parseExcelTimeTo24h(jamBdRaw, '00:00');
     const tanggalRfu = parseExcelDateToYYYYMMDD(tglRfuRaw, tanggalBd);
     const jamRfu = parseExcelTimeTo24h(jamRfuRaw, jamBd);
+    const etrStr = normalizeCellText(etrRaw) ? parseExcelTimeTo24h(etrRaw, '') : '';
+    const parsedPrPo = parsePrPoText(prPoRaw);
+    const prNumber = prRaw ? prRaw.toUpperCase() : parsedPrPo.prNumber;
+    const poNumber = poRaw ? poRaw.toUpperCase() : parsedPrPo.poNumber;
 
     const dedupKey = buildRfuDedupKey({
       unitCode,
@@ -298,18 +451,26 @@ function parseMatrixToHistoricalRows(matrix: unknown[][]): {
     parsedRows.push({
       rowNumber: row.originalRowNumber,
       unitCode,
+      hm: hmRaw,
+      km: kmRaw,
       tanggalBd,
       jamBd,
       tanggalRfu,
       jamRfu,
+      etr: etrStr,
       lokasi: lokasiRaw,
       mrNumbers: parseMrInput(mrRaw),
+      prNumber,
+      poNumber,
+      partName: partNameRaw,
+      partStatus: parsePartStatusText(partStatusRaw),
+      waitingPartMinutes: parseDurationTextToMinutes(waitingPartRaw),
       picMekanik: picRaw,
       keterangan: ketRaw,
       komponen: komponenRaw,
       subKomponen: subKomponenRaw,
       detailSubKomponen: detailSubRaw,
-      activityPerbaikan: activityRaw,
+      activityPerbaikan: activityRaw.slice(0, 4000),
       lastStatus: parseExcelBdStatus(statusRaw),
       dedupKey,
     });
@@ -353,46 +514,71 @@ export function parseHistoricalExcelBuffer(
   };
 }
 
+function splitDelimitedTextToMatrix(rawText: string, delimiter: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < rawText.length; i++) {
+    const ch = rawText[i];
+    const next = rawText[i + 1];
+
+    if (ch === '"') {
+      if (inQuotes && next === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+      continue;
+    }
+
+    if (ch === delimiter && !inQuotes) {
+      row.push(current.trim());
+      current = '';
+      continue;
+    }
+
+    if ((ch === '\r' || ch === '\n') && !inQuotes) {
+      if (ch === '\r' && next === '\n') {
+        i += 1;
+      }
+      row.push(current.trim());
+      rows.push(row);
+      row = [];
+      current = '';
+      continue;
+    }
+
+    current += ch;
+  }
+
+  if (current.length > 0 || row.length > 0) {
+    row.push(current.trim());
+    rows.push(row);
+  }
+
+  return rows;
+}
+
 export function parseHistoricalPastedOrCsvText(rawText: string): {
   rows: ParsedHistoricalImportRow[];
   emptySkipped: number;
 } {
-  const trimmed = rawText.trim();
-  if (!trimmed) {
+  const cleaned = rawText.replace(/^\uFEFF/, '').trim();
+  if (!cleaned) {
     return { rows: [], emptySkipped: 0 };
   }
 
-  const lines = trimmed.split(/\r?\n/);
-  const matrix: string[][] = lines.map((line) => {
-    if (line.includes('\t')) {
-      return line.split('\t').map((c) => c.replace(/^["']|["']$/g, '').trim());
-    }
-    if (line.includes(';')) {
-      return line.split(';').map((c) => c.replace(/^["']|["']$/g, '').trim());
-    }
-    const cells: string[] = [];
-    let current = '';
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') {
-        if (inQuotes && line[i + 1] === '"') {
-          current += '"';
-          i += 1;
-        } else {
-          inQuotes = !inQuotes;
-        }
-      } else if (ch === ',' && !inQuotes) {
-        cells.push(current.trim());
-        current = '';
-      } else {
-        current += ch;
-      }
-    }
-    cells.push(current.trim());
-    return cells;
-  });
+  const firstLine = cleaned.split(/\r?\n/)[0] ?? '';
+  const delimiter = firstLine.includes('\t')
+    ? '\t'
+    : firstLine.includes(';')
+    ? ';'
+    : ',';
 
+  const matrix = splitDelimitedTextToMatrix(cleaned, delimiter);
   return parseMatrixToHistoricalRows(matrix);
 }
 
@@ -404,12 +590,20 @@ export function convertHistoricalImportRowToRfu(
     id: `rfu-imp-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
     unitCode: row.unitCode,
     fleetGroup: detectFleetGroup(row.unitCode),
+    hm: row.hm || undefined,
+    km: row.km || undefined,
     tanggalBd: row.tanggalBd,
     jamBd: row.jamBd,
     tanggalRfu: row.tanggalRfu,
     jamRfu: row.jamRfu,
+    etr: row.etr || undefined,
     lokasi: row.lokasi,
     mrNumbers: row.mrNumbers,
+    prNumber: row.prNumber || undefined,
+    poNumber: row.poNumber || undefined,
+    partName: row.partName || undefined,
+    partStatus: row.partStatus || undefined,
+    waitingPartMinutes: row.waitingPartMinutes > 0 ? row.waitingPartMinutes : undefined,
     keterangan: row.keterangan,
     komponen: row.komponen,
     subKomponen: row.subKomponen,
@@ -420,20 +614,23 @@ export function convertHistoricalImportRowToRfu(
   };
 }
 
-export function downloadHistoricalExcelTemplate(): void {
+export function downloadHistoricalExcelTemplate(variant: 'historical' | 'rfu' = 'historical'): void {
   const today = getCurrentDateYYYYMMDD();
   const sampleRows = [
     [
       'NO',
-      'UNIT',
+      'UNIT CODE',
+      'HM',
+      'KM',
       'TGL BD',
       'JAM BD',
       'TGL RFU',
       'JAM RFU',
-      'POSISI / LOKASI',
+      'EST RFU',
+      'LOKASI',
       'NOMOR MR',
       'PIC MEKANIK',
-      'KETERANGAN PROBLEM',
+      'PROBLEM',
       'KOMPONEN',
       'SUB KOMPONEN',
       'DETAIL SUB KOMPONEN',
@@ -443,10 +640,13 @@ export function downloadHistoricalExcelTemplate(): void {
     [
       1,
       'PMSC 037',
+      '12450',
+      '84210',
       today,
       '07:30',
       today,
       '11:45',
+      '12:00',
       'KM 12',
       'MR-24011',
       'Budi',
@@ -454,16 +654,19 @@ export function downloadHistoricalExcelTemplate(): void {
       'Hydraulic System',
       'Hose & Fitting',
       'Hose High Pressure',
-      'Replace hose hidrolik & top up oli',
+      'Replace hose hidrolik, top up oli hydraulic & test fungsi normal',
       'B0',
     ],
     [
       2,
       'PMVV 110',
+      '18920',
+      '102340',
       today,
       '13:00',
       today,
       '16:15',
+      '16:30',
       'Workshop IP',
       'MR-24015, MR-24016',
       'Andi',
@@ -471,7 +674,7 @@ export function downloadHistoricalExcelTemplate(): void {
       'Engine',
       'Fuel System',
       'Fuel Filter',
-      'Replace fuel filter & bleeding',
+      'Replace fuel filter, bleeding sistem bahan bakar & road test',
       'B1',
     ],
   ];
@@ -486,9 +689,12 @@ export function downloadHistoricalExcelTemplate(): void {
   wsHist['!cols'] = [
     { wch: 5 },
     { wch: 13 },
+    { wch: 9 },
+    { wch: 9 },
     { wch: 12 },
     { wch: 9 },
     { wch: 12 },
+    { wch: 9 },
     { wch: 9 },
     { wch: 18 },
     { wch: 20 },
@@ -497,15 +703,21 @@ export function downloadHistoricalExcelTemplate(): void {
     { wch: 18 },
     { wch: 18 },
     { wch: 20 },
-    { wch: 28 },
+    { wch: 36 },
     { wch: 10 },
   ];
 
   const wsRef = XLSX.utils.aoa_to_sheet(statusRefRows);
   wsRef['!cols'] = [{ wch: 6 }, { wch: 10 }, { wch: 38 }];
 
-  XLSX.utils.book_append_sheet(wb, wsHist, 'Histori_BD_RFU');
+  XLSX.utils.book_append_sheet(
+    wb,
+    wsHist,
+    variant === 'rfu' ? 'Riwayat_RFU' : 'Histori_BD_RFU'
+  );
   XLSX.utils.book_append_sheet(wb, wsRef, 'Referensi_Status');
 
-  XLSX.writeFile(wb, `template-import-histori-bd-${today}.xlsx`);
+  const prefix =
+    variant === 'rfu' ? 'template-import-riwayat-rfu' : 'template-import-histori-bd';
+  XLSX.writeFile(wb, `${prefix}-${today}.xlsx`);
 }

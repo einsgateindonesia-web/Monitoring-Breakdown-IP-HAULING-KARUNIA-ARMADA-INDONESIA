@@ -27,6 +27,7 @@ interface UploadHistoricalBdModalProps {
   isOwnerOrAdmin: boolean;
   masterUnits: FleetUnit[];
   existingRfuHistory: RfuHistoryRecord[];
+  context?: 'historical' | 'rfu';
   onClose: () => void;
   onApplyImport: (payload: HistoricalBulkImportPayload) => {
     ok: boolean;
@@ -39,9 +40,11 @@ export function UploadHistoricalBdModal({
   isOwnerOrAdmin,
   masterUnits,
   existingRfuHistory,
+  context = 'historical',
   onClose,
   onApplyImport,
 }: UploadHistoricalBdModalProps) {
+  const isRfuContext = context === 'rfu';
   const [rawPasteText, setRawPasteText] = useState('');
   const [excelBuffer, setExcelBuffer] = useState<ArrayBuffer | null>(null);
   const [sheetNames, setSheetNames] = useState<string[]>([]);
@@ -220,21 +223,25 @@ export function UploadHistoricalBdModal({
         <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
           <div className="min-w-0 flex-1">
             <h2 id="upload-hist-title" className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Import Excel Histori Breakdown &amp; RFU Lama
+              {isRfuContext
+                ? 'Import Riwayat RFU dari Excel / CSV'
+                : 'Import Excel Histori Breakdown & RFU Lama'}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Unggah catatan breakdown &amp; RFU periode sebelumnya (.xlsx, .xls, .csv) atau tempel langsung dari Excel ke arsip Historical BD.
+              {isRfuContext
+                ? 'Unggah file Excel/CSV catatan unit RFU (.xlsx, .xls, .csv) atau tempel langsung dari Excel ke daftar Riwayat Unit RFU.'
+                : 'Unggah catatan breakdown & RFU periode sebelumnya (.xlsx, .xls, .csv) atau tempel langsung dari Excel ke arsip Historical BD.'}
             </p>
           </div>
 
           <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
             <button
               type="button"
-              onClick={downloadHistoricalExcelTemplate}
+              onClick={() => downloadHistoricalExcelTemplate(isRfuContext ? 'rfu' : 'historical')}
               className="min-h-[38px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-              <span>Template Histori (.xlsx)</span>
+              <span>{isRfuContext ? 'Template RFU (.xlsx)' : 'Template Histori (.xlsx)'}</span>
             </button>
             <button
               type="button"
@@ -258,10 +265,12 @@ export function UploadHistoricalBdModal({
                 </div>
                 <div>
                   <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                    Upload File Histori Excel / CSV
+                    {isRfuContext
+                      ? 'Upload File Riwayat RFU Excel / CSV'
+                      : 'Upload File Histori Excel / CSV'}
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Kolom: UNIT, TGL BD, JAM BD, TGL RFU, JAM RFU, LOKASI, NOMOR MR, PIC, PROBLEM, KOMPONEN, ACTIVITY, STATUS.
+                    Mendukung kolom Template maupun Export CSV Riwayat RFU (UNIT CODE, HM, KM, TGL/JAM BD, TGL/JAM RFU, LOKASI, MR, PROBLEM, KOMPONEN, ACTIVITY, STATUS).
                   </p>
                 </div>
                 <input
@@ -483,7 +492,14 @@ export function UploadHistoricalBdModal({
                             {idx + 1}
                           </td>
                           <td className="py-1.5 px-2 font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                            {row.unitCode}
+                            <div>{row.unitCode}</div>
+                            {(row.hm || row.km) && (
+                              <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400 tabular-nums">
+                                {row.hm ? `HM ${row.hm}` : ''}
+                                {row.hm && row.km ? ' · ' : ''}
+                                {row.km ? `KM ${row.km}` : ''}
+                              </div>
+                            )}
                           </td>
                           <td className="py-1.5 px-2 font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
                             {formatReadableDateId(row.tanggalBd)} · {row.jamBd}
@@ -499,6 +515,11 @@ export function UploadHistoricalBdModal({
                           </td>
                           <td className="py-1.5 px-2 text-slate-700 dark:text-slate-300">
                             <div>{row.keterangan || '—'}</div>
+                            {row.activityPerbaikan && (
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5">
+                                Act: {row.activityPerbaikan}
+                              </div>
+                            )}
                             {row.mrNumbers.length > 0 && (
                               <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                                 MR: {formatMrNumbers(row.mrNumbers, '')}
@@ -546,7 +567,7 @@ export function UploadHistoricalBdModal({
             disabled={parsedResult.rows.length === 0 || previewSummary.importableCount === 0}
             className="flex-1 sm:flex-initial min-h-[42px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:opacity-50 rounded-md cursor-pointer whitespace-nowrap"
           >
-            Import {previewSummary.importableCount} Catatan Histori
+            Import {previewSummary.importableCount} {isRfuContext ? 'Catatan RFU' : 'Catatan Histori'}
           </button>
         </div>
       </div>

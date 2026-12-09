@@ -293,6 +293,7 @@ export default function App() {
   const [populationModalOpen, setPopulationModalOpen] = useState(false);
   const [uploadBdModalOpen, setUploadBdModalOpen] = useState(false);
   const [uploadHistModalOpen, setUploadHistModalOpen] = useState(false);
+  const [uploadHistContext, setUploadHistContext] = useState<'historical' | 'rfu'>('historical');
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
   const [pdfModalMode, setPdfModalMode] = useState<PdfReportMode>('DAILY');
   const [pdfRfuScope, setPdfRfuScope] = useState<FilteredRfuReportScope | null>(null);
@@ -3147,6 +3148,10 @@ export default function App() {
               });
               showToast('Seluruh log riwayat RFU dibersihkan.');
             }}
+            onOpenImportExcel={() => {
+              setUploadHistContext('rfu');
+              setUploadHistModalOpen(true);
+            }}
             onBackToBoard={() => handleTabChange('board')}
             readOnly={isReadOnlyViewer}
             sheetConfigured={Boolean(sheetConfig)}
@@ -3167,7 +3172,10 @@ export default function App() {
             masterUnits={masterUnits}
             bdRecords={bdRecords}
             rfuHistory={rfuHistory}
-            onOpenUploadHistorical={() => setUploadHistModalOpen(true)}
+            onOpenUploadHistorical={() => {
+              setUploadHistContext('historical');
+              setUploadHistModalOpen(true);
+            }}
             onOpenPdfReport={() => {
               setPdfRfuScope(null);
               setPdfModalMode('DAILY');
@@ -3242,6 +3250,7 @@ export default function App() {
             isOwnerOrAdmin={isOwnerOrAdmin}
             masterUnits={masterUnits}
             existingRfuHistory={rfuHistory}
+            context={uploadHistContext}
             onClose={() => setUploadHistModalOpen(false)}
             onApplyImport={handleBulkImportHistorical}
           />
