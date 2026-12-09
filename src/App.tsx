@@ -71,7 +71,6 @@ import {
   appendAuditLogCloud,
   autoJoinIfEmailAllowed,
   BoardMetaState,
-  clearAllRfuMonthsCloud,
   clearHourlyOverrideCloud,
   createNewInviteCode,
   deleteBdRecordCloud,
@@ -3130,23 +3129,6 @@ export default function App() {
               setPdfRfuScope(scope);
               setPdfModalMode('RFU_FILTERED');
               setPdfModalOpen(true);
-            }}
-            onClearHistory={() => {
-              if (!isOwnerOrAdmin) return;
-              const allMonths = Array.from(
-                new Set([
-                  ...boardMeta.rfuMonths,
-                  ...Object.keys(rfuByMonth),
-                ])
-              );
-              setRfuByMonth({});
-              runCloudTask(clearAllRfuMonthsCloud(workspaceId, allMonths, currentUser));
-              triggerSheetAutoSync();
-              logAudit({
-                actionType: 'RFU_HISTORY',
-                summary: `Membersihkan seluruh catatan riwayat RFU`,
-              });
-              showToast('Seluruh log riwayat RFU dibersihkan.');
             }}
             onOpenImportExcel={() => {
               setUploadHistContext('rfu');
