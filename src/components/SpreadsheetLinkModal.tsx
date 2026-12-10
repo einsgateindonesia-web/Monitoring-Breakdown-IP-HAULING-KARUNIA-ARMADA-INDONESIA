@@ -218,6 +218,11 @@ export function SpreadsheetLinkModal({
     }
   }, [isOpen, initialTab, sheetConfig, autoCheckEnabled, runInspectChanges]);
 
+  const dmcrRowCount = useMemo(
+    () => (isOpen ? buildDmcrEntries({ bdRecords, rfuHistory }).length : 0),
+    [isOpen, bdRecords, rfuHistory]
+  );
+
   if (!isOpen) return null;
 
   const currentTokenAvailable = hasToken && Boolean(getCachedWorkspaceAccessToken());
@@ -507,10 +512,6 @@ export function SpreadsheetLinkModal({
     ...Object.values(hourlyOverrides).map((o) => o.shiftDate).filter(Boolean),
   ]).size;
   const b1ScmCount = bdRecords.filter((rec) => rec.status === 'B1').length;
-  const dmcrRowCount = useMemo(
-    () => (isOpen ? buildDmcrEntries({ bdRecords, rfuHistory }).length : 0),
-    [isOpen, bdRecords, rfuHistory]
-  );
 
   const pendingChangesCount = externalPreview?.totalChanges ?? 0;
 
