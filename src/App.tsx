@@ -1239,10 +1239,17 @@ export default function App() {
           ? String((err as { code?: unknown }).code ?? '')
           : '';
       const rawMsg = err instanceof Error ? err.message : '';
+      const lower = rawMsg.toLowerCase();
       if (code === 'auth/popup-blocked') {
-        showToast('Popup login Google diblokir browser. Izinkan popup atau buka Link Spreadsheet.');
+        showToast('Popup login Google diblokir browser. Izinkan popup atau buka aplikasi di tab baru.');
+      } else if (lower.includes('access_denied')) {
+        showToast(
+          'Akses Google Sheets ditolak (access_denied). Gunakan "Mode Tanpa Login (Apps Script Bridge)" di menu Link Spreadsheet.'
+        );
       } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        showToast('Popup login Google ditutup sebelum izin Google Sheets selesai.');
+        showToast(
+          'Jendela login Google tertutup sebelum selesai. Buka di tab baru atau pakai Bridge di Link Spreadsheet.'
+        );
       } else if (code === 'auth/unauthorized-domain') {
         showToast('Domain ini belum terdaftar di Authorized Domains Firebase Authentication.');
       } else {

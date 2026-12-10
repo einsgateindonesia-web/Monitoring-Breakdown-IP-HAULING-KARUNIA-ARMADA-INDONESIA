@@ -249,15 +249,31 @@ export function SpreadsheetLinkModal({
       const lower = msg.toLowerCase();
       if (code === 'auth/popup-blocked') {
         setErrorMsg(
-          'Popup login Google diblokir oleh browser. Izinkan popup untuk situs ini atau buka aplikasi di tab baru, lalu coba lagi.'
+          'Popup login Google diblokir oleh browser (auth/popup-blocked). Izinkan popup untuk situs ini atau buka aplikasi di tab baru, lalu coba lagi.'
         );
-      } else if (lower.includes('access_denied') || lower.includes('popup-closed-by-user') || code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      } else if (lower.includes('access_denied')) {
         setErrorMsg(
-          'Izin akses Google Sheets dibatalkan atau jendela login ditutup sebelum selesai. Pastikan seluruh izin Google Sheets dicentang saat masuk.'
+          'Akses Google Sheets ditolak oleh Google (access_denied): email ini belum masuk Test Users di OAuth Consent Screen Google Cloud, atau izin Spreadsheet tidak dicentang. Gunakan "Mode Tanpa Login (Apps Script Bridge)" di bawah agar langsung terhubung tanpa login OAuth.'
         );
+        if (isOwnerOrAdmin && sheetConfig && !hasAppsScriptBridge) {
+          setBridgePanelOpen(true);
+        }
+      } else if (
+        lower.includes('popup-closed-by-user') ||
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request'
+      ) {
+        setErrorMsg(
+          `Jendela login Google tertutup sebelum selesai (${code || 'popup-closed'}). Jika Anda membukanya dari preview iframe, buka aplikasi di tab baru atau gunakan "Mode Tanpa Login (Apps Script Bridge)" di bawah.`
+        );
+        if (isOwnerOrAdmin && sheetConfig && !hasAppsScriptBridge) {
+          setBridgePanelOpen(true);
+        }
       } else {
         setErrorMsg(
-          msg || 'Gagal menghubungkan izin Google Sheets. Pastikan popup diizinkan.'
+          msg
+            ? `Gagal menghubungkan Google Sheets (${code || 'error'}): ${msg}`
+            : 'Gagal menghubungkan izin Google Sheets. Pastikan popup diizinkan.'
         );
       }
     } finally {
