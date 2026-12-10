@@ -59,7 +59,7 @@ export const sheetsGoogleProvider = new GoogleAuthProvider();
 for (const scope of SCOPES) {
   sheetsGoogleProvider.addScope(scope);
 }
-sheetsGoogleProvider.setCustomParameters({ prompt: 'select_account' });
+sheetsGoogleProvider.setCustomParameters({ prompt: 'select_account consent' });
 
 // In-memory only cache for Google Workspace OAuth access token (never localStorage/sessionStorage)
 let cachedWorkspaceAccessToken: string | null = null;

@@ -1185,6 +1185,20 @@ export default function App() {
           if (!cancelled) {
             setHasSheetToken(false);
             setSheetAutoSyncState('NEEDS_AUTH');
+            const lowerMsg = err.message.toLowerCase();
+            if (lowerMsg.includes('scope') || lowerMsg.includes('insufficient')) {
+              showToast(
+                'Izin Google Sheets belum dicentang saat login. Klik "Aktifkan Auto-Sync Sheet" lalu centang semua izin Spreadsheet.'
+              );
+            } else if (lowerMsg.includes('permission') || lowerMsg.includes('caller')) {
+              showToast(
+                'Akses ditolak Google Sheets (403): pastikan akun Google yang dipilih punya izin Editor pada Spreadsheet ini.'
+              );
+            } else {
+              showToast(
+                `Sinkronisasi Google Sheets ditolak (${err.status}): ${err.message}`
+              );
+            }
           }
         } else if (!cancelled) {
           setSheetAutoSyncState('ERROR');
@@ -1219,8 +1233,25 @@ export default function App() {
       setSheetAutoSyncState('IDLE');
       triggerSheetAutoSync();
       showToast('Google Sheets terhubung — auto-sync otomatis aktif & menyinkronkan data...');
-    } catch {
-      showToast('Izin Google Sheets belum diberikan. Coba buka Link Spreadsheet untuk menghubungkan.');
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code ?? '')
+          : '';
+      const rawMsg = err instanceof Error ? err.message : '';
+      if (code === 'auth/popup-blocked') {
+        showToast('Popup login Google diblokir browser. Izinkan popup atau buka Link Spreadsheet.');
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        showToast('Popup login Google ditutup sebelum izin Google Sheets selesai.');
+      } else if (code === 'auth/unauthorized-domain') {
+        showToast('Domain ini belum terdaftar di Authorized Domains Firebase Authentication.');
+      } else {
+        showToast(
+          rawMsg
+            ? `Gagal menghubungkan Google Sheets: ${rawMsg}`
+            : 'Izin Google Sheets belum diberikan. Coba buka Link Spreadsheet untuk menghubungkan.'
+        );
+      }
     }
   }, [triggerSheetAutoSync, showToast]);
 

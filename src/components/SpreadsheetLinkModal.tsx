@@ -241,11 +241,19 @@ export function SpreadsheetLinkModal({
         await runInspectChanges();
       }
     } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code ?? '')
+          : '';
       const msg = err instanceof Error ? err.message : '';
       const lower = msg.toLowerCase();
-      if (lower.includes('access_denied') || lower.includes('popup-closed-by-user')) {
+      if (code === 'auth/popup-blocked') {
         setErrorMsg(
-          'Izin akses Google Sheets dibatalkan atau email ini belum masuk daftar izin Sheets Google Cloud. Fitur board web tetap dapat digunakan penuh tanpa izin Sheets.'
+          'Popup login Google diblokir oleh browser. Izinkan popup untuk situs ini atau buka aplikasi di tab baru, lalu coba lagi.'
+        );
+      } else if (lower.includes('access_denied') || lower.includes('popup-closed-by-user') || code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setErrorMsg(
+          'Izin akses Google Sheets dibatalkan atau jendela login ditutup sebelum selesai. Pastikan seluruh izin Google Sheets dicentang saat masuk.'
         );
       } else {
         setErrorMsg(
