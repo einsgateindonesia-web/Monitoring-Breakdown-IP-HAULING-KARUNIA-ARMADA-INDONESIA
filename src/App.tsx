@@ -312,7 +312,10 @@ export default function App() {
   const [sheetAutoSyncState, setSheetAutoSyncState] = useState<
     'IDLE' | 'SYNCING' | 'SYNCED' | 'NEEDS_AUTH' | 'ERROR'
   >('IDLE');
+  const [sheetSyncErrorMsg, setSheetSyncErrorMsg] = useState<string | null>(null);
   const [sheetPullPreview, setSheetPullPreview] = useState<SheetPullDiffPreview | null>(null);
+  const lastAutoPushedMutationMsRef = useRef<number>(0);
+  const catchupInspectingRef = useRef<boolean>(false);
   const [isBrowserOnline, setIsBrowserOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -993,6 +996,35 @@ export default function App() {
     setSheetPushMutationSeq((prev) => prev + 1);
   }, []);
 
+  const sheetSpreadsheetId = sheetConfig?.spreadsheetId ?? '';
+  const appsScriptBridgeUrl = sheetConfig?.appsScriptUrl?.trim() ?? '';
+  const appsScriptBridgeSecret = sheetConfig?.appsScriptSecret ?? '';
+  const sheetLastSyncedAt = sheetConfig?.lastSyncedAt ?? '';
+  const hasAppsScriptBridge = Boolean(appsScriptBridgeUrl);
+  const hasEffectiveSheetAuth = hasAppsScriptBridge || hasSheetToken;
+
+  const latestCloudMutationMs = useMemo(() => {
+    let maxMs = 0;
+    for (const r of bdRecords) {
+      const t = Date.parse(r.updatedAt);
+      if (Number.isFinite(t) && t > maxMs) maxMs = t;
+    }
+    for (const s of Object.values(scmTrackingMap)) {
+      const t = Date.parse(s.updatedAt);
+      if (Number.isFinite(t) && t > maxMs) maxMs = t;
+    }
+    for (const ov of Object.values(hourlyOverrides)) {
+      const t = Date.parse(ov.updatedAt);
+      if (Number.isFinite(t) && t > maxMs) maxMs = t;
+    }
+    for (const log of auditLogs) {
+      if (log.actionType === 'SHEET_SYNC' || log.actionType === 'TEAM_ROLE') continue;
+      const t = Date.parse(log.timestamp);
+      if (Number.isFinite(t) && t > maxMs) maxMs = t;
+    }
+    return maxMs;
+  }, [bdRecords, scmTrackingMap, hourlyOverrides, auditLogs]);
+
   const latestBoardSnapshotRef = useRef({
     masterUnits,
     runningUnits,
@@ -1006,6 +1038,8 @@ export default function App() {
     isOwnerOrAdmin,
     sheetModalOpen,
     currentUser,
+    sheetLastSyncedAt,
+    latestCloudMutationMs,
   });
 
   useEffect(() => {
@@ -1022,6 +1056,8 @@ export default function App() {
       isOwnerOrAdmin,
       sheetModalOpen,
       currentUser,
+      sheetLastSyncedAt,
+      latestCloudMutationMs,
     };
   }, [
     masterUnits,
@@ -1036,6 +1072,8 @@ export default function App() {
     isOwnerOrAdmin,
     sheetModalOpen,
     currentUser,
+    sheetLastSyncedAt,
+    latestCloudMutationMs,
   ]);
 
   useEffect(() => {
@@ -1045,7 +1083,7 @@ export default function App() {
       !membership ||
       isScmOnly ||
       isReadOnlyViewer ||
-      !sheetConfig ||
+      !sheetSpreadsheetId ||
       !autoCheckSheets
     ) {
       return;
@@ -1058,30 +1096,66 @@ export default function App() {
       if (cancelled || running) return;
       const snap = latestBoardSnapshotRef.current;
       if (snap.sheetModalOpen) return;
-      const bridgeUrl = sheetConfig.appsScriptUrl?.trim() ?? '';
       const token = getCachedWorkspaceAccessToken();
-      if (!bridgeUrl && !token) return;
+      if (!appsScriptBridgeUrl && !token) return;
 
       running = true;
       try {
         const preview = await inspectSpreadsheetChanges({
           accessToken: token ?? undefined,
-          appsScriptUrl: bridgeUrl || undefined,
-          appsScriptSecret: sheetConfig.appsScriptSecret ?? '',
-          spreadsheetId: sheetConfig.spreadsheetId,
+          appsScriptUrl: appsScriptBridgeUrl || undefined,
+          appsScriptSecret: appsScriptBridgeSecret,
+          spreadsheetId: sheetSpreadsheetId,
           isOwnerOrAdmin: snap.isOwnerOrAdmin,
           masterUnits: snap.masterUnits,
           bdRecords: snap.bdRecords,
           rfuHistory: snap.rfuHistory,
           hourlyOverrides: snap.hourlyOverrides,
+          scmTrackingMap: snap.scmTrackingMap,
         });
         if (!cancelled) {
+          setSheetSyncErrorMsg(null);
           setSheetPullPreview(preview.totalChanges > 0 ? preview : null);
+          if (preview.totalChanges === 0 && autoPushSheets && isBrowserOnline) {
+            const lastSyncedMs = snap.sheetLastSyncedAt
+              ? Date.parse(snap.sheetLastSyncedAt)
+              : 0;
+            const isCloudNewer =
+              !snap.sheetLastSyncedAt ||
+              snap.latestCloudMutationMs > lastSyncedMs + 2500;
+            if (
+              isCloudNewer &&
+              snap.latestCloudMutationMs > lastAutoPushedMutationMsRef.current
+            ) {
+              lastAutoPushedMutationMsRef.current = Math.max(
+                lastAutoPushedMutationMsRef.current,
+                snap.latestCloudMutationMs || Date.now()
+              );
+              triggerSheetAutoSync();
+            }
+          }
         }
       } catch (err) {
-        if (err instanceof SheetsApiError && (err.status === 401 || err.status === 403)) {
+        if (
+          !appsScriptBridgeUrl &&
+          err instanceof SheetsApiError &&
+          (err.status === 401 || err.status === 403)
+        ) {
           setCachedWorkspaceAccessToken(null);
-          setHasSheetToken(false);
+          if (!cancelled) {
+            setHasSheetToken(false);
+            setSheetAutoSyncState('NEEDS_AUTH');
+            setSheetSyncErrorMsg(
+              'Izin akses Google Sheets kedaluwarsa atau belum dicentang.'
+            );
+          }
+        } else if (!cancelled) {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : 'Gagal membaca pembaruan dari Google Spreadsheet.';
+          setSheetSyncErrorMsg(msg);
+          setSheetAutoSyncState('ERROR');
         }
       } finally {
         running = false;
@@ -1097,19 +1171,148 @@ export default function App() {
       cancelled = true;
       clearInterval(intervalId);
     };
-  }, [authReady, currentUser, membership, isScmOnly, isReadOnlyViewer, sheetConfig, autoCheckSheets]);
-
-  const sheetSpreadsheetId = sheetConfig?.spreadsheetId ?? '';
-  const appsScriptBridgeUrl = sheetConfig?.appsScriptUrl?.trim() ?? '';
-  const appsScriptBridgeSecret = sheetConfig?.appsScriptSecret ?? '';
-  const hasAppsScriptBridge = Boolean(appsScriptBridgeUrl);
-  const hasEffectiveSheetAuth = hasAppsScriptBridge || hasSheetToken;
+  }, [
+    authReady,
+    currentUser,
+    membership,
+    isScmOnly,
+    isReadOnlyViewer,
+    sheetSpreadsheetId,
+    appsScriptBridgeUrl,
+    appsScriptBridgeSecret,
+    autoCheckSheets,
+    autoPushSheets,
+    isBrowserOnline,
+    triggerSheetAutoSync,
+  ]);
 
   useEffect(() => {
     if (hasAppsScriptBridge && sheetAutoSyncState === 'NEEDS_AUTH') {
       setSheetAutoSyncState('IDLE');
+      setSheetSyncErrorMsg(null);
     }
   }, [hasAppsScriptBridge, sheetAutoSyncState]);
+
+  // Reactive catch-up sync: automatically push Firestore changes from mobile/teammates/Tim SCM
+  // to Google Spreadsheet after verifying no un-pulled edits are waiting in Sheets.
+  useEffect(() => {
+    if (
+      !authReady ||
+      workspaceLoading ||
+      !currentUser ||
+      !membership ||
+      isScmOnly ||
+      isReadOnlyViewer ||
+      !sheetSpreadsheetId ||
+      !autoPushSheets ||
+      !isBrowserOnline ||
+      !hasEffectiveSheetAuth ||
+      sheetModalOpen
+    ) {
+      return;
+    }
+    if (sheetAutoSyncState === 'SYNCING' || sheetAutoSyncState === 'NEEDS_AUTH') {
+      return;
+    }
+    if (sheetPullPreview && sheetPullPreview.totalChanges > 0) return;
+
+    const lastSyncedMs = sheetLastSyncedAt ? Date.parse(sheetLastSyncedAt) : 0;
+    const isCloudNewer =
+      !sheetLastSyncedAt || latestCloudMutationMs > lastSyncedMs + 2500;
+    if (!isCloudNewer) return;
+    if (latestCloudMutationMs <= lastAutoPushedMutationMsRef.current) return;
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (cancelled || catchupInspectingRef.current) return;
+      const snap = latestBoardSnapshotRef.current;
+      if (snap.sheetModalOpen) return;
+      const token = getCachedWorkspaceAccessToken();
+      if (!appsScriptBridgeUrl && !token) return;
+
+      if (autoCheckSheets) {
+        catchupInspectingRef.current = true;
+        try {
+          const preview = await inspectSpreadsheetChanges({
+            accessToken: token ?? undefined,
+            appsScriptUrl: appsScriptBridgeUrl || undefined,
+            appsScriptSecret: appsScriptBridgeSecret,
+            spreadsheetId: sheetSpreadsheetId,
+            isOwnerOrAdmin: snap.isOwnerOrAdmin,
+            masterUnits: snap.masterUnits,
+            bdRecords: snap.bdRecords,
+            rfuHistory: snap.rfuHistory,
+            hourlyOverrides: snap.hourlyOverrides,
+            scmTrackingMap: snap.scmTrackingMap,
+          });
+          if (cancelled) return;
+          setSheetSyncErrorMsg(null);
+          if (preview.totalChanges > 0) {
+            setSheetPullPreview(preview);
+            return;
+          }
+        } catch (err) {
+          if (
+            !appsScriptBridgeUrl &&
+            err instanceof SheetsApiError &&
+            (err.status === 401 || err.status === 403)
+          ) {
+            setCachedWorkspaceAccessToken(null);
+            if (!cancelled) {
+              setHasSheetToken(false);
+              setSheetAutoSyncState('NEEDS_AUTH');
+              setSheetSyncErrorMsg(
+                'Izin akses Google Sheets kedaluwarsa atau belum dicentang.'
+              );
+            }
+          } else if (!cancelled) {
+            const msg =
+              err instanceof Error
+                ? err.message
+                : 'Gagal mengecek Spreadsheet sebelum auto-sync.';
+            setSheetSyncErrorMsg(msg);
+            setSheetAutoSyncState('ERROR');
+          }
+          return;
+        } finally {
+          catchupInspectingRef.current = false;
+        }
+      }
+
+      if (!cancelled) {
+        lastAutoPushedMutationMsRef.current = Math.max(
+          lastAutoPushedMutationMsRef.current,
+          snap.latestCloudMutationMs || Date.now()
+        );
+        triggerSheetAutoSync();
+      }
+    }, 2500);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    authReady,
+    workspaceLoading,
+    currentUser,
+    membership,
+    isScmOnly,
+    isReadOnlyViewer,
+    sheetSpreadsheetId,
+    appsScriptBridgeUrl,
+    appsScriptBridgeSecret,
+    sheetLastSyncedAt,
+    latestCloudMutationMs,
+    autoPushSheets,
+    autoCheckSheets,
+    isBrowserOnline,
+    hasEffectiveSheetAuth,
+    sheetModalOpen,
+    sheetAutoSyncState,
+    sheetPullPreview,
+    triggerSheetAutoSync,
+  ]);
 
   // Debounced Auto-Sync Otomatis: push operational mutations automatically to Google Spreadsheet
   useEffect(() => {
@@ -1145,6 +1348,7 @@ export default function App() {
       const snap = latestBoardSnapshotRef.current;
       if (!snap.currentUser) return;
 
+      setSheetSyncErrorMsg(null);
       setSheetAutoSyncState('SYNCING');
       try {
         const result = await syncAllDataToSingleSpreadsheet({
@@ -1163,6 +1367,10 @@ export default function App() {
           activeShiftDate: snap.activeShiftDate,
         });
         if (cancelled) return;
+        lastAutoPushedMutationMsRef.current = Math.max(
+          lastAutoPushedMutationMsRef.current,
+          snap.latestCloudMutationMs || Date.now()
+        );
         await updateSheetSyncStatusCloud(
           workspaceId,
           {
@@ -1174,7 +1382,10 @@ export default function App() {
         ).catch(() => {
           // Non-blocking sync status update
         });
-        if (!cancelled) setSheetAutoSyncState('SYNCED');
+        if (!cancelled) {
+          setSheetSyncErrorMsg(null);
+          setSheetAutoSyncState('SYNCED');
+        }
       } catch (err) {
         if (
           !appsScriptBridgeUrl &&
@@ -1186,22 +1397,25 @@ export default function App() {
             setHasSheetToken(false);
             setSheetAutoSyncState('NEEDS_AUTH');
             const lowerMsg = err.message.toLowerCase();
+            let uiMsg = `Sinkronisasi Google Sheets ditolak (${err.status}): ${err.message}`;
             if (lowerMsg.includes('scope') || lowerMsg.includes('insufficient')) {
-              showToast(
-                'Izin Google Sheets belum dicentang saat login. Klik "Aktifkan Auto-Sync Sheet" lalu centang semua izin Spreadsheet.'
-              );
+              uiMsg =
+                'Izin Google Sheets belum dicentang saat login. Klik "Aktifkan Auto-Sync Sheet" lalu centang semua izin Spreadsheet.';
             } else if (lowerMsg.includes('permission') || lowerMsg.includes('caller')) {
-              showToast(
-                'Akses ditolak Google Sheets (403): pastikan akun Google yang dipilih punya izin Editor pada Spreadsheet ini.'
-              );
-            } else {
-              showToast(
-                `Sinkronisasi Google Sheets ditolak (${err.status}): ${err.message}`
-              );
+              uiMsg =
+                'Akses ditolak Google Sheets (403): pastikan akun Google yang dipilih punya izin Editor pada Spreadsheet ini.';
             }
+            setSheetSyncErrorMsg(uiMsg);
+            showToast(uiMsg);
           }
         } else if (!cancelled) {
+          const errMsg =
+            err instanceof Error
+              ? err.message
+              : 'Gagal menyinkronkan data ke Google Spreadsheet.';
+          setSheetSyncErrorMsg(errMsg);
           setSheetAutoSyncState('ERROR');
+          showToast(`Auto-Sync Sheet gagal: ${errMsg}`);
         }
       }
     }, 1500);
@@ -1230,6 +1444,7 @@ export default function App() {
     try {
       await requestGoogleSheetsAccessToken();
       setHasSheetToken(true);
+      setSheetSyncErrorMsg(null);
       setSheetAutoSyncState('IDLE');
       triggerSheetAutoSync();
       showToast('Google Sheets terhubung — auto-sync otomatis aktif & menyinkronkan data...');
@@ -1240,7 +1455,13 @@ export default function App() {
           : '';
       const rawMsg = err instanceof Error ? err.message : '';
       const lower = rawMsg.toLowerCase();
-      if (code === 'auth/popup-blocked') {
+      if (code === 'sheets/missing-scope') {
+        const msg =
+          rawMsg ||
+          'Izin Google Sheets belum dicentang saat login. Klik ulang tombol lalu centang izin Google Sheets.';
+        setSheetSyncErrorMsg(msg);
+        showToast(msg);
+      } else if (code === 'auth/popup-blocked') {
         showToast('Popup login Google diblokir browser. Izinkan popup atau buka aplikasi di tab baru.');
       } else if (lower.includes('access_denied')) {
         showToast(
@@ -1253,11 +1474,11 @@ export default function App() {
       } else if (code === 'auth/unauthorized-domain') {
         showToast('Domain ini belum terdaftar di Authorized Domains Firebase Authentication.');
       } else {
-        showToast(
-          rawMsg
-            ? `Gagal menghubungkan Google Sheets: ${rawMsg}`
-            : 'Izin Google Sheets belum diberikan. Coba buka Link Spreadsheet untuk menghubungkan.'
-        );
+        const msg = rawMsg
+          ? `Gagal menghubungkan Google Sheets: ${rawMsg}`
+          : 'Izin Google Sheets belum diberikan. Coba buka Link Spreadsheet untuk menghubungkan.';
+        setSheetSyncErrorMsg(msg);
+        showToast(msg);
       }
     }
   }, [triggerSheetAutoSync, showToast]);
@@ -2589,6 +2810,7 @@ export default function App() {
       // Ignore storage error
     }
     setLocalMigrationDismissed(true);
+    triggerSheetAutoSync();
     showToast('Data lokal berhasil disinkronkan ke Cloud tim.');
   };
 
@@ -2611,6 +2833,19 @@ export default function App() {
       ...preview.newRfuRecords,
       ...preview.updatedRfuRecords.map((x) => x.record),
     ];
+    const scmToUpsert = (preview.updatedScmRecords ?? []).map((x) => x.record);
+
+    const prevRfuById = new Map(rfuHistory.map((r) => [r.id, r]));
+    const crossMonthOldRfuToDelete: RfuHistoryRecord[] = [];
+    for (const { record } of preview.updatedRfuRecords) {
+      const prevRec = prevRfuById.get(record.id);
+      if (
+        prevRec &&
+        getMonthKeyFromDate(prevRec.tanggalRfu) !== getMonthKeyFromDate(record.tanggalRfu)
+      ) {
+        crossMonthOldRfuToDelete.push(prevRec);
+      }
+    }
 
     if (unitsToAdd.length > 0) {
       setMasterUnits((prev) => {
@@ -2636,12 +2871,30 @@ export default function App() {
       });
     }
 
-    if (rfuEntriesToUpsert.length > 0) {
+    if (rfuEntriesToUpsert.length > 0 || crossMonthOldRfuToDelete.length > 0) {
       setRfuByMonth((prev) => {
         const next = { ...prev };
+        for (const oldRec of crossMonthOldRfuToDelete) {
+          const oldMKey = getMonthKeyFromDate(oldRec.tanggalRfu);
+          if (next[oldMKey]?.[oldRec.id]) {
+            const monthCopy = { ...next[oldMKey] };
+            delete monthCopy[oldRec.id];
+            next[oldMKey] = monthCopy;
+          }
+        }
         for (const entry of rfuEntriesToUpsert) {
           const mKey = getMonthKeyFromDate(entry.tanggalRfu);
           next[mKey] = { ...(next[mKey] ?? {}), [entry.id]: entry };
+        }
+        return next;
+      });
+    }
+
+    if (scmToUpsert.length > 0) {
+      setScmTrackingMap((prev) => {
+        const next = { ...prev };
+        for (const rec of scmToUpsert) {
+          next[rec.bdId] = rec;
         }
         return next;
       });
@@ -2667,6 +2920,9 @@ export default function App() {
     for (const bdId of deleteBdIds) {
       await deleteBdRecordCloud(workspaceId, bdId, currentUser);
     }
+    for (const oldRec of crossMonthOldRfuToDelete) {
+      await deleteRfuRecordCloud(workspaceId, oldRec, currentUser);
+    }
     if (rfuEntriesToUpsert.length > 0) {
       await upsertRfuRecordsCloud(
         workspaceId,
@@ -2674,6 +2930,9 @@ export default function App() {
         boardMeta.rfuMonths,
         currentUser
       );
+    }
+    for (const rec of scmToUpsert) {
+      await upsertScmTrackingRecordCloud(workspaceId, rec, currentUser);
     }
     for (const ov of preview.hourlyOverridesToSave) {
       await setHourlyOverrideCloud(workspaceId, ov, boardMeta.hourlyMonths, currentUser);
@@ -2691,10 +2950,14 @@ export default function App() {
     );
 
     setSheetPullPreview(null);
+    setSheetSyncErrorMsg(null);
     logAudit({
       actionType: 'SHEET_SYNC',
       summary: `Tarik perubahan Spreadsheet -> Web (${preview.summaryText})`,
     });
+    if (autoPushSheets && hasEffectiveSheetAuth) {
+      triggerSheetAutoSync();
+    }
     showToast(`Pembaruan Spreadsheet diterapkan ke Web: ${preview.summaryText}.`);
   };
 
@@ -2952,6 +3215,44 @@ export default function App() {
           </div>
         )}
 
+        {/* Visible Spreadsheet sync error strip with quick retry */}
+        {!isScmOnly &&
+          !isReadOnlyViewer &&
+          sheetConfig &&
+          autoPushSheets &&
+          sheetAutoSyncState === 'ERROR' &&
+          sheetSyncErrorMsg && (
+            <div
+              role="alert"
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-md text-xs text-red-900 dark:text-red-200"
+            >
+              <div className="min-w-0 leading-relaxed">
+                <strong>Sinkronisasi Spreadsheet gagal:</strong>{' '}
+                <span>{sheetSyncErrorMsg}</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={triggerSheetAutoSync}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded cursor-pointer whitespace-nowrap"
+                >
+                  <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                  <span>Coba Lagi</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSheetModalInitialTab('PUSH');
+                    setSheetModalOpen(true);
+                  }}
+                  className="px-2.5 py-1 text-xs font-medium text-red-900 dark:text-red-200 bg-white dark:bg-slate-900 hover:bg-red-100 dark:hover:bg-red-950 border border-red-300 dark:border-red-700 rounded cursor-pointer whitespace-nowrap"
+                >
+                  Buka Pengaturan
+                </button>
+              </div>
+            </div>
+          )}
+
         {/* Non-intrusive banner when periodic Spreadsheet inspection detects changes */}
         {!isScmOnly && !isReadOnlyViewer && sheetConfig && sheetPullPreview && sheetPullPreview.totalChanges > 0 && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-md text-xs text-amber-950 dark:text-amber-200">
@@ -3178,6 +3479,7 @@ export default function App() {
             autoPushSheets={autoPushSheets}
             hasSheetToken={hasEffectiveSheetAuth}
             sheetAutoSyncState={sheetAutoSyncState}
+            sheetSyncErrorMsg={sheetSyncErrorMsg}
             onAuthorizeAutoSync={() => void handleQuickAuthorizeAutoSync()}
             onRetryAutoSync={triggerSheetAutoSync}
             onOpenSpreadsheetModal={() => {
@@ -3400,16 +3702,24 @@ export default function App() {
             onToggleAutoPush={handleToggleAutoPushSheets}
             onGoogleAuthorized={() => {
               setHasSheetToken(true);
-              if (sheetAutoSyncState === 'NEEDS_AUTH' || sheetPushMutationSeq > 0) {
+              setSheetSyncErrorMsg(null);
+              setSheetAutoSyncState('IDLE');
+              if (
+                sheetConfig &&
+                autoPushSheets &&
+                (!sheetPullPreview || sheetPullPreview.totalChanges === 0)
+              ) {
                 triggerSheetAutoSync();
               }
             }}
+            lastSyncErrorMsg={sheetSyncErrorMsg}
             initialTab={sheetModalInitialTab}
             externalPreview={sheetPullPreview}
             onUpdateExternalPreview={setSheetPullPreview}
             onApplyPulledChanges={handleApplyPulledChanges}
             onSaveInitialSheetConfig={async (payload) => {
               await saveInitialSheetConfigCloud(workspaceId, payload, currentUser);
+              setSheetSyncErrorMsg(null);
               setSheetAutoSyncState('SYNCED');
               logAudit({
                 actionType: 'SHEET_SYNC',
@@ -3419,6 +3729,7 @@ export default function App() {
             }}
             onUpdateSheetSyncStatus={async (payload) => {
               await updateSheetSyncStatusCloud(workspaceId, payload, currentUser);
+              setSheetSyncErrorMsg(null);
               setSheetAutoSyncState('SYNCED');
               logAudit({
                 actionType: 'SHEET_SYNC',
@@ -3428,6 +3739,7 @@ export default function App() {
             }}
             onSaveAppsScriptConfig={async (payload) => {
               await updateSheetAppsScriptConfigCloud(workspaceId, payload);
+              setSheetSyncErrorMsg(null);
               logAudit({
                 actionType: 'SHEET_SYNC',
                 summary: payload.appsScriptUrl

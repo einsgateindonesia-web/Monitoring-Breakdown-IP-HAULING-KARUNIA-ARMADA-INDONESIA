@@ -81,6 +81,36 @@ export async function requestGoogleSheetsAccessToken(): Promise<{
   if (!credential?.accessToken) {
     throw new Error('Izin akses Google Sheets tidak diperoleh. Pastikan izin Spreadsheet dicentang saat masuk.');
   }
+
+  try {
+    const infoRes = await fetch(
+      `https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${encodeURIComponent(
+        credential.accessToken
+      )}`
+    );
+    if (infoRes.ok) {
+      const info = (await infoRes.json()) as { scope?: string };
+      const granted = String(info.scope ?? '');
+      if (!granted.includes('https://www.googleapis.com/auth/spreadsheets')) {
+        const scopeErr = new Error(
+          'Kotak izin Google Sheets belum dicentang saat login Google. Silakan ulangi dan centang izin Google Sheets, atau gunakan Apps Script Bridge.'
+        ) as Error & { code?: string };
+        scopeErr.code = 'sheets/missing-scope';
+        throw scopeErr;
+      }
+    }
+  } catch (err) {
+    if (
+      typeof err === 'object' &&
+      err !== null &&
+      'code' in err &&
+      (err as { code?: unknown }).code === 'sheets/missing-scope'
+    ) {
+      throw err;
+    }
+    // If tokeninfo endpoint is unreachable, proceed and let Sheets API validate
+  }
+
   setCachedWorkspaceAccessToken(credential.accessToken);
   return { user: result.user, accessToken: credential.accessToken };
 }

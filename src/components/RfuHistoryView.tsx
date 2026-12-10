@@ -63,6 +63,7 @@ interface RfuHistoryViewProps {
   autoPushSheets?: boolean;
   hasSheetToken?: boolean;
   sheetAutoSyncState?: 'IDLE' | 'SYNCING' | 'SYNCED' | 'NEEDS_AUTH' | 'ERROR';
+  sheetSyncErrorMsg?: string | null;
   onAuthorizeAutoSync?: () => void;
   onRetryAutoSync?: () => void;
   onOpenSpreadsheetModal?: () => void;
@@ -111,6 +112,7 @@ export function RfuHistoryView({
   autoPushSheets = true,
   hasSheetToken = false,
   sheetAutoSyncState = 'IDLE',
+  sheetSyncErrorMsg = null,
   onAuthorizeAutoSync,
   onRetryAutoSync,
   onOpenSpreadsheetModal,
@@ -478,7 +480,10 @@ export function RfuHistoryView({
           </div>
         ) : sheetAutoSyncState === 'ERROR' ? (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-md text-xs text-red-900 dark:text-red-200">
-            <p>Sinkronisasi otomatis ke Google Spreadsheet gagal sementara. Klik ulangi untuk mengirim data Riwayat RFU terbaru.</p>
+            <p>
+              {sheetSyncErrorMsg ||
+                'Sinkronisasi otomatis ke Google Spreadsheet gagal sementara. Klik ulangi untuk mengirim data Riwayat RFU terbaru.'}
+            </p>
             <div className="flex items-center gap-2 shrink-0">
               {onRetryAutoSync && (
                 <button

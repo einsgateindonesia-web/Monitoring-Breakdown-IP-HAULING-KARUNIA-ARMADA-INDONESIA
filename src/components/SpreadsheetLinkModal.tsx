@@ -66,6 +66,7 @@ interface SpreadsheetLinkModalProps {
   autoPushEnabled?: boolean;
   onToggleAutoPush?: (enabled: boolean) => void;
   onGoogleAuthorized?: () => void;
+  lastSyncErrorMsg?: string | null;
   initialTab?: 'PULL' | 'PUSH';
   externalPreview: SheetPullDiffPreview | null;
   onUpdateExternalPreview: (preview: SheetPullDiffPreview | null) => void;
@@ -112,6 +113,7 @@ export function SpreadsheetLinkModal({
   autoPushEnabled = true,
   onToggleAutoPush,
   onGoogleAuthorized,
+  lastSyncErrorMsg = null,
   initialTab = 'PULL',
   externalPreview,
   onUpdateExternalPreview,
@@ -163,6 +165,7 @@ export function SpreadsheetLinkModal({
         bdRecords,
         rfuHistory,
         hourlyOverrides,
+        scmTrackingMap,
       });
       onUpdateExternalPreview(preview);
     } catch (err) {
@@ -187,6 +190,7 @@ export function SpreadsheetLinkModal({
     bdRecords,
     rfuHistory,
     hourlyOverrides,
+    scmTrackingMap,
     onUpdateExternalPreview,
   ]);
 
@@ -247,7 +251,15 @@ export function SpreadsheetLinkModal({
           : '';
       const msg = err instanceof Error ? err.message : '';
       const lower = msg.toLowerCase();
-      if (code === 'auth/popup-blocked') {
+      if (code === 'sheets/missing-scope') {
+        setErrorMsg(
+          msg ||
+            'Login Google berhasil, tetapi izin Google Sheets belum dicentang. Klik ulang "Sign in with Google · Izinkan Sheets" lalu centang kotak izin Google Sheets, atau gunakan Mode Tanpa Login (Apps Script Bridge) di bawah.'
+        );
+        if (isOwnerOrAdmin && sheetConfig && !hasAppsScriptBridge) {
+          setBridgePanelOpen(true);
+        }
+      } else if (code === 'auth/popup-blocked') {
         setErrorMsg(
           'Popup login Google diblokir oleh browser (auth/popup-blocked). Izinkan popup untuk situs ini atau buka aplikasi di tab baru, lalu coba lagi.'
         );
@@ -578,10 +590,10 @@ export function SpreadsheetLinkModal({
 
         {/* Body */}
         <div className="p-4 sm:p-5 overflow-y-auto ops-scroll space-y-4 text-xs">
-          {errorMsg && (
+          {(errorMsg || lastSyncErrorMsg) && (
             <div className="p-3 rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-900 dark:text-red-200 flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>{errorMsg}</span>
+              <span>{errorMsg || lastSyncErrorMsg}</span>
             </div>
           )}
 
@@ -1171,6 +1183,23 @@ export function SpreadsheetLinkModal({
                             </ul>
                           </div>
                         )}
+
+                        {externalPreview.updatedScmRecords &&
+                          externalPreview.updatedScmRecords.length > 0 && (
+                            <div className="p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded space-y-1">
+                              <p className="text-[11px] font-bold text-teal-800 dark:text-teal-400">
+                                Update Tracking SCM B1 ({externalPreview.updatedScmRecords.length} unit)
+                              </p>
+                              <ul className="space-y-0.5 text-[11px] text-slate-700 dark:text-slate-300">
+                                {externalPreview.updatedScmRecords.slice(0, 6).map((item) => (
+                                  <li key={item.record.bdId}>
+                                    <span className="font-mono font-semibold">{item.record.unitCode}</span>:{' '}
+                                    {item.changedFields.join(', ')}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
 
                         {externalPreview.hourlyOverridesToSave.length > 0 && (
                           <div className="p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded space-y-1">

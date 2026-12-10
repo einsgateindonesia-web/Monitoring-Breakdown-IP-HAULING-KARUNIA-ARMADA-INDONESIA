@@ -2654,6 +2654,10 @@ export interface SheetPullDiffPreview {
     record: RfuHistoryRecord;
     changedFields: string[];
   }>;
+  updatedScmRecords: Array<{
+    record: ScmPartTrackingRecord;
+    changedFields: string[];
+  }>;
   hourlyOverridesToSave: HourlySlotOverride[];
   warnings: string[];
   totalChanges: number;
@@ -2678,19 +2682,20 @@ function buildHeaderIndexMap(headerRow: unknown[]): Map<string, number> {
 function normalizeSheetDate(raw: string, fallback = ''): string {
   const s = raw.trim();
   if (!s) return fallback;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const isoSlashMatch = s.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const isoSlashMatch = s.match(/^(\d{4})[/.](\d{1,2})[/.](\d{1,2})/);
   if (isoSlashMatch) {
     return `${isoSlashMatch[1]}-${isoSlashMatch[2].padStart(2, '0')}-${isoSlashMatch[3].padStart(2, '0')}`;
   }
-  const slashMatch = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  const slashMatch = s.match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{2,4})$/);
   if (slashMatch) {
     const dd = slashMatch[1].padStart(2, '0');
     const mm = slashMatch[2].padStart(2, '0');
-    const yyyy = slashMatch[3];
+    const rawYear = slashMatch[3];
+    const yyyy = rawYear.length === 2 ? `20${rawYear}` : rawYear;
     return `${yyyy}-${mm}-${dd}`;
   }
-  const monthTextMatch = s.match(/^(\d{1,2})\s+([a-zA-Z]{3,12})\s+(\d{4})$/);
+  const monthTextMatch = s.match(/^(\d{1,2})[\s,-]+([a-zA-Z]{3,12})[\s,-]+(\d{2,4})$/);
   if (monthTextMatch) {
     const monthLookup: Record<string, string> = {
       jan: '01', januari: '01', january: '01',
@@ -2708,7 +2713,16 @@ function normalizeSheetDate(raw: string, fallback = ''): string {
     };
     const mm = monthLookup[monthTextMatch[2].toLowerCase()];
     if (mm) {
-      return `${monthTextMatch[3]}-${mm}-${monthTextMatch[1].padStart(2, '0')}`;
+      const rawYear = monthTextMatch[3];
+      const yyyy = rawYear.length === 2 ? `20${rawYear}` : rawYear;
+      return `${yyyy}-${mm}-${monthTextMatch[1].padStart(2, '0')}`;
+    }
+  }
+  if (/^\d{5}(\.\d+)?$/.test(s)) {
+    const serial = Math.floor(Number(s));
+    if (serial > 30000 && serial < 75000) {
+      const ms = Date.UTC(1899, 11, 30) + serial * 86400000;
+      return new Date(ms).toISOString().slice(0, 10);
     }
   }
   return fallback;
@@ -2724,6 +2738,16 @@ function addOneDayYmd(ymd: string): string {
 function normalizeSheetTime(raw: string, fallback = ''): string {
   const s = raw.trim().replace('.', ':');
   if (!s) return fallback;
+  const ampmMatch = s.match(/^(\d{1,2}):(\d{1,2})(?::\d{1,2})?\s*(AM|PM)$/i);
+  if (ampmMatch) {
+    let hh = Number(ampmMatch[1]);
+    const mm = Math.min(59, Math.max(0, Number(ampmMatch[2])));
+    const meridiem = ampmMatch[3].toUpperCase();
+    if (meridiem === 'PM' && hh < 12) hh += 12;
+    if (meridiem === 'AM' && hh === 12) hh = 0;
+    hh = Math.min(23, Math.max(0, hh));
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  }
   const m = s.match(/^(\d{1,2}):(\d{1,2})/);
   if (m) {
     const hh = Math.min(23, Math.max(0, Number(m[1])));
@@ -2731,6 +2755,48 @@ function normalizeSheetTime(raw: string, fallback = ''): string {
     return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
   }
   return fallback;
+}
+
+function parseSheetNumber(raw: string): number {
+  const trimmed = raw.trim();
+  if (!trimmed) return Number.NaN;
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(trimmed)) {
+    return Number(trimmed.replace(/\./g, '').replace(',', '.'));
+  }
+  if (/^\d+,\d+$/.test(trimmed)) {
+    return Number(trimmed.replace(',', '.'));
+  }
+  return Number(trimmed);
+}
+
+function cleanSheetMrInput(raw: string): string[] {
+  return parseMrInput(raw).filter((token) => token !== '-' && token !== '—');
+}
+
+function computeExpectedSheetPartDisplay(rec: BreakdownRecord | RfuHistoryRecord): {
+  mrSheet: string;
+  prSheet: string;
+  poSheet: string;
+  statusSheet: string;
+  itemSheet: string;
+  hasMulti: boolean;
+} {
+  const lines = getNonEmptyPartLines(rec);
+  const hasMulti = lines.length > 1;
+  const mrSheet = hasMulti
+    ? lines.map((l) => l.mr || '-').join('\n')
+    : formatMrNumbers(normalizeMrList(rec.mrNumbers), '');
+  const prSheet = hasMulti ? lines.map((l) => l.prPo || '-').join('\n') : rec.prNumber ?? '';
+  const poSheet = hasMulti ? '' : rec.poNumber ?? '';
+  const statusSheet = hasMulti
+    ? lines.map((l) => l.status || '-').join('\n')
+    : rec.partStatus
+    ? PART_STATUS_LABELS[rec.partStatus] ?? rec.partStatus
+    : '';
+  const itemSheet = hasMulti
+    ? lines.map((l) => l.item?.trim() || '').filter(Boolean).join('\n') || (rec.partName ?? '')
+    : rec.partName ?? '';
+  return { mrSheet, prSheet, poSheet, statusSheet, itemSheet, hasMulti };
 }
 
 function parseSheetBdStatus(rawCode: string, rawLabel?: string): BdStatus {
@@ -2794,6 +2860,7 @@ export async function inspectSpreadsheetChanges(params: {
   bdRecords: BreakdownRecord[];
   rfuHistory: RfuHistoryRecord[];
   hourlyOverrides: Record<string, HourlySlotOverride>;
+  scmTrackingMap?: Record<string, ScmPartTrackingRecord>;
 }): Promise<SheetPullDiffPreview> {
   const {
     accessToken,
@@ -2805,6 +2872,7 @@ export async function inspectSpreadsheetChanges(params: {
     bdRecords,
     rfuHistory,
     hourlyOverrides,
+    scmTrackingMap = {},
   } = params;
 
   const useAppsScript = Boolean(appsScriptUrl?.trim());
@@ -2821,6 +2889,7 @@ export async function inspectSpreadsheetChanges(params: {
     'Unit_BD_Aktif',
     'Riwayat_RFU',
     'Rekap_BD_RFU',
+    'ROLE_SCM',
     'PA_Per_Jam',
   ] as const;
 
@@ -2951,19 +3020,35 @@ export async function inspectSpreadsheetChanges(params: {
         cellStr(row, h.get('status bd') ?? 11)
       );
       const lokasi = cellStr(row, h.get('lokasi / posisi') ?? 12);
-      const mrNumbers = parseMrInput(cellStr(row, h.get('nomor mr') ?? 13));
-      const prNumber = (
-        h.has('nomor pr') ? cellStr(row, h.get('nomor pr')) : existing?.prNumber ?? ''
-      )
-        .trim()
-        .toUpperCase();
-      const poNumber = (
-        h.has('nomor po') ? cellStr(row, h.get('nomor po')) : existing?.poNumber ?? ''
-      )
-        .trim()
-        .toUpperCase();
-      const partStatus = parseSheetPartStatus(cellStr(row, h.get('status part') ?? 16));
-      const partName = cellStr(row, h.get('nama part utama') ?? 17);
+      const existingExpectedParts = existing ? computeExpectedSheetPartDisplay(existing) : null;
+      const rawMrCell = cellStr(row, h.get('nomor mr') ?? 13);
+      const rawPrCell = h.has('nomor pr') ? cellStr(row, h.get('nomor pr')) : '';
+      const rawPoCell = h.has('nomor po') ? cellStr(row, h.get('nomor po')) : '';
+      const rawPartStatusCell = cellStr(row, h.get('status part') ?? 16);
+      const rawPartNameCell = cellStr(row, h.get('nama part utama') ?? 17);
+
+      const mrNumbers =
+        existing && existingExpectedParts?.hasMulti && rawMrCell === existingExpectedParts.mrSheet.trim()
+          ? normalizeMrList(existing.mrNumbers)
+          : cleanSheetMrInput(rawMrCell);
+      const prNumber =
+        existing && existingExpectedParts?.hasMulti && rawPrCell === existingExpectedParts.prSheet.trim()
+          ? (existing.prNumber ?? '').trim().toUpperCase()
+          : (h.has('nomor pr') ? rawPrCell : existing?.prNumber ?? '').trim().toUpperCase();
+      const poNumber =
+        existing && existingExpectedParts?.hasMulti && rawPoCell === existingExpectedParts.poSheet.trim()
+          ? (existing.poNumber ?? '').trim().toUpperCase()
+          : (h.has('nomor po') ? rawPoCell : existing?.poNumber ?? '').trim().toUpperCase();
+      const partStatus =
+        existing &&
+        existingExpectedParts?.hasMulti &&
+        rawPartStatusCell === existingExpectedParts.statusSheet.trim()
+          ? normalizePartStatus(existing.partStatus)
+          : parseSheetPartStatus(rawPartStatusCell);
+      const partName =
+        existing && existingExpectedParts?.hasMulti && rawPartNameCell === existingExpectedParts.itemSheet.trim()
+          ? existing.partName ?? ''
+          : rawPartNameCell;
       const partNote = cellStr(row, h.get('catatan part') ?? 18);
       const picMekanik = cellStr(row, h.get('pic mekanik') ?? 19);
       const etr = normalizeSheetTime(cellStr(row, h.get('etr') ?? 20), cellStr(row, h.get('etr') ?? 20));
@@ -3188,30 +3273,46 @@ export async function inspectSpreadsheetChanges(params: {
       const jamRfu = normalizeSheetTime(cellStr(row, h.get('jam rfu') ?? 7), jamBd);
 
       const dedupKey = makeRfuKey(unitCode, tanggalBd, jamBd, tanggalRfu, jamRfu);
-      const existing =
-        (rawId ? rfuById.get(rawId) : undefined) ?? rfuByDedup.get(dedupKey);
+      const matchedById = rawId ? rfuById.get(rawId) : undefined;
+      const existing = matchedById ?? rfuByDedup.get(dedupKey);
 
-      const rawWaitNum = Number(cellStr(row, h.get('tunggu part (menit)') ?? 11));
+      const rawWaitNum = parseSheetNumber(cellStr(row, h.get('tunggu part (menit)') ?? 11));
       const waitingPartMinutes =
         Number.isFinite(rawWaitNum) && rawWaitNum >= 0 ? Math.round(rawWaitNum) : existing?.waitingPartMinutes ?? 0;
 
       const lastStatus = parseSheetBdStatus(cellStr(row, h.get('status terakhir') ?? 12));
       const lokasi = cellStr(row, h.get('lokasi / posisi') ?? 13);
-      const mrNumbers = parseMrInput(cellStr(row, h.get('nomor mr') ?? 14));
-      const prNumber = (
-        h.has('nomor pr') ? cellStr(row, h.get('nomor pr')) : existing?.prNumber ?? ''
-      )
-        .trim()
-        .toUpperCase();
-      const poNumber = (
-        h.has('nomor po') ? cellStr(row, h.get('nomor po')) : existing?.poNumber ?? ''
-      )
-        .trim()
-        .toUpperCase();
-      const partStatus = h.has('status part')
-        ? parseSheetPartStatus(cellStr(row, h.get('status part')))
-        : existing?.partStatus ?? '';
-      const partName = cellStr(row, h.get('nama part utama') ?? 18);
+      const existingExpectedParts = existing ? computeExpectedSheetPartDisplay(existing) : null;
+      const rawMrCell = cellStr(row, h.get('nomor mr') ?? 14);
+      const rawPrCell = h.has('nomor pr') ? cellStr(row, h.get('nomor pr')) : '';
+      const rawPoCell = h.has('nomor po') ? cellStr(row, h.get('nomor po')) : '';
+      const rawPartStatusCell = h.has('status part') ? cellStr(row, h.get('status part')) : '';
+      const rawPartNameCell = cellStr(row, h.get('nama part utama') ?? 18);
+
+      const mrNumbers =
+        existing && existingExpectedParts?.hasMulti && rawMrCell === existingExpectedParts.mrSheet.trim()
+          ? normalizeMrList(existing.mrNumbers)
+          : cleanSheetMrInput(rawMrCell);
+      const prNumber =
+        existing && existingExpectedParts?.hasMulti && rawPrCell === existingExpectedParts.prSheet.trim()
+          ? (existing.prNumber ?? '').trim().toUpperCase()
+          : (h.has('nomor pr') ? rawPrCell : existing?.prNumber ?? '').trim().toUpperCase();
+      const poNumber =
+        existing && existingExpectedParts?.hasMulti && rawPoCell === existingExpectedParts.poSheet.trim()
+          ? (existing.poNumber ?? '').trim().toUpperCase()
+          : (h.has('nomor po') ? rawPoCell : existing?.poNumber ?? '').trim().toUpperCase();
+      const partStatus =
+        existing &&
+        existingExpectedParts?.hasMulti &&
+        rawPartStatusCell === existingExpectedParts.statusSheet.trim()
+          ? normalizePartStatus(existing.partStatus)
+          : h.has('status part')
+          ? parseSheetPartStatus(rawPartStatusCell)
+          : existing?.partStatus ?? '';
+      const partName =
+        existing && existingExpectedParts?.hasMulti && rawPartNameCell === existingExpectedParts.itemSheet.trim()
+          ? existing.partName ?? ''
+          : rawPartNameCell;
       const komponen = cellStr(row, h.get('komponen') ?? 19);
       const subKomponen = cellStr(row, h.get('sub komponen') ?? 20);
       const detailSubKomponen = cellStr(row, h.get('detail sub komponen') ?? 21);
@@ -3231,6 +3332,13 @@ export async function inspectSpreadsheetChanges(params: {
 
       if (existing) {
         const changedFields: string[] = [];
+        if (matchedById && unitCode !== existing.unitCode.trim().toUpperCase()) {
+          changedFields.push('Kode Unit');
+        }
+        if (matchedById && tanggalBd !== existing.tanggalBd) changedFields.push('Tanggal BD');
+        if (matchedById && jamBd !== existing.jamBd) changedFields.push('Jam BD');
+        if (matchedById && tanggalRfu !== existing.tanggalRfu) changedFields.push('Tanggal RFU');
+        if (matchedById && jamRfu !== existing.jamRfu) changedFields.push('Jam RFU');
         if (hm !== (existing.hm ?? '')) changedFields.push('HM');
         if (km !== (existing.km ?? '')) changedFields.push('KM');
         if (lastStatus !== existing.lastStatus) changedFields.push('Status Akhir');
@@ -3265,6 +3373,11 @@ export async function inspectSpreadsheetChanges(params: {
             changedFields,
             record: {
               ...existing,
+              unitCode: matchedById ? unitCode : existing.unitCode,
+              tanggalBd: matchedById ? tanggalBd : existing.tanggalBd,
+              jamBd: matchedById ? jamBd : existing.jamBd,
+              tanggalRfu: matchedById ? tanggalRfu : existing.tanggalRfu,
+              jamRfu: matchedById ? jamRfu : existing.jamRfu,
               fleetGroup,
               hm,
               km,
@@ -3590,8 +3703,8 @@ export async function inspectSpreadsheetChanges(params: {
       const rawPop = cellStr(row, h.get('total populasi') ?? 4);
       const rawBd = cellStr(row, h.get('total bd') ?? 6);
       if (!rawPop && !rawBd) continue;
-      const pop = Number(rawPop);
-      const bd = Number(rawBd);
+      const pop = parseSheetNumber(rawPop);
+      const bd = parseSheetNumber(rawBd);
       if (!Number.isFinite(pop) || !Number.isFinite(bd) || pop <= 0 || bd < 0) continue;
 
       const sourceRaw = cellStr(row, h.get('sumber data') ?? 8).toLowerCase();
@@ -3643,6 +3756,130 @@ export async function inspectSpreadsheetChanges(params: {
     }
   }
 
+  // 6. Parse ROLE_SCM (B1 SCM Part Tracking: Vendor, ETA, Status Part, Catatan SCM)
+  const updatedScmRecords: Array<{ record: ScmPartTrackingRecord; changedFields: string[] }> = [];
+  const scmValues = rowsByTab.get('ROLE_SCM') ?? [];
+  if (scmValues.length > 1) {
+    const h = buildHeaderIndexMap(scmValues[0]);
+    const b1ById = new Map<string, BreakdownRecord>();
+    const b1ByCode = new Map<string, BreakdownRecord>();
+    for (const rec of bdRecords) {
+      if (rec.status === 'B1') {
+        b1ById.set(rec.id, rec);
+        b1ByCode.set(rec.unitCode.trim().toUpperCase(), rec);
+      }
+    }
+
+    const groupedSheetRows = new Map<
+      string,
+      {
+        bdRec: BreakdownRecord;
+        lines: Array<{
+          item: string;
+          mr: string;
+          prPo: string;
+          status: string;
+          vendor: string;
+          eta: string;
+        }>;
+        scmNote: string;
+      }
+    >();
+
+    for (let r = 1; r < scmValues.length; r++) {
+      const row = scmValues[r];
+      const rawBdId = cellStr(row, h.get('id bd') ?? 1);
+      const unitCode = cellStr(row, h.get('kode unit') ?? 2).toUpperCase().replace(/\s+/g, ' ');
+      const bdRec = (rawBdId ? b1ById.get(rawBdId) : undefined) ?? (unitCode ? b1ByCode.get(unitCode) : undefined);
+      if (!bdRec) continue;
+
+      const item = cellStr(row, h.get('nama item / part') ?? 8);
+      const mr = cellStr(row, h.get('nomor mr') ?? 9);
+      const prPo = cellStr(row, h.get('pr / po') ?? 10);
+      const status = cellStr(row, h.get('status part') ?? 11);
+      const vendor = cellStr(row, h.get('vendor') ?? 12);
+      const eta = cellStr(row, h.get('estimasi tiba (eta)') ?? 13);
+      const scmNote = cellStr(row, h.get('catatan scm') ?? 14);
+
+      let bucket = groupedSheetRows.get(bdRec.id);
+      if (!bucket) {
+        bucket = { bdRec, lines: [], scmNote };
+        groupedSheetRows.set(bdRec.id, bucket);
+      }
+      if (scmNote && !bucket.scmNote) bucket.scmNote = scmNote;
+
+      if (item || mr || prPo || status || vendor || eta) {
+        bucket.lines.push({ item, mr, prPo, status, vendor, eta });
+      }
+    }
+
+    for (const [bdId, bucket] of groupedSheetRows.entries()) {
+      const existingScm = scmTrackingMap[bdId];
+      const currentLines = getEffectiveScmLines(bucket.bdRec, existingScm).filter(
+        (l) =>
+          Boolean(l.item?.trim()) ||
+          Boolean(l.mr.trim()) ||
+          Boolean(l.prPo.trim()) ||
+          Boolean(l.status.trim()) ||
+          Boolean(l.vendor?.trim()) ||
+          Boolean(l.eta?.trim())
+      );
+      const currentNote = existingScm?.scmNote?.trim() || bucket.bdRec.partNote?.trim() || '';
+
+      const changedFields: string[] = [];
+      if (bucket.scmNote !== currentNote) changedFields.push('Catatan SCM');
+
+      const serializeLines = (
+        arr: Array<{
+          item?: string;
+          mr?: string;
+          prPo?: string;
+          status?: string;
+          vendor?: string;
+          eta?: string;
+        }>
+      ) =>
+        arr
+          .map((l) =>
+            [
+              (l.item ?? '').trim(),
+              (l.mr ?? '').trim(),
+              (l.prPo ?? '').trim(),
+              (l.status ?? '').trim(),
+              (l.vendor ?? '').trim(),
+              (l.eta ?? '').trim(),
+            ].join('|')
+          )
+          .join('\n');
+
+      if (serializeLines(bucket.lines) !== serializeLines(currentLines)) {
+        changedFields.push('Tracking Item/Vendor/ETA');
+      }
+
+      if (changedFields.length > 0) {
+        updatedScmRecords.push({
+          changedFields,
+          record: {
+            bdId,
+            unitCode: bucket.bdRec.unitCode,
+            lines: bucket.lines.map((l, idx) => ({
+              id: currentLines[idx]?.id || `scm-${nowMs}-${idx}`,
+              item: l.item,
+              mr: l.mr,
+              prPo: l.prPo,
+              status: l.status,
+              vendor: l.vendor,
+              eta: l.eta,
+            })),
+            scmNote: bucket.scmNote,
+            updatedAt: new Date(nowMs).toISOString(),
+            updatedByName: existingScm?.updatedByName || 'Spreadsheet SCM',
+          },
+        });
+      }
+    }
+  }
+
   const totalChanges =
     newUnits.length +
     newBdRecords.length +
@@ -3651,6 +3888,7 @@ export async function inspectSpreadsheetChanges(params: {
     cancelFromActiveBd.length +
     newRfuRecords.length +
     updatedRfuRecords.length +
+    updatedScmRecords.length +
     hourlyOverridesToSave.length;
 
   const summaryParts: string[] = [];
@@ -3660,6 +3898,7 @@ export async function inspectSpreadsheetChanges(params: {
   if (cancelFromActiveBd.length > 0) summaryParts.push(`${cancelFromActiveBd.length} batal BD`);
   if (newRfuRecords.length > 0) summaryParts.push(`+${newRfuRecords.length} riwayat RFU`);
   if (updatedRfuRecords.length > 0) summaryParts.push(`${updatedRfuRecords.length} RFU diupdate`);
+  if (updatedScmRecords.length > 0) summaryParts.push(`${updatedScmRecords.length} part SCM diupdate`);
   if (hourlyOverridesToSave.length > 0) summaryParts.push(`${hourlyOverridesToSave.length} slot PA jam`);
   if (newUnits.length > 0) summaryParts.push(`+${newUnits.length} unit baru`);
 
@@ -3673,6 +3912,7 @@ export async function inspectSpreadsheetChanges(params: {
     cancelFromActiveBd,
     newRfuRecords,
     updatedRfuRecords,
+    updatedScmRecords,
     hourlyOverridesToSave,
     warnings,
     totalChanges,
