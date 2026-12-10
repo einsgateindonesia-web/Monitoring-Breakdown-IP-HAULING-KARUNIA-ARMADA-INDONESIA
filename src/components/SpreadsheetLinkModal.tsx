@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownToLine,
@@ -45,6 +45,7 @@ import {
   SheetsApiError,
   syncAllDataToSingleSpreadsheet,
 } from '../services/googleSheetsService';
+import { buildDmcrEntries } from '../utils/dmcrUtils';
 
 interface SpreadsheetLinkModalProps {
   isOpen: boolean;
@@ -506,6 +507,10 @@ export function SpreadsheetLinkModal({
     ...Object.values(hourlyOverrides).map((o) => o.shiftDate).filter(Boolean),
   ]).size;
   const b1ScmCount = bdRecords.filter((rec) => rec.status === 'B1').length;
+  const dmcrRowCount = useMemo(
+    () => (isOpen ? buildDmcrEntries({ bdRecords, rfuHistory }).length : 0),
+    [isOpen, bdRecords, rfuHistory]
+  );
 
   const pendingChangesCount = externalPreview?.totalChanges ?? 0;
 
@@ -573,10 +578,10 @@ export function SpreadsheetLinkModal({
                   </p>
                   <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
                     {pendingAction.type === 'CREATE_NEW'
-                      ? 'Aplikasi akan membuat 1 Google Spreadsheet resmi baru dan mengisi seluruh data operasional saat ini ke dalam 9 sheet:'
+                      ? 'Aplikasi akan membuat 1 Google Spreadsheet resmi baru dan mengisi seluruh data operasional saat ini ke dalam 10 sheet:'
                       : pendingAction.type === 'LINK_EXISTING'
-                      ? 'Aplikasi akan menautkan spreadsheet tersebut sebagai 1 link resmi tim dan memperbarui isi 9 sheet di dalamnya:'
-                      : 'Seluruh isi 9 sheet pada spreadsheet resmi di bawah ini akan diperbarui/ditimpa dengan data operasional terbaru dari aplikasi:'}
+                      ? 'Aplikasi akan menautkan spreadsheet tersebut sebagai 1 link resmi tim dan memperbarui isi 10 sheet di dalamnya:'
+                      : 'Seluruh isi 10 sheet pada spreadsheet resmi di bawah ini akan diperbarui/ditimpa dengan data operasional terbaru dari aplikasi:'}
                   </p>
                 </div>
               </div>
@@ -586,6 +591,7 @@ export function SpreadsheetLinkModal({
                 <li>Unit_BD_Aktif ({bdRecords.length} baris + Ket. Estimasi Ready)</li>
                 <li>Riwayat_RFU ({rfuHistory.length} baris riwayat &amp; histori)</li>
                 <li>Rekap_BD_RFU ({bdRecords.length + rfuHistory.length} baris rekap kronologis 14 kolom)</li>
+                <li>DMCR ({dmcrRowCount} baris breakdown harian 06:00–06:00, 8 kolom)</li>
                 <li>ROLE_SCM ({b1ScmCount} unit BD B1: Vendor, ETA, Catatan SCM)</li>
                 <li>Detail_Part (Rincian multi-baris item part BD &amp; RFU)</li>
                 <li>PA_Per_Jam ({totalHourlyDates} tanggal shift × 25 slot jam)</li>
@@ -1207,10 +1213,11 @@ export function SpreadsheetLinkModal({
                       Kirim Data Terbaru dari Aplikasi Web ke Google Spreadsheet
                     </p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      Memperbarui seluruh 9 sheet (<span className="font-mono">Ringkasan</span>,{' '}
+                      Memperbarui seluruh 10 sheet (<span className="font-mono">Ringkasan</span>,{' '}
                       <span className="font-mono">Unit_BD_Aktif</span>,{' '}
                       <span className="font-mono">Riwayat_RFU</span>,{' '}
                       <span className="font-mono">Rekap_BD_RFU</span>,{' '}
+                      <span className="font-mono">DMCR</span>,{' '}
                       <span className="font-mono">ROLE_SCM</span>,{' '}
                       <span className="font-mono">Detail_Part</span>,{' '}
                       <span className="font-mono">PA_Per_Jam</span>,{' '}
@@ -1261,7 +1268,7 @@ export function SpreadsheetLinkModal({
                       Siapkan 1 Link Spreadsheet Resmi untuk Workspace Ini
                     </p>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                      Setelah dibuat, link ini dikunci menjadi satu-satunya spreadsheet resmi untuk seluruh anggota tim (berisi 9 tab: <span className="font-mono">Ringkasan</span>, <span className="font-mono">Unit_BD_Aktif</span>, <span className="font-mono">Riwayat_RFU</span>, <span className="font-mono">Rekap_BD_RFU</span>, <span className="font-mono">ROLE_SCM</span>, <span className="font-mono">Detail_Part</span>, <span className="font-mono">PA_Per_Jam</span>, <span className="font-mono">Populasi_Unit</span>, dan <span className="font-mono">Log_Aktivitas</span>).
+                      Setelah dibuat, link ini dikunci menjadi satu-satunya spreadsheet resmi untuk seluruh anggota tim (berisi 10 tab: <span className="font-mono">Ringkasan</span>, <span className="font-mono">Unit_BD_Aktif</span>, <span className="font-mono">Riwayat_RFU</span>, <span className="font-mono">Rekap_BD_RFU</span>, <span className="font-mono">DMCR</span>, <span className="font-mono">ROLE_SCM</span>, <span className="font-mono">Detail_Part</span>, <span className="font-mono">PA_Per_Jam</span>, <span className="font-mono">Populasi_Unit</span>, dan <span className="font-mono">Log_Aktivitas</span>).
                     </p>
                     <button
                       type="button"

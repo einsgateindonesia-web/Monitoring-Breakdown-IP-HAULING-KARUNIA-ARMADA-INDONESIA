@@ -201,6 +201,13 @@ export interface AppsScriptSyncPayload {
     hasEtr: boolean;
     hasKomponen: boolean;
   }>;
+  dmcrRowMeta?: Array<{
+    tanggal: string;
+    isOngoingOnThisDay: boolean;
+    isCompletedOnThisDay: boolean;
+    statusCode: string;
+    fleetGroup: string;
+  }>;
   targetPaPct: number;
 }
 
@@ -256,7 +263,7 @@ function doGet() {
   return jsonOut_({
     ok: true,
     service: 'IP_HAULING_KAI_SHEETS_BRIDGE',
-    version: 2
+    version: 3
   });
 }
 
@@ -367,7 +374,13 @@ function syncAllSheets_(ss, body) {
 
   var sheets = Array.isArray(body.sheets) ? body.sheets : [];
   for (var i = 0; i < sheets.length; i++) {
-    writeDataSheet_(ss, sheets[i], body.rekapRowMeta || [], Number(body.targetPaPct || 90));
+    writeDataSheet_(
+      ss,
+      sheets[i],
+      body.rekapRowMeta || [],
+      body.dmcrRowMeta || [],
+      Number(body.targetPaPct || 90)
+    );
   }
 }
 
@@ -455,7 +468,7 @@ function writeRingkasanSheet_(ss, rows, meta) {
   }
 }
 
-function writeDataSheet_(ss, cfg, rekapRowMeta, targetPaPct) {
+function writeDataSheet_(ss, cfg, rekapRowMeta, dmcrRowMeta, targetPaPct) {
   var sh = getOrCreateSheet_(ss, cfg.title);
   if (sh.getFilter()) sh.getFilter().remove();
   sh.clear();
@@ -573,6 +586,32 @@ function writeDataSheet_(ss, cfg, rekapRowMeta, targetPaPct) {
           wtM[r][10] = 'bold';
         }
       }
+    } else if (cfg.title === 'DMCR') {
+      var dMeta = (dmcrRowMeta || [])[r - 1];
+      if (dMeta) {
+        var dSt = String(row[4] || '').toUpperCase();
+        var dStBg = '#E0F2FE', dStFg = '#0369A1', dRowSoft = '#F0F9FF';
+        if (dSt === 'B1') { dStBg = '#FEF3C7'; dStFg = '#92400E'; dRowSoft = '#FFFBEB'; }
+        else if (dSt === 'BS') { dStBg = '#EDE9FE'; dStFg = '#5B21B6'; dRowSoft = '#F5F3FF'; }
+        else if (dSt === 'B0' || dSt === 'B2' || dSt === 'B3') { dStBg = '#FEE2E2'; dStFg = '#991B1B'; dRowSoft = '#FFF1F2'; }
+
+        if (dMeta.isOngoingOnThisDay) {
+          for (var drc = 0; drc < colCount; drc++) {
+            bgM[r][drc] = dRowSoft;
+          }
+          fgM[r][1] = dStFg;
+          wtM[r][1] = 'bold';
+        } else {
+          if (dMeta.fleetGroup === 'PMSC') { bgM[r][1] = '#DBEAFE'; fgM[r][1] = '#1E40AF'; }
+          else if (dMeta.fleetGroup === 'PMVV') { bgM[r][1] = '#CCFBF1'; fgM[r][1] = '#115E59'; }
+          else { bgM[r][1] = '#F1F5F9'; fgM[r][1] = '#1E293B'; }
+          wtM[r][1] = 'bold';
+          if (dMeta.isCompletedOnThisDay) {
+            bgM[r][3] = '#DCFCE7'; fgM[r][3] = '#166534'; wtM[r][3] = 'bold';
+          }
+        }
+        bgM[r][4] = dStBg; fgM[r][4] = dStFg; wtM[r][4] = 'bold'; alM[r][4] = 'center';
+      }
     } else if (cfg.title === 'Unit_BD_Aktif') {
       var fgGrp = String(row[3] || '').toUpperCase();
       if (fgGrp === 'PMSC') { bgM[r][3] = '#DBEAFE'; fgM[r][3] = '#1E40AF'; wtM[r][3] = 'bold'; }
@@ -630,6 +669,12 @@ function writeDataSheet_(ss, cfg, rekapRowMeta, targetPaPct) {
     for (var i = 0; i < rekapRowMeta.length - 1; i++) {
       if (rekapRowMeta[i].tanggalBd !== rekapRowMeta[i + 1].tanggalBd) {
         sh.getRange(i + 2, 1, 1, colCount).setBorder(null, null, true, null, null, null, '#64748B', SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+      }
+    }
+  } else if (cfg.title === 'DMCR' && dmcrRowMeta && dmcrRowMeta.length > 1) {
+    for (var di = 0; di < dmcrRowMeta.length - 1; di++) {
+      if (dmcrRowMeta[di].tanggal !== dmcrRowMeta[di + 1].tanggal) {
+        sh.getRange(di + 2, 1, 1, colCount).setBorder(null, null, true, null, null, null, '#64748B', SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
       }
     }
   }

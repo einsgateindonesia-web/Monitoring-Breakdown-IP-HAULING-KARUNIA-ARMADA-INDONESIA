@@ -35,6 +35,7 @@ import {
 } from '../utils/fleetUtils';
 import { buildHistoricalTimeline } from '../utils/historicalBdUtils';
 import { buildHourlyShiftRows, getCurrentOperationalShiftDate } from '../utils/hourlyShiftUtils';
+import { buildDmcrSheetRows } from '../utils/dmcrUtils';
 import {
   AppsScriptSyncPayload,
   pushSyncViaAppsScript,
@@ -49,6 +50,7 @@ export const SHEET_TABS = [
   'Unit_BD_Aktif',
   'Riwayat_RFU',
   'Rekap_BD_RFU',
+  'DMCR',
   'ROLE_SCM',
   'Detail_Part',
   'PA_Per_Jam',
@@ -201,6 +203,7 @@ const TAB_COLORS: Record<MasterSheetTabName, SheetsColor> = {
   Unit_BD_Aktif: hexColor('#DC2626'),
   Riwayat_RFU: hexColor('#059669'),
   Rekap_BD_RFU: hexColor('#0284C7'),
+  DMCR: hexColor('#0369A1'),
   ROLE_SCM: hexColor('#D97706'),
   Detail_Part: hexColor('#2563EB'),
   PA_Per_Jam: hexColor('#4F46E5'),
@@ -358,6 +361,7 @@ export interface SyncWorkspaceSheetsResult {
     activeBd: number;
     rfuHistory: number;
     rekapBdRfu: number;
+    dmcrRows: number;
     scmRows: number;
     detailPartRows: number;
     hourlyRows: number;
@@ -764,6 +768,12 @@ export async function syncAllDataToSingleSpreadsheet(
     ...rekapCombined.map((item) => item.row),
   ];
 
+  // 4a-bis. Build Sheet 4b: DMCR (Daily operational 06:00-06:00 breakdown log, oldest to newest)
+  const { entries: dmcrEntries, rows: dmcrRows } = buildDmcrSheetRows({
+    bdRecords,
+    rfuHistory,
+  });
+
   // 4b. Build Sheet 4: ROLE_SCM (B1 Waiting Part Tracking & Vendor/ETA)
   const scmRows: (string | number)[][] = [
     [
@@ -1028,7 +1038,7 @@ export async function syncAllDataToSingleSpreadsheet(
     ]);
   });
 
-  const lastRowSummary = `${bdRecords.length} BD aktif · ${rfuHistory.length} Riwayat RFU · ${rekapCombined.length} Rekap BD+RFU · ${b1ScmRecords.length} B1 SCM · ${detailPartRows.length - 1} baris part · ${hourlyRows.length - 1} slot PA jam · ${masterUnits.length} unit · ${sortedAuditLogs.length} log`;
+  const lastRowSummary = `${bdRecords.length} BD aktif · ${rfuHistory.length} Riwayat RFU · ${rekapCombined.length} Rekap BD+RFU · ${dmcrEntries.length} baris DMCR · ${b1ScmRecords.length} B1 SCM · ${detailPartRows.length - 1} baris part · ${hourlyRows.length - 1} slot PA jam · ${masterUnits.length} unit · ${sortedAuditLogs.length} log`;
 
   // 8a. If Apps Script Web App bridge is configured, push everything without requiring Google OAuth login
   if (useAppsScript && appsScriptUrl) {
@@ -1099,6 +1109,21 @@ export async function syncAllDataToSingleSpreadsheet(
           ],
         },
         {
+          title: 'DMCR',
+          tabColorHex: '#0369A1',
+          rows: dmcrRows,
+          colWidths: [105, 115, 88, 92, 96, 250, 175, 270],
+          centerCols: [0, 2, 3, 4],
+          boldCols: [1],
+          headerSegments: [
+            { startCol: 0, endCol: 2, bgHex: '#0F172A' },
+            { startCol: 2, endCol: 3, bgHex: '#991B1B' },
+            { startCol: 3, endCol: 4, bgHex: '#047857' },
+            { startCol: 4, endCol: 5, bgHex: '#3730A3' },
+            { startCol: 5, endCol: 8, bgHex: '#0F766E' },
+          ],
+        },
+        {
           title: 'ROLE_SCM',
           tabColorHex: '#D97706',
           rows: scmRows,
@@ -1150,6 +1175,13 @@ export async function syncAllDataToSingleSpreadsheet(
         hasEtr: Boolean(String(item.row[7] ?? '').trim()),
         hasKomponen: Boolean(String(item.row[10] ?? '').trim()),
       })),
+      dmcrRowMeta: dmcrEntries.map((entry) => ({
+        tanggal: entry.tanggal,
+        isOngoingOnThisDay: entry.isOngoingOnThisDay,
+        isCompletedOnThisDay: entry.isCompletedOnThisDay,
+        statusCode: entry.statusBd,
+        fleetGroup: entry.fleetGroup,
+      })),
       targetPaPct,
     };
 
@@ -1168,6 +1200,7 @@ export async function syncAllDataToSingleSpreadsheet(
         activeBd: bdRecords.length,
         rfuHistory: rfuHistory.length,
         rekapBdRfu: rekapCombined.length,
+        dmcrRows: dmcrEntries.length,
         scmRows: scmRows.length - 1,
         detailPartRows: detailPartRows.length - 1,
         hourlyRows: hourlyRows.length - 1,
@@ -1254,6 +1287,7 @@ export async function syncAllDataToSingleSpreadsheet(
           { range: quoteSheetRange('Unit_BD_Aktif', 'A1'), values: bdRows },
           { range: quoteSheetRange('Riwayat_RFU', 'A1'), values: rfuRows },
           { range: quoteSheetRange('Rekap_BD_RFU', 'A1'), values: rekapRows },
+          { range: quoteSheetRange('DMCR', 'A1'), values: dmcrRows },
           { range: quoteSheetRange('ROLE_SCM', 'A1'), values: scmRows },
           { range: quoteSheetRange('Detail_Part', 'A1'), values: detailPartRows },
           { range: quoteSheetRange('PA_Per_Jam', 'A1'), values: hourlyRows },
@@ -2170,6 +2204,110 @@ export async function syncAllDataToSingleSpreadsheet(
     }
   );
 
+  // --- Style Sheet 4b: DMCR ---
+  const dmcrSheetId = existingTitles.get('DMCR');
+  styleDataSheet(
+    'DMCR',
+    dmcrRows,
+    [105, 115, 88, 92, 96, 250, 175, 270],
+    {
+      centerCols: [0, 2, 3, 4],
+      boldCols: [1],
+      headerSegments: [
+        { startCol: 0, endCol: 2, bg: SHEET_COLORS.navy },
+        { startCol: 2, endCol: 3, bg: SHEET_COLORS.headerCrimson },
+        { startCol: 3, endCol: 4, bg: SHEET_COLORS.headerEmerald },
+        { startCol: 4, endCol: 5, bg: SHEET_COLORS.headerIndigo },
+        { startCol: 5, endCol: 8, bg: SHEET_COLORS.headerTeal },
+      ],
+      perRowStyler: (r, row) => {
+        if (dmcrSheetId === undefined) return;
+        const entry = dmcrEntries[r - 1];
+        if (!entry) return;
+        const st = String(row[4] ?? '').toUpperCase();
+        const statusStyle =
+          st === 'B1'
+            ? { bg: SHEET_COLORS.amberBg, fg: SHEET_COLORS.amberText, rowSoft: SHEET_COLORS.rowAmberSoft }
+            : st === 'BS'
+            ? { bg: SHEET_COLORS.violetBg, fg: SHEET_COLORS.violetText, rowSoft: SHEET_COLORS.rowVioletSoft }
+            : st === 'B0' || st === 'B2' || st === 'B3'
+            ? { bg: SHEET_COLORS.redBg, fg: SHEET_COLORS.redText, rowSoft: SHEET_COLORS.rowRedSoft }
+            : { bg: SHEET_COLORS.skyBg, fg: SHEET_COLORS.skyText, rowSoft: SHEET_COLORS.rowSkySoft };
+
+        if (entry.isOngoingOnThisDay) {
+          formatRequests.push(
+            makeCellStyleRequest(dmcrSheetId, r, r + 1, 0, 8, {
+              bg: statusStyle.rowSoft,
+              fg: SHEET_COLORS.slateText,
+              fontSize: 10,
+            })
+          );
+          formatRequests.push(
+            makeCellStyleRequest(dmcrSheetId, r, r + 1, 1, 2, {
+              bg: statusStyle.rowSoft,
+              fg: statusStyle.fg,
+              bold: true,
+            })
+          );
+        } else {
+          const unitBadge =
+            entry.fleetGroup === 'PMSC'
+              ? { bg: SHEET_COLORS.blueBg, fg: SHEET_COLORS.blueText }
+              : entry.fleetGroup === 'PMVV'
+              ? { bg: SHEET_COLORS.tealBg, fg: SHEET_COLORS.tealText }
+              : { bg: SHEET_COLORS.slateSoft, fg: SHEET_COLORS.slateText };
+
+          formatRequests.push(
+            makeCellStyleRequest(dmcrSheetId, r, r + 1, 1, 2, {
+              bg: unitBadge.bg,
+              fg: unitBadge.fg,
+              bold: true,
+            })
+          );
+          if (entry.isCompletedOnThisDay) {
+            formatRequests.push(
+              makeCellStyleRequest(dmcrSheetId, r, r + 1, 3, 4, {
+                bg: SHEET_COLORS.greenBg,
+                fg: SHEET_COLORS.greenText,
+                bold: true,
+                hAlign: 'CENTER',
+              })
+            );
+          }
+        }
+
+        formatRequests.push(
+          makeCellStyleRequest(dmcrSheetId, r, r + 1, 4, 5, {
+            bg: statusStyle.bg,
+            fg: statusStyle.fg,
+            bold: true,
+            hAlign: 'CENTER',
+          })
+        );
+      },
+      afterGridStyled: () => {
+        if (dmcrSheetId === undefined) return;
+        for (let i = 0; i < dmcrEntries.length - 1; i++) {
+          if (dmcrEntries[i].tanggal !== dmcrEntries[i + 1].tanggal) {
+            const rowIdx = i + 1;
+            formatRequests.push({
+              updateBorders: {
+                range: {
+                  sheetId: dmcrSheetId,
+                  startRowIndex: rowIdx,
+                  endRowIndex: rowIdx + 1,
+                  startColumnIndex: 0,
+                  endColumnIndex: 8,
+                },
+                bottom: { style: 'SOLID_MEDIUM', color: SHEET_COLORS.dividerSlate },
+              },
+            });
+          }
+        }
+      },
+    }
+  );
+
   // --- Style Sheet 4: ROLE_SCM ---
   const scmSheetId = existingTitles.get('ROLE_SCM');
   styleDataSheet(
@@ -2479,6 +2617,7 @@ export async function syncAllDataToSingleSpreadsheet(
       activeBd: bdRecords.length,
       rfuHistory: rfuHistory.length,
       rekapBdRfu: rekapCombined.length,
+      dmcrRows: dmcrEntries.length,
       scmRows: scmRows.length - 1,
       detailPartRows: detailPartRows.length - 1,
       hourlyRows: hourlyRows.length - 1,
