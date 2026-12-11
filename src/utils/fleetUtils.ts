@@ -720,7 +720,7 @@ export function buildWhatsappReport(
         const bdKet = rec.keterangan?.trim() ? rec.keterangan.trim() : '-';
         const lok = rec.lokasi?.trim() ? rec.lokasi.trim() : '-';
         lines.push(
-          `${idx + 1}. *${rec.unitCode}* [${rec.status}] | Estimasi Ready: ${etr}${etrKet}`
+          `${idx + 1}. *${rec.unitCode}* [${rec.status}] | Estimasi : ${etr}${etrKet}`
         );
         lines.push(`   • Breakdown: ${bdKet}`);
         lines.push(`   • Lokasi: ${lok}`);
