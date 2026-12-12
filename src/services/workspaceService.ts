@@ -5,7 +5,6 @@ import {
   deleteDoc,
   deleteField,
   doc,
-  enableNetwork,
   getDoc,
   getDocFromServer,
   getDocs,
@@ -20,13 +19,16 @@ import {
 } from 'firebase/firestore';
 import { INITIAL_FLEET_UNITS, normalizePartStatus } from '../data/initialUnits';
 import {
+  auth,
   BLUEPRINT_LIMITS,
   BOOTSTRAPPED_ADMIN_EMAIL,
   db,
   DEFAULT_WORKSPACE_ID,
   DEFAULT_WORKSPACE_NAME,
+  FirestoreErrorInfo,
   handleFirestoreError,
   hashNormalizedEmail,
+  isRecoverableWatchStreamError,
   OperationType,
   sanitizeDisplayName,
   sanitizeId,
@@ -995,6 +997,29 @@ function dispatchSnapshotError(
   path: string,
   onError?: (err: Error) => void
 ): void {
+  if (isRecoverableWatchStreamError(error)) {
+    const errInfo: FirestoreErrorInfo = {
+      error: error instanceof Error ? error.message : String(error),
+      authInfo: {
+        userId: auth.currentUser?.uid,
+        email: auth.currentUser?.email,
+        emailVerified: auth.currentUser?.emailVerified,
+        isAnonymous: auth.currentUser?.isAnonymous,
+        tenantId: auth.currentUser?.tenantId,
+        providerInfo:
+          auth.currentUser?.providerData?.map((provider) => ({
+            providerId: provider.providerId,
+            email: provider.email,
+          })) || [],
+      },
+      operationType: OperationType.GET,
+      path,
+    };
+    if (onError) {
+      onError(new Error(JSON.stringify(errInfo)));
+    }
+    return;
+  }
   try {
     handleFirestoreError(error, OperationType.GET, path);
   } catch (wrapped) {
@@ -2141,8 +2166,6 @@ export async function forceRefreshWorkspaceFromServer(
     hourlyMonths?: string[];
   }
 ): Promise<ForceRefreshWorkspaceResult> {
-  await enableNetwork(db);
-
   const result: ForceRefreshWorkspaceResult = {
     rfuByMonth: {},
     hourlyByMonth: {},
@@ -2285,7 +2308,6 @@ export async function fetchActiveBoardSnapshotFromServer(
   scmTracking?: Record<string, ScmPartTrackingRecord>;
   lastEditorName?: string;
 }> {
-  await enableNetwork(db);
   const [bdRes, scmRes] = await Promise.all([
     getDocFromServer(doc(db, 'workspaces', workspaceId, 'board', 'activeBd')).catch(() => null),
     getDocFromServer(doc(db, 'workspaces', workspaceId, 'board', 'scmTracking')).catch(() => null),

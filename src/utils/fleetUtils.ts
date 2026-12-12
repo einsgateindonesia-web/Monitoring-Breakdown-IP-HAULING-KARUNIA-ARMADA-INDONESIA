@@ -661,7 +661,7 @@ export function buildWhatsappReport(
             `ETR: ${rec.etr.trim()}${rec.etrNote?.trim() ? ` (${rec.etrNote.trim()})` : ''}`
           );
         } else if (rec.etrNote?.trim()) {
-          timeAndPic.push(`Ket. Ready: ${rec.etrNote.trim()}`);
+          timeAndPic.push(`Ket : ${rec.etrNote.trim()}`);
         }
 
         const partLines = getNonEmptyPartLines(rec);

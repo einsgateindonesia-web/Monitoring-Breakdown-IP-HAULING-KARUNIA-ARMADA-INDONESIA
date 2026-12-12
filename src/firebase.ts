@@ -248,6 +248,31 @@ export function isTransientNetworkError(error: unknown): boolean {
   );
 }
 
+export function isRecoverableWatchStreamError(error: unknown): boolean {
+  const raw =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+      ? error
+      : JSON.stringify(error ?? '');
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes('permission') ||
+    lower.includes('insufficient') ||
+    lower.includes('quota')
+  ) {
+    return false;
+  }
+  return (
+    lower.includes('target id already exists') ||
+    lower.includes('already-exists') ||
+    lower.includes('unavailable') ||
+    lower.includes('client is offline') ||
+    lower.includes('aborted') ||
+    lower.includes('internal')
+  );
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
@@ -349,6 +374,7 @@ async function testConnection() {
 void testConnection();
 
 let reconnectPromise: Promise<void> | null = null;
+let lastReconnectAttemptMs = 0;
 
 export async function reconnectFirestoreNetwork(): Promise<void> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -357,6 +383,11 @@ export async function reconnectFirestoreNetwork(): Promise<void> {
   if (reconnectPromise) {
     return reconnectPromise;
   }
+  const now = Date.now();
+  if (now - lastReconnectAttemptMs < 8_000) {
+    return;
+  }
+  lastReconnectAttemptMs = now;
   reconnectPromise = enableNetwork(db)
     .catch(() => {})
     .finally(() => {
@@ -394,10 +425,7 @@ export async function probeFirestoreConnection(workspaceId: string): Promise<{
   }
   try {
     await Promise.race([
-      (async () => {
-        await enableNetwork(db);
-        await getDocFromServer(doc(db, 'workspaces', workspaceId));
-      })(),
+      getDocFromServer(doc(db, 'workspaces', workspaceId)),
       new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error('timeout probing firestore')), 8_000)
       ),

@@ -54,6 +54,7 @@ import {
   DEFAULT_WORKSPACE_ID,
   getCachedWorkspaceAccessToken,
   googleProvider,
+  isRecoverableWatchStreamError,
   isTransientNetworkError,
   parseFirestoreOrAuthError,
   probeFirestoreConnection,
@@ -368,6 +369,12 @@ export default function App() {
     countOfflineOutboxItems(readOfflineOutbox(initialUrlParams.workspaceId))
   );
   const outboxFlushInFlightRef = useRef<boolean>(false);
+  const [listenerEpoch, setListenerEpoch] = useState(0);
+  const snapshotRecoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const snapshotRecoverAttemptsRef = useRef<number>(0);
+  const currentUserRef = useRef<User | null>(currentUser);
+  currentUserRef.current = currentUser;
+  const activeUserUid = currentUser?.uid ?? null;
   const [copiedWa, setCopiedWa] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [localMigrationDismissed, setLocalMigrationDismissed] = useState<boolean>(() =>
@@ -762,6 +769,10 @@ export default function App() {
       scmTimers.clear();
       for (const timer of bdTimers.values()) clearTimeout(timer);
       bdTimers.clear();
+      if (snapshotRecoverTimerRef.current) {
+        clearTimeout(snapshotRecoverTimerRef.current);
+        snapshotRecoverTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -1069,37 +1080,50 @@ export default function App() {
     [isScmOnly]
   );
 
-  const handleSnapshotError = useCallback(
-    (source: string, err: Error) => {
-      const parsed = parseFirestoreOrAuthError(err);
-      const lower = parsed.message.toLowerCase();
-      if (lower.includes('quota')) {
-        setCloudErrorMsg(
-          'Kuota harian database Firestore habis (Quota exceeded). Kuota akan reset besok.'
-        );
-        return;
+  const handleSnapshotError = useCallback((source: string, err: Error) => {
+    const parsed = parseFirestoreOrAuthError(err);
+    const lower = parsed.message.toLowerCase();
+    if (lower.includes('quota')) {
+      setCloudErrorMsg(
+        'Kuota harian database Firestore habis (Quota exceeded). Kuota akan reset besok.'
+      );
+      return;
+    }
+    if (parsed.code === 'permission-denied') {
+      setCloudErrorMsg(
+        `Akses pembacaan Cloud ditolak pada ${source}. Periksa keanggotaan tim Anda.`
+      );
+      return;
+    }
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      if (
+        isRecoverableWatchStreamError(parsed.message) &&
+        !snapshotRecoverTimerRef.current &&
+        snapshotRecoverAttemptsRef.current < 5
+      ) {
+        const attempt = snapshotRecoverAttemptsRef.current + 1;
+        snapshotRecoverAttemptsRef.current = attempt;
+        const delayMs = Math.min(8_000, 900 * Math.pow(2, attempt - 1));
+        snapshotRecoverTimerRef.current = setTimeout(() => {
+          snapshotRecoverTimerRef.current = null;
+          if (!isUnmountedRef.current) {
+            setListenerEpoch((prev) => prev + 1);
+          }
+        }, delayMs);
       }
-      if (parsed.code === 'permission-denied') {
-        setCloudErrorMsg(
-          `Akses pembacaan Cloud ditolak pada ${source}. Periksa keanggotaan tim Anda.`
-        );
-        return;
-      }
-      if (typeof navigator !== 'undefined' && navigator.onLine !== false) {
-        void reconnectFirestoreNetwork().catch(() => {});
-      }
-    },
-    []
-  );
+    }
+  }, []);
 
   // Keep current user's membership/role live across devices
   useEffect(() => {
-    if (!authReady || !currentUser || !membership) return;
-    const isAdminAccount = isBootstrappedAdminUser(currentUser);
+    const userObj = currentUserRef.current;
+    if (!authReady || !activeUserUid || !userObj || !membership) return;
+    const isAdminAccount = isBootstrappedAdminUser(userObj);
     const unsubMember = subscribeCurrentMembership(
       workspaceId,
-      currentUser.uid,
+      activeUserUid,
       (nextMember) => {
+        snapshotRecoverAttemptsRef.current = 0;
         if (!nextMember) {
           if (!isAdminAccount) {
             setMembership(null);
@@ -1122,11 +1146,11 @@ export default function App() {
       (err) => handleSnapshotError('keanggotaan tim', err)
     );
     return () => unsubMember();
-  }, [authReady, currentUser, membership?.uid, workspaceId, handleSnapshotError]);
+  }, [authReady, activeUserUid, membership?.uid, workspaceId, listenerEpoch, handleSnapshotError]);
 
   // Real-time Board Subscriptions (only when authenticated & member)
   useEffect(() => {
-    if (!authReady || !currentUser || !membership) return;
+    if (!authReady || !activeUserUid || !membership) return;
 
     const initialOutbox = readOfflineOutbox(workspaceId);
     if (countOfflineOutboxItems(initialOutbox) > 0) {
@@ -1137,6 +1161,7 @@ export default function App() {
     const unsubBd = subscribeBoardActiveBd(
       workspaceId,
       (records, meta) => {
+        snapshotRecoverAttemptsRef.current = 0;
         if (meta.rawIdsByUnit) {
           rawBdIdsByUnitRef.current = meta.rawIdsByUnit;
         }
@@ -1211,12 +1236,13 @@ export default function App() {
     };
   }, [
     authReady,
-    currentUser,
+    activeUserUid,
     membership?.uid,
     membership?.role,
     isScmOnly,
     isReadOnlyViewer,
     workspaceId,
+    listenerEpoch,
     mergePendingBdRecords,
     handleSnapshotError,
   ]);
@@ -1350,6 +1376,8 @@ export default function App() {
       }
 
       setCloudErrorMsg(null);
+      snapshotRecoverAttemptsRef.current = 0;
+      setListenerEpoch((prev) => prev + 1);
       showToast(
         `Sinkron berhasil (${fresh.activeBd?.length ?? bdRecords.length} Unit BD aktif sesuai server).`
       );
@@ -1386,12 +1414,20 @@ export default function App() {
   // Real-time Monthly RFU & Hourly Shards Subscriptions (operational members only)
   const rfuSubsRef = useRef<Map<string, Unsubscribe>>(new Map());
   const hourlySubsRef = useRef<Map<string, Unsubscribe>>(new Map());
+  const lastRfuEpochRef = useRef<number>(0);
+  const lastHourlyEpochRef = useRef<number>(0);
 
   useEffect(() => {
-    if (!authReady || !currentUser || !membership || isScmOnly) {
+    if (!authReady || !activeUserUid || !membership || isScmOnly) {
       for (const unsub of rfuSubsRef.current.values()) unsub();
       rfuSubsRef.current.clear();
       return;
+    }
+
+    if (lastRfuEpochRef.current !== listenerEpoch) {
+      lastRfuEpochRef.current = listenerEpoch;
+      for (const unsub of rfuSubsRef.current.values()) unsub();
+      rfuSubsRef.current.clear();
     }
 
     const activeMonths = new Set(boardMeta.rfuMonths);
@@ -1428,20 +1464,27 @@ export default function App() {
     }
   }, [
     authReady,
-    currentUser,
+    activeUserUid,
     membership?.uid,
     membership?.role,
     isScmOnly,
     workspaceId,
+    listenerEpoch,
     boardMeta.rfuMonths,
     handleSnapshotError,
   ]);
 
   useEffect(() => {
-    if (!authReady || !currentUser || !membership || isScmOnly) {
+    if (!authReady || !activeUserUid || !membership || isScmOnly) {
       for (const unsub of hourlySubsRef.current.values()) unsub();
       hourlySubsRef.current.clear();
       return;
+    }
+
+    if (lastHourlyEpochRef.current !== listenerEpoch) {
+      lastHourlyEpochRef.current = listenerEpoch;
+      for (const unsub of hourlySubsRef.current.values()) unsub();
+      hourlySubsRef.current.clear();
     }
 
     const activeMonths = new Set(boardMeta.hourlyMonths);
@@ -1476,11 +1519,12 @@ export default function App() {
     }
   }, [
     authReady,
-    currentUser,
+    activeUserUid,
     membership?.uid,
     membership?.role,
     isScmOnly,
     workspaceId,
+    listenerEpoch,
     boardMeta.hourlyMonths,
     shiftDate,
     handleSnapshotError,
