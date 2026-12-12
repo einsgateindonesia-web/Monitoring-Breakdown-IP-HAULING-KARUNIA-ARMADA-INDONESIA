@@ -2321,6 +2321,56 @@ export async function forceRefreshWorkspaceFromServer(
   return result;
 }
 
+export async function fetchActiveBoardSnapshotFromServer(
+  workspaceId: string
+): Promise<{
+  activeBd?: BreakdownRecord[];
+  activeBdIdsByUnit?: Record<string, string[]>;
+  scmTracking?: Record<string, ScmPartTrackingRecord>;
+  lastEditorName?: string;
+}> {
+  await enableNetwork(db);
+  const [bdRes, scmRes] = await Promise.all([
+    getDocFromServer(doc(db, 'workspaces', workspaceId, 'board', 'activeBd')).catch(() => null),
+    getDocFromServer(doc(db, 'workspaces', workspaceId, 'board', 'scmTracking')).catch(() => null),
+  ]);
+
+  const out: {
+    activeBd?: BreakdownRecord[];
+    activeBdIdsByUnit?: Record<string, string[]>;
+    scmTracking?: Record<string, ScmPartTrackingRecord>;
+    lastEditorName?: string;
+  } = {};
+
+  if (bdRes?.exists()) {
+    const data = bdRes.data();
+    const rawRecords = (data.records ?? {}) as Record<string, BreakdownRecord>;
+    out.activeBd = parseActiveBdSnapshotMap(rawRecords);
+    out.activeBdIdsByUnit = collectActiveBdIdsByUnit(rawRecords);
+    if (typeof data.updatedByName === 'string') {
+      out.lastEditorName = data.updatedByName;
+    }
+  }
+
+  if (scmRes) {
+    if (!scmRes.exists()) {
+      out.scmTracking = {};
+    } else {
+      const data = scmRes.data();
+      const rawRecords = (data.records ?? {}) as Record<string, ScmPartTrackingRecord>;
+      const cleanedMap: Record<string, ScmPartTrackingRecord> = {};
+      for (const [k, v] of Object.entries(rawRecords)) {
+        if (v && typeof v === 'object') {
+          cleanedMap[k] = cleanScmTrackingRecord(v);
+        }
+      }
+      out.scmTracking = cleanedMap;
+    }
+  }
+
+  return out;
+}
+
 export async function migrateLocalSnapshotToCloud(
   workspaceId: string,
   localData: {

@@ -20,7 +20,7 @@ const firestoreDatabaseId =
   (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
   'ai-studio-fleetbdopsmonito-8b5955b7-cbb3-4d59-bf9a-9650e1e2f2e5';
 
-const LEGACY_CACHE_CLEANED_KEY = 'fleetbd_memcache_migrated_v2';
+const LEGACY_CACHE_CLEANED_KEY = 'fleetbd_memcache_migrated_v3';
 
 async function deleteLegacyFirestoreIndexedDbs(): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
@@ -71,7 +71,7 @@ try {
     app,
     {
       localCache: memoryLocalCache(),
-      experimentalAutoDetectLongPolling: true,
+      experimentalForceLongPolling: true,
     },
     firestoreDatabaseId
   );
@@ -80,7 +80,7 @@ try {
     dbInstance = initializeFirestore(
       app,
       {
-        experimentalAutoDetectLongPolling: true,
+        experimentalForceLongPolling: true,
       },
       firestoreDatabaseId
     );
@@ -397,8 +397,15 @@ export async function probeFirestoreConnection(workspaceId: string): Promise<{
     };
   }
   try {
-    await enableNetwork(db);
-    await getDocFromServer(doc(db, 'workspaces', workspaceId));
+    await Promise.race([
+      (async () => {
+        await enableNetwork(db);
+        await getDocFromServer(doc(db, 'workspaces', workspaceId));
+      })(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('timeout probing firestore')), 8_000)
+      ),
+    ]);
     return { ok: true };
   } catch (err) {
     const parsed = parseFirestoreOrAuthError(err);

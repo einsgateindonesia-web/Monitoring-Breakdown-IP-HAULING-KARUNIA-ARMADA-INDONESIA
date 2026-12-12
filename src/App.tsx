@@ -82,6 +82,7 @@ import {
   deleteRfuRecordCloud,
   deleteScmTrackingRecordCloud,
   ensureWorkspaceForBootstrappedAdmin,
+  fetchActiveBoardSnapshotFromServer,
   fetchMembership,
   fetchWorkspaceInfo,
   findOversizedRfuShards,
@@ -355,6 +356,8 @@ export default function App() {
   const scmCacheRef = useRef<boolean>(false);
   const metaCacheRef = useRef<boolean>(false);
   const rawBdIdsByUnitRef = useRef<Record<string, string[]>>({});
+  const hasPendingCloudWritesRef = useRef<boolean>(false);
+  const activeSessionReadyRef = useRef<boolean>(false);
   const [copiedWa, setCopiedWa] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [localMigrationDismissed, setLocalMigrationDismissed] = useState<boolean>(() =>
@@ -488,10 +491,27 @@ export default function App() {
     setIsCloudCacheOnly(cacheOnly);
   }, [isScmOnly]);
 
+  useEffect(() => {
+    hasPendingCloudWritesRef.current = hasPendingCloudWrites;
+  }, [hasPendingCloudWrites]);
+
+  useEffect(() => {
+    activeSessionReadyRef.current = Boolean(authReady && currentUser && membership);
+  }, [authReady, currentUser, membership]);
+
   const runCloudTask = useCallback(
     (task: Promise<unknown>) => {
       inFlightWritesRef.current += 1;
+      hasPendingCloudWritesRef.current = true;
       setHasPendingCloudWrites(true);
+      let settled = false;
+      const writeWatchdog = setTimeout(() => {
+        if (settled) return;
+        setCloudSyncStallMsg((prev) =>
+          prev ||
+          'Pengiriman ke server Cloud melebihi 12 detik. Periksa sinyal atau klik Cek / Sinkron Ulang.'
+        );
+      }, 12_000);
       task
         .catch((err) => {
           if (isTransientNetworkError(err)) {
@@ -523,6 +543,8 @@ export default function App() {
           showToast(msg);
         })
         .finally(() => {
+          settled = true;
+          clearTimeout(writeWatchdog);
           inFlightWritesRef.current = Math.max(0, inFlightWritesRef.current - 1);
           recomputePendingSync();
         });
@@ -571,11 +593,52 @@ export default function App() {
     if (typeof window === 'undefined') return;
     let lastWakeMs = 0;
     let hiddenAtMs = 0;
+    const syncForegroundFromServer = () => {
+      if (
+        !activeSessionReadyRef.current ||
+        inFlightWritesRef.current > 0 ||
+        hasPendingCloudWritesRef.current
+      ) {
+        return;
+      }
+      void fetchActiveBoardSnapshotFromServer(workspaceId)
+        .then((fresh) => {
+          if (
+            inFlightWritesRef.current > 0 ||
+            hasPendingCloudWritesRef.current ||
+            isUnmountedRef.current
+          ) {
+            return;
+          }
+          if (fresh.activeBdIdsByUnit) {
+            rawBdIdsByUnitRef.current = fresh.activeBdIdsByUnit;
+          }
+          if (fresh.activeBd !== undefined) {
+            setBdRecords(fresh.activeBd);
+          }
+          if (fresh.scmTracking !== undefined) {
+            setScmTrackingMap(fresh.scmTracking);
+          }
+          if (fresh.lastEditorName) {
+            setLastEditorName(fresh.lastEditorName);
+          }
+        })
+        .catch(() => {});
+    };
     const wakeStream = (forceReconnect = false) => {
       const now = Date.now();
       if (!forceReconnect && now - lastWakeMs < 15_000) return;
       lastWakeMs = now;
-      void reconnectFirestoreNetwork().catch(() => {});
+      if (
+        (forceReconnect || inFlightWritesRef.current === 0) &&
+        !hasPendingCloudWritesRef.current
+      ) {
+        void reconnectFirestoreNetwork()
+          .catch(() => {})
+          .finally(() => {
+            syncForegroundFromServer();
+          });
+      }
     };
     const handleOnline = () => {
       setIsBrowserOnline(true);
@@ -595,8 +658,14 @@ export default function App() {
       if (document.visibilityState === 'visible' && navigator.onLine !== false) {
         const awayMs = hiddenAtMs > 0 ? Date.now() - hiddenAtMs : 0;
         hiddenAtMs = 0;
-        if (awayMs >= 5_000) {
+        if (awayMs >= 30_000) {
           wakeStream(false);
+        } else if (awayMs >= 8_000) {
+          const now = Date.now();
+          if (now - lastWakeMs >= 15_000) {
+            lastWakeMs = now;
+            syncForegroundFromServer();
+          }
         }
       }
     };
@@ -608,7 +677,7 @@ export default function App() {
       window.removeEventListener('offline', handleOffline);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, []);
+  }, [workspaceId]);
 
   // Auth listener (registered once per workspaceId)
   useEffect(() => {
@@ -890,7 +959,14 @@ export default function App() {
     const markHealthySnapshot = (fromCache?: boolean) => {
       if (!fromCache) {
         streamRetryCountRef.current = 0;
-        if (inFlightWritesRef.current === 0) {
+        if (
+          inFlightWritesRef.current === 0 &&
+          !fleetPendingRef.current &&
+          !activeBdPendingRef.current &&
+          !scmPendingRef.current &&
+          !metaPendingRef.current &&
+          rfuPendingMonthsRef.current.size === 0
+        ) {
           setCloudSyncStallMsg(null);
         }
       }
@@ -999,11 +1075,20 @@ export default function App() {
       unsubAudit();
       unsubSheetConfig();
       unsubInSync();
+      fleetPendingRef.current = false;
+      activeBdPendingRef.current = false;
+      scmPendingRef.current = false;
+      metaPendingRef.current = false;
+      fleetCacheRef.current = false;
+      activeBdCacheRef.current = false;
+      scmCacheRef.current = false;
+      metaCacheRef.current = false;
     };
   }, [
     authReady,
     currentUser,
-    membership,
+    membership?.uid,
+    membership?.role,
     isScmOnly,
     isReadOnlyViewer,
     workspaceId,
@@ -1063,7 +1148,7 @@ export default function App() {
       cancelled = true;
       clearTimeout(stallTimer);
     };
-  }, [hasPendingCloudWrites, isBrowserOnline, authReady, currentUser, membership, workspaceId, showToast]);
+  }, [hasPendingCloudWrites, isBrowserOnline, authReady, currentUser, membership?.uid, workspaceId, showToast]);
 
   const handleForceCloudSync = useCallback(async () => {
     setCheckingCloudSync(true);
@@ -1145,11 +1230,22 @@ export default function App() {
           `Sinkron berhasil (${fresh.activeBd?.length ?? bdRecords.length} Unit BD aktif sesuai server).`
         );
       } else {
+        await reconnectFirestoreNetwork().catch(() => {});
         setCloudSyncStallMsg(
-          'Data server diperbarui; sebagian antrean masih dikirim di latar belakang. Coba muat ulang jika masih tertahan.'
+          'Data server diperbarui; sebagian perubahan lokal masih tertahan. Periksa koneksi/kuota atau klik Reset Cache Lokal jika macet.'
         );
         showToast('Data terbaru dari server sudah ditarik.');
       }
+    } catch (err) {
+      const parsed = parseFirestoreOrAuthError(err);
+      const lower = parsed.message.toLowerCase();
+      const msg = lower.includes('quota')
+        ? 'Kuota harian database Firestore habis (Quota exceeded). Data akan reset besok.'
+        : parsed.message
+        ? `Gagal sinkron ke server Cloud: ${parsed.message}`
+        : 'Gagal menarik data terbaru dari server Cloud.';
+      setCloudSyncStallMsg(msg);
+      showToast(msg);
     } finally {
       setCheckingCloudSync(false);
     }
@@ -1261,7 +1357,8 @@ export default function App() {
   }, [
     authReady,
     currentUser,
-    membership,
+    membership?.uid,
+    membership?.role,
     isScmOnly,
     workspaceId,
     boardMeta.rfuMonths,
@@ -1309,7 +1406,8 @@ export default function App() {
   }, [
     authReady,
     currentUser,
-    membership,
+    membership?.uid,
+    membership?.role,
     isScmOnly,
     workspaceId,
     boardMeta.hourlyMonths,
