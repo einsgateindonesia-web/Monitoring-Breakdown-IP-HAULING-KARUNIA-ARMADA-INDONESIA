@@ -321,7 +321,6 @@ export default function App() {
   const [sheetSyncErrorMsg, setSheetSyncErrorMsg] = useState<string | null>(null);
   const [sheetPullPreview, setSheetPullPreview] = useState<SheetPullDiffPreview | null>(null);
   const lastAutoPushedMutationMsRef = useRef<number>(0);
-  const catchupInspectingRef = useRef<boolean>(false);
   const sheetPushInFlightRef = useRef<boolean>(false);
   const sheetPushQueuedRef = useRef<boolean>(false);
   const isUnmountedRef = useRef<boolean>(false);
@@ -1504,6 +1503,7 @@ export default function App() {
   useEffect(() => {
     if (
       !authReady ||
+      workspaceLoading ||
       !currentUser ||
       !membership ||
       isScmOnly ||
@@ -1518,9 +1518,17 @@ export default function App() {
     let running = false;
 
     const inspectOnce = async () => {
-      if (cancelled || running) return;
+      if (cancelled || running || sheetPushInFlightRef.current) return;
       const snap = latestBoardSnapshotRef.current;
-      if (snap.sheetModalOpen) return;
+      if (snap.sheetModalOpen || snap.hasPendingCloudWrites) return;
+      const preSyncedMs = snap.sheetLastSyncedAt
+        ? Date.parse(snap.sheetLastSyncedAt)
+        : 0;
+      const isCloudAheadBeforeInspect =
+        !snap.sheetLastSyncedAt || snap.latestCloudMutationMs > preSyncedMs + 2000;
+      if (autoPushSheets && isBrowserOnline && isCloudAheadBeforeInspect) {
+        return;
+      }
       const token = getCachedWorkspaceAccessToken();
       if (!appsScriptBridgeUrl && !token) return;
 
@@ -1539,30 +1547,32 @@ export default function App() {
           scmTrackingMap: snap.scmTrackingMap,
         });
         if (!cancelled) {
+          const latestSnap = latestBoardSnapshotRef.current;
+          const latestSyncedMs = latestSnap.sheetLastSyncedAt
+            ? Date.parse(latestSnap.sheetLastSyncedAt)
+            : 0;
+          const isCloudNewer =
+            !latestSnap.sheetLastSyncedAt ||
+            latestSnap.latestCloudMutationMs > latestSyncedMs + 2000;
           setSheetSyncErrorMsg(null);
-          setSheetPullPreview(preview.totalChanges > 0 ? preview : null);
           if (
-            preview.totalChanges === 0 &&
             autoPushSheets &&
             isBrowserOnline &&
-            !snap.hasPendingCloudWrites
+            (latestSnap.hasPendingCloudWrites || isCloudNewer)
           ) {
-            const lastSyncedMs = snap.sheetLastSyncedAt
-              ? Date.parse(snap.sheetLastSyncedAt)
-              : 0;
-            const isCloudNewer =
-              !snap.sheetLastSyncedAt ||
-              snap.latestCloudMutationMs > lastSyncedMs + 8000;
+            setSheetPullPreview(null);
             if (
-              isCloudNewer &&
-              snap.latestCloudMutationMs > lastAutoPushedMutationMsRef.current
+              !latestSnap.hasPendingCloudWrites &&
+              latestSnap.latestCloudMutationMs > lastAutoPushedMutationMsRef.current
             ) {
               lastAutoPushedMutationMsRef.current = Math.max(
                 lastAutoPushedMutationMsRef.current,
-                snap.latestCloudMutationMs || Date.now()
+                latestSnap.latestCloudMutationMs || Date.now()
               );
               triggerSheetAutoSync();
             }
+          } else {
+            setSheetPullPreview(preview.totalChanges > 0 ? preview : null);
           }
         }
       } catch (err) {
@@ -1603,6 +1613,7 @@ export default function App() {
     };
   }, [
     authReady,
+    workspaceLoading,
     currentUser,
     membership,
     isScmOnly,
@@ -1623,8 +1634,8 @@ export default function App() {
     }
   }, [hasAppsScriptBridge, sheetAutoSyncState]);
 
-  // Reactive catch-up sync: automatically push Firestore changes from mobile/teammates/Tim SCM
-  // to Google Spreadsheet after verifying no un-pulled edits are waiting in Sheets.
+  // Reactive catch-up sync: automatically push newer Firestore/Web changes from any device
+  // (HP, laptop lain, atau Tim SCM) to Google Spreadsheet without being blocked by stale Sheet rows.
   useEffect(() => {
     if (
       !authReady ||
@@ -1648,88 +1659,36 @@ export default function App() {
     ) {
       return;
     }
-    if (sheetPullPreview && sheetPullPreview.totalChanges > 0) return;
 
     const lastSyncedMs = sheetLastSyncedAt ? Date.parse(sheetLastSyncedAt) : 0;
     const isCloudNewer =
-      !sheetLastSyncedAt || latestCloudMutationMs > lastSyncedMs + 8000;
+      !sheetLastSyncedAt || latestCloudMutationMs > lastSyncedMs + 2000;
     if (!isCloudNewer) return;
     if (latestCloudMutationMs <= lastAutoPushedMutationMsRef.current) return;
 
     let cancelled = false;
-    const timer = setTimeout(async () => {
-      if (cancelled || catchupInspectingRef.current || sheetPushInFlightRef.current) return;
+    const timer = setTimeout(() => {
+      if (cancelled || sheetPushInFlightRef.current) return;
       const snap = latestBoardSnapshotRef.current;
-      if (snap.sheetModalOpen) return;
+      if (snap.sheetModalOpen || snap.hasPendingCloudWrites) return;
       const freshLastSyncedMs = snap.sheetLastSyncedAt
         ? Date.parse(snap.sheetLastSyncedAt)
         : 0;
       if (
         snap.sheetLastSyncedAt &&
-        snap.latestCloudMutationMs <= freshLastSyncedMs + 8000
+        snap.latestCloudMutationMs <= freshLastSyncedMs + 2000
       ) {
         return;
       }
       const token = getCachedWorkspaceAccessToken();
       if (!appsScriptBridgeUrl && !token) return;
 
-      if (autoCheckSheets) {
-        catchupInspectingRef.current = true;
-        try {
-          const preview = await inspectSpreadsheetChanges({
-            accessToken: token ?? undefined,
-            appsScriptUrl: appsScriptBridgeUrl || undefined,
-            appsScriptSecret: appsScriptBridgeSecret,
-            spreadsheetId: sheetSpreadsheetId,
-            isOwnerOrAdmin: snap.isOwnerOrAdmin,
-            masterUnits: snap.masterUnits,
-            bdRecords: snap.bdRecords,
-            rfuHistory: snap.rfuHistory,
-            hourlyOverrides: snap.hourlyOverrides,
-            scmTrackingMap: snap.scmTrackingMap,
-          });
-          if (cancelled) return;
-          setSheetSyncErrorMsg(null);
-          if (preview.totalChanges > 0) {
-            setSheetPullPreview(preview);
-            return;
-          }
-        } catch (err) {
-          if (
-            !appsScriptBridgeUrl &&
-            err instanceof SheetsApiError &&
-            (err.status === 401 || err.status === 403)
-          ) {
-            setCachedWorkspaceAccessToken(null);
-            if (!cancelled) {
-              setHasSheetToken(false);
-              setSheetAutoSyncState('NEEDS_AUTH');
-              setSheetSyncErrorMsg(
-                'Izin akses Google Sheets kedaluwarsa atau belum dicentang.'
-              );
-            }
-          } else if (!cancelled) {
-            const msg =
-              err instanceof Error
-                ? err.message
-                : 'Gagal mengecek Spreadsheet sebelum auto-sync.';
-            setSheetSyncErrorMsg(msg);
-            setSheetAutoSyncState('ERROR');
-          }
-          return;
-        } finally {
-          catchupInspectingRef.current = false;
-        }
-      }
-
-      if (!cancelled) {
-        lastAutoPushedMutationMsRef.current = Math.max(
-          lastAutoPushedMutationMsRef.current,
-          snap.latestCloudMutationMs || Date.now()
-        );
-        triggerSheetAutoSync();
-      }
-    }, 15_000);
+      lastAutoPushedMutationMsRef.current = Math.max(
+        lastAutoPushedMutationMsRef.current,
+        snap.latestCloudMutationMs || Date.now()
+      );
+      triggerSheetAutoSync();
+    }, 4_000);
 
     return () => {
       cancelled = true;
@@ -1744,16 +1703,14 @@ export default function App() {
     isReadOnlyViewer,
     sheetSpreadsheetId,
     appsScriptBridgeUrl,
-    appsScriptBridgeSecret,
     sheetLastSyncedAt,
     latestCloudMutationMs,
     autoPushSheets,
-    autoCheckSheets,
     isBrowserOnline,
     hasEffectiveSheetAuth,
     sheetModalOpen,
     sheetAutoSyncState,
-    sheetPullPreview,
+    activeWriteCount,
     triggerSheetAutoSync,
   ]);
 
@@ -1848,6 +1805,7 @@ export default function App() {
         });
         if (!isUnmountedRef.current) {
           setSheetSyncErrorMsg(null);
+          setSheetPullPreview(null);
           setSheetAutoSyncState('SYNCED');
         }
       } catch (err) {
@@ -3913,6 +3871,47 @@ export default function App() {
             </button>
           </div>
         )}
+
+        {/* Clear reminder when Web edits need browser Sheets authorization or Bridge setup */}
+        {!isScmOnly &&
+          !isReadOnlyViewer &&
+          sheetConfig &&
+          autoPushSheets &&
+          !hasEffectiveSheetAuth && (
+            <div
+              role="status"
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-md text-xs text-amber-950 dark:text-amber-200"
+            >
+              <div className="min-w-0 leading-relaxed">
+                <strong>Perubahan di Web belum terkirim ke Google Spreadsheet:</strong>{' '}
+                <span>
+                  Izin sesi Google Sheets di browser ini reset setelah halaman dimuat ulang. Klik{' '}
+                  <strong>Aktifkan Auto-Sync Sheet</strong> untuk mengirim sekarang, atau pasang{' '}
+                  <strong>Bridge Tanpa Login</strong> agar otomatis tanpa perlu otorisasi ulang.
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleQuickAuthorizeAutoSync()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded cursor-pointer whitespace-nowrap"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Aktifkan Auto-Sync Sheet</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSheetModalInitialTab('PUSH');
+                    setSheetModalOpen(true);
+                  }}
+                  className="px-2.5 py-1 text-xs font-medium text-amber-950 dark:text-amber-200 bg-white dark:bg-slate-900 hover:bg-amber-100 dark:hover:bg-amber-950 border border-amber-300 dark:border-amber-700 rounded cursor-pointer whitespace-nowrap"
+                >
+                  Pasang Bridge Tanpa Login
+                </button>
+              </div>
+            </div>
+          )}
 
         {/* Visible Spreadsheet sync error strip with quick retry */}
         {!isScmOnly &&

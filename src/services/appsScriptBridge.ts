@@ -75,7 +75,7 @@ async function callAppsScriptBridge<T>(
 
   let res: Response;
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timeoutId = controller ? setTimeout(() => controller.abort(), 55_000) : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 120_000) : null;
   try {
     // Use text/plain;charset=utf-8 to send a simple POST without triggering a CORS preflight
     // (Google Apps Script Web Apps reject OPTIONS preflight requests).
@@ -96,7 +96,7 @@ async function callAppsScriptBridge<T>(
       (err as { name?: unknown }).name === 'AbortError';
     throw new AppsScriptBridgeError(
       isAbort
-        ? 'Sinkronisasi ke Google Apps Script melebihi batas waktu (55 detik). Coba tekan "Ulangi" atau perbarui kode Bridge v4 di menu Link Spreadsheet.'
+        ? 'Sinkronisasi ke Google Apps Script melebihi batas waktu (120 detik). Coba tekan "Ulangi" atau perbarui kode Bridge v5 di menu Link Spreadsheet.'
         : 'Gagal menghubungi Google Apps Script Web App. Periksa koneksi internet dan pastikan URL /exec sudah dideploy dengan akses "Siapa saja (Anyone)".',
       isAbort ? 408 : 0
     );
@@ -275,7 +275,7 @@ function doGet() {
   return jsonOut_({
     ok: true,
     service: 'IP_HAULING_KAI_SHEETS_BRIDGE',
-    version: 4
+    version: 5
   });
 }
 
@@ -693,13 +693,15 @@ function writeDataSheet_(ss, cfg, rekapRowMeta, dmcrRowMeta, targetPaPct) {
   var dividerA1s = [];
 
   if (cfg.title === 'Rekap_BD_RFU' && rekapRowMeta.length > 1) {
-    for (var i = 0; i < rekapRowMeta.length - 1; i++) {
+    var rStart = Math.max(0, rekapRowMeta.length - 120);
+    for (var i = rStart; i < rekapRowMeta.length - 1; i++) {
       if (rekapRowMeta[i].tanggalBd !== rekapRowMeta[i + 1].tanggalBd) {
         dividerA1s.push('A' + (i + 2) + ':' + endColLetter + (i + 2));
       }
     }
   } else if (cfg.title === 'DMCR' && dmcrRowMeta && dmcrRowMeta.length > 1) {
-    for (var di = 0; di < dmcrRowMeta.length - 1; di++) {
+    var dStart = Math.max(0, dmcrRowMeta.length - 120);
+    for (var di = dStart; di < dmcrRowMeta.length - 1; di++) {
       if (dmcrRowMeta[di].tanggal !== dmcrRowMeta[di + 1].tanggal) {
         dividerA1s.push('A' + (di + 2) + ':' + endColLetter + (di + 2));
       }

@@ -93,7 +93,7 @@ async function sheetsFetch<T>(
   options: RequestInit = {}
 ): Promise<T> {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timeoutId = controller ? setTimeout(() => controller.abort(), 45_000) : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 90_000) : null;
   let res: Response;
   try {
     res = await fetch(url, {
@@ -113,7 +113,7 @@ async function sheetsFetch<T>(
       (err as { name?: unknown }).name === 'AbortError';
     throw new SheetsApiError(
       isAbort
-        ? 'Koneksi ke Google Sheets melebihi batas waktu (45 detik). Periksa internet lalu ulangi sinkronisasi.'
+        ? 'Koneksi ke Google Sheets melebihi batas waktu (90 detik). Periksa internet lalu ulangi sinkronisasi.'
         : 'Gagal menghubungi server Google Sheets. Periksa koneksi internet Anda.',
       isAbort ? 408 : 0
     );
@@ -1340,6 +1340,7 @@ export async function syncAllDataToSingleSpreadsheet(
       }>;
       perRowStyler?: (rowIdx: number, row: (string | number)[]) => void;
       afterGridStyled?: () => void;
+      newestAtBottom?: boolean;
     }
   ) => {
     const sheetId = existingTitles.get(tabName);
@@ -1454,16 +1455,18 @@ export async function syncAllDataToSingleSpreadsheet(
     }
 
     if (rowCount > 1) {
-      // Zebra stripes on data rows
-      for (let r = 1; r < rowCount; r++) {
-        if (r % 2 === 0) {
-          formatRequests.push(
-            makeCellStyleRequest(sheetId, r, r + 1, 0, colCount, {
-              bg: SHEET_COLORS.zebra,
-              fg: SHEET_COLORS.slateText,
-              fontSize: 10,
-            })
-          );
+      // Zebra stripes on data rows (only for compact sheets so large archives don't generate thousands of repeatCell calls)
+      if (rowCount <= 160) {
+        for (let r = 1; r < rowCount; r++) {
+          if (r % 2 === 0) {
+            formatRequests.push(
+              makeCellStyleRequest(sheetId, r, r + 1, 0, colCount, {
+                bg: SHEET_COLORS.zebra,
+                fg: SHEET_COLORS.slateText,
+                fontSize: 10,
+              })
+            );
+          }
         }
       }
 
@@ -1503,9 +1506,13 @@ export async function syncAllDataToSingleSpreadsheet(
         );
       }
 
-      // Per-row semantic status badges
+      // Per-row semantic status badges (all rows for compact sheets, newest 120 rows for large archives)
       if (opts?.perRowStyler) {
-        for (let r = 1; r < rowCount; r++) {
+        const startRow =
+          rowCount > 160 && opts.newestAtBottom ? Math.max(1, rowCount - 120) : 1;
+        const endRow =
+          rowCount > 160 && !opts.newestAtBottom ? Math.min(rowCount, 121) : rowCount;
+        for (let r = startRow; r < endRow; r++) {
           opts.perRowStyler(r, rows[r]);
         }
       }
@@ -2097,6 +2104,7 @@ export async function syncAllDataToSingleSpreadsheet(
       centerCols: [0, 4, 5, 6, 7],
       rightCols: [2, 3],
       boldCols: [1],
+      newestAtBottom: true,
       headerSegments: [
         { startCol: 0, endCol: 5, bg: SHEET_COLORS.navy },
         { startCol: 5, endCol: 6, bg: SHEET_COLORS.headerEmerald },
@@ -2204,8 +2212,9 @@ export async function syncAllDataToSingleSpreadsheet(
       },
       afterGridStyled: () => {
         if (rekapSheetId === undefined) return;
-        // Draw crisp medium slate divider line whenever TANGGAL changes between rows
-        for (let i = 0; i < rekapCombined.length - 1; i++) {
+        // Draw crisp medium slate divider line whenever TANGGAL changes between rows (recent 120 rows)
+        const startIdx = Math.max(0, rekapCombined.length - 120);
+        for (let i = startIdx; i < rekapCombined.length - 1; i++) {
           if (rekapCombined[i].tanggalBd !== rekapCombined[i + 1].tanggalBd) {
             const rowIdx = i + 1;
             formatRequests.push({
@@ -2235,6 +2244,7 @@ export async function syncAllDataToSingleSpreadsheet(
     {
       centerCols: [0, 2, 3, 4],
       boldCols: [1],
+      newestAtBottom: true,
       headerSegments: [
         { startCol: 0, endCol: 2, bg: SHEET_COLORS.navy },
         { startCol: 2, endCol: 3, bg: SHEET_COLORS.headerCrimson },
@@ -2309,7 +2319,8 @@ export async function syncAllDataToSingleSpreadsheet(
       },
       afterGridStyled: () => {
         if (dmcrSheetId === undefined) return;
-        for (let i = 0; i < dmcrEntries.length - 1; i++) {
+        const startIdx = Math.max(0, dmcrEntries.length - 120);
+        for (let i = startIdx; i < dmcrEntries.length - 1; i++) {
           if (dmcrEntries[i].tanggal !== dmcrEntries[i + 1].tanggal) {
             const rowIdx = i + 1;
             formatRequests.push({
