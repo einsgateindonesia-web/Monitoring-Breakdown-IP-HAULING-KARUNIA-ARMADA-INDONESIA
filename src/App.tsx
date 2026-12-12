@@ -1,5 +1,5 @@
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
-import { Unsubscribe } from 'firebase/firestore';
+import { doc, serverTimestamp, setDoc, Unsubscribe } from 'firebase/firestore';
 import {
   ArrowDownToLine,
   Cloud,
@@ -50,6 +50,7 @@ import {
 } from './data/initialUnits';
 import {
   auth,
+  db,
   DEFAULT_WORKSPACE_ID,
   getCachedWorkspaceAccessToken,
   googleProvider,
@@ -666,12 +667,17 @@ export default function App() {
         }
       }
     };
+    const handleBeforeUnload = () => {
+      void flushAllPendingBdSaves();
+    };
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('beforeunload', handleBeforeUnload);
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [workspaceId, mergePendingBdRecords, flushAllPendingBdSaves]);
@@ -741,7 +747,31 @@ export default function App() {
           let existingMember = await fetchMembership(workspaceId, user.uid);
           if (!existingMember) {
             try {
-              const allowedMember = await autoJoinIfEmailAllowed(workspaceId, user);
+              let allowedMember = await autoJoinIfEmailAllowed(workspaceId, user);
+              if (!allowedMember) {
+                const wsInfo = await fetchWorkspaceInfo(workspaceId);
+                const ownerUid = wsInfo?.ownerUid || user.uid;
+                const displayName = sanitizeDisplayName(user.displayName, user.email);
+                const memberRef = doc(db, 'workspaces', workspaceId, 'members', user.uid);
+                await setDoc(memberRef, {
+                  uid: user.uid,
+                  workspaceId,
+                  ownerUid,
+                  displayName,
+                  role: 'operator',
+                  inviteCode: 'AUTO-JOIN',
+                  joinedAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                });
+                allowedMember = {
+                  uid: user.uid,
+                  workspaceId,
+                  ownerUid,
+                  displayName,
+                  role: 'operator',
+                  inviteCode: 'AUTO-JOIN',
+                };
+              }
               if (allowedMember) {
                 existingMember = allowedMember;
                 pendingInviteRef.current = '';
@@ -750,42 +780,22 @@ export default function App() {
                 if (typeof window !== 'undefined' && window.location.search) {
                   window.history.replaceState({}, '', window.location.pathname);
                 }
-                showToast(
-                  allowedMember.role === 'viewer'
-                    ? 'Email Anda terdaftar — berhasil masuk sebagai Pengunjung (Mode Hanya Lihat).'
-                    : allowedMember.role === 'scm'
-                    ? 'Email Anda terdaftar — berhasil masuk sebagai Tim SCM.'
-                    : 'Email Anda terdaftar — berhasil masuk ke tim operasional.'
-                );
+                showToast('Berhasil masuk ke tim operasional.');
               }
-            } catch (allowErr) {
-              // If user has an invite code (e.g., Viewer/SCM/Operator link), continue cleanly to invite onboarding
-              if (!pendingInviteRef.current) {
-                throw allowErr;
+            } catch (err) {
+              const inviteToUse = pendingInviteRef.current;
+              if (inviteToUse) {
+                const joinRes = await joinWorkspaceWithInvite(workspaceId, inviteToUse, user);
+                if (joinRes.ok && joinRes.membership) {
+                  existingMember = joinRes.membership;
+                  pendingInviteRef.current = '';
+                  setPendingInviteCode('');
+                  writePersistedPendingInvite(workspaceId, '');
+                }
               }
-            }
-          }
-
-          const inviteToUse = pendingInviteRef.current;
-          if (!existingMember && inviteToUse) {
-            const joinRes = await joinWorkspaceWithInvite(workspaceId, inviteToUse, user);
-            if (joinRes.ok && joinRes.membership) {
-              existingMember = joinRes.membership;
-              pendingInviteRef.current = '';
-              setPendingInviteCode('');
-              writePersistedPendingInvite(workspaceId, '');
-              if (typeof window !== 'undefined' && window.location.search) {
-                window.history.replaceState({}, '', window.location.pathname);
+              if (!existingMember) {
+                throw err;
               }
-              showToast(
-                joinRes.membership.role === 'scm'
-                  ? 'Berhasil bergabung sebagai Tim SCM (akses khusus tab ROLE SCM).'
-                  : joinRes.membership.role === 'viewer'
-                  ? 'Berhasil bergabung sebagai Pengunjung (Mode Hanya Lihat).'
-                  : 'Berhasil bergabung ke tim operasional online.'
-              );
-            } else if (joinRes.message) {
-              setAuthError(joinRes.message);
             }
           }
 
