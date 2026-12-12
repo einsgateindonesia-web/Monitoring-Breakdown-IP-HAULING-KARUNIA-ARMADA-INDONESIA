@@ -358,6 +358,10 @@ export default function App() {
   const rawBdIdsByUnitRef = useRef<Record<string, string[]>>({});
   const hasPendingCloudWritesRef = useRef<boolean>(false);
   const activeSessionReadyRef = useRef<boolean>(false);
+  const failedCloudWritesRef = useRef<
+    Array<{ id: string; label: string; run: () => Promise<unknown> }>
+  >([]);
+  const [failedCloudWriteLabels, setFailedCloudWriteLabels] = useState<string[]>([]);
   const [copiedWa, setCopiedWa] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [localMigrationDismissed, setLocalMigrationDismissed] = useState<boolean>(() =>
@@ -500,7 +504,12 @@ export default function App() {
   }, [authReady, currentUser, membership]);
 
   const runCloudTask = useCallback(
-    (task: Promise<unknown>) => {
+    (taskOrFactory: Promise<unknown> | (() => Promise<unknown>), label = 'Perubahan data') => {
+      const factory =
+        typeof taskOrFactory === 'function' ? taskOrFactory : () => taskOrFactory;
+      const isRetryable = typeof taskOrFactory === 'function';
+      const opId = `op-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
       inFlightWritesRef.current += 1;
       hasPendingCloudWritesRef.current = true;
       setHasPendingCloudWrites(true);
@@ -509,15 +518,30 @@ export default function App() {
         if (settled) return;
         setCloudSyncStallMsg((prev) =>
           prev ||
-          'Pengiriman ke server Cloud melebihi 12 detik. Periksa sinyal atau klik Cek / Sinkron Ulang.'
+          `Pengiriman "${label}" ke server Cloud melebihi 12 detik. Data tetap aman di layar.`
         );
       }, 12_000);
-      task
+
+      let promise: Promise<unknown>;
+      try {
+        promise = factory();
+      } catch (syncErr) {
+        promise = Promise.reject(syncErr);
+      }
+
+      promise
         .catch((err) => {
+          if (isRetryable) {
+            failedCloudWritesRef.current = [
+              ...failedCloudWritesRef.current.filter((item) => item.id !== opId),
+              { id: opId, label, run: factory },
+            ];
+            setFailedCloudWriteLabels(failedCloudWritesRef.current.map((item) => item.label));
+          }
           if (isTransientNetworkError(err)) {
             wasOfflineOrPendingRef.current = true;
             setCloudSyncStallMsg(
-              'Koneksi ke server Cloud tertahan. Periksa sinyal lalu klik Sinkron Cloud.'
+              `Koneksi ke Cloud tertahan saat mengirim "${label}". Data tetap aman di layar — klik Kirim Ulang ke Cloud.`
             );
             return;
           }
@@ -525,20 +549,20 @@ export default function App() {
           const lower = parsed.message.toLowerCase();
           if (lower.includes('quota')) {
             const msg =
-              'Kuota harian database Firestore habis (Quota exceeded). Data tetap aman di perangkat dan kuota reset besok.';
+              'Kuota harian database Firestore habis (Quota exceeded). Data tetap aman di layar Anda dan belum terhapus.';
             setCloudSyncStallMsg(msg);
             showToast(msg);
             return;
           }
           if (parsed.code === 'permission-denied') {
-            const msg = `Akses tulis ke Cloud ditolak (${parsed.path || 'izin tim'}). Pastikan peran akun Anda masih aktif.`;
+            const msg = `Akses tulis "${label}" ditolak (${parsed.path || 'izin tim'}). Pastikan peran akun Anda masih aktif.`;
             setCloudSyncStallMsg(msg);
             showToast(msg);
             return;
           }
           const msg = parsed.message
-            ? `Sinkronisasi Cloud tertahan: ${parsed.message}`
-            : 'Gagal mengirim perubahan ke Cloud. Klik Cek / Sinkron Ulang.';
+            ? `Gagal kirim "${label}" ke Cloud: ${parsed.message}`
+            : `Gagal mengirim "${label}" ke Cloud. Klik Kirim Ulang ke Cloud.`;
           setCloudSyncStallMsg(msg);
           showToast(msg);
         })
@@ -597,7 +621,8 @@ export default function App() {
       if (
         !activeSessionReadyRef.current ||
         inFlightWritesRef.current > 0 ||
-        hasPendingCloudWritesRef.current
+        hasPendingCloudWritesRef.current ||
+        failedCloudWritesRef.current.length > 0
       ) {
         return;
       }
@@ -606,6 +631,7 @@ export default function App() {
           if (
             inFlightWritesRef.current > 0 ||
             hasPendingCloudWritesRef.current ||
+            failedCloudWritesRef.current.length > 0 ||
             isUnmountedRef.current
           ) {
             return;
@@ -1172,18 +1198,55 @@ export default function App() {
         if (!retryProbe.ok) {
           const msg =
             retryProbe.reason ||
-            'Server Cloud belum dapat dijangkau. Data tetap tersimpan aman di perangkat.';
+            'Server Cloud belum dapat dijangkau. Data di layar tetap dipertahankan aman.';
           setCloudSyncStallMsg(msg);
           showToast(msg);
           return;
         }
       }
 
+      // Retry any failed Cloud writes first before pulling from server so local uploads/edits are never wiped
+      if (failedCloudWritesRef.current.length > 0) {
+        const queued = [...failedCloudWritesRef.current];
+        const remaining: typeof queued = [];
+        for (const item of queued) {
+          try {
+            await item.run();
+          } catch (retryErr) {
+            remaining.push(item);
+            const parsed = parseFirestoreOrAuthError(retryErr);
+            const lower = parsed.message.toLowerCase();
+            const msg = lower.includes('quota')
+              ? 'Kuota harian database Firestore habis (Quota exceeded). Data di layar tetap dipertahankan agar tidak hilang.'
+              : parsed.message
+              ? `Gagal mengirim ulang "${item.label}": ${parsed.message}`
+              : `Gagal mengirim ulang "${item.label}" ke Cloud.`;
+            setCloudSyncStallMsg(msg);
+            showToast(msg);
+          }
+        }
+        failedCloudWritesRef.current = remaining;
+        setFailedCloudWriteLabels(remaining.map((item) => item.label));
+        if (remaining.length > 0) {
+          return;
+        }
+      }
+
       const waitPromise = waitForPendingWrites(db).then(() => true as const);
       const timeoutPromise = new Promise<false>((resolve) =>
-        setTimeout(() => resolve(false), 6_000)
+        setTimeout(() => resolve(false), 8_000)
       );
       const flushed = await Promise.race([waitPromise, timeoutPromise]);
+
+      // CRITICAL: Never overwrite in-memory screen state with older server data while local writes are still pending or in flight
+      if (!flushed || inFlightWritesRef.current > 0 || failedCloudWritesRef.current.length > 0) {
+        await reconnectFirestoreNetwork().catch(() => {});
+        const msg =
+          'Masih ada perubahan lokal yang belum selesai terkirim ke Cloud. Data di layar tetap dipertahankan agar tidak hilang — periksa sinyal/kuota lalu coba lagi.';
+        setCloudSyncStallMsg(msg);
+        showToast(msg);
+        return;
+      }
 
       const fresh = await forceRefreshWorkspaceFromServer(workspaceId, {
         includeFleet: !isScmOnly,
@@ -1210,7 +1273,27 @@ export default function App() {
         setMasterUnits(fresh.fleet);
       }
       if (fresh.meta !== undefined) {
-        setBoardMeta(fresh.meta);
+        const mergedRfuMonths = Array.from(
+          new Set([
+            ...fresh.meta.rfuMonths,
+            ...Object.keys(rfuByMonth).filter(
+              (k) => Object.keys(rfuByMonth[k] ?? {}).length > 0
+            ),
+          ])
+        );
+        const mergedHourlyMonths = Array.from(
+          new Set([
+            ...fresh.meta.hourlyMonths,
+            ...Object.keys(hourlyByMonth).filter(
+              (k) => Object.keys(hourlyByMonth[k] ?? {}).length > 0
+            ),
+          ])
+        );
+        setBoardMeta({
+          ...fresh.meta,
+          rfuMonths: mergedRfuMonths,
+          hourlyMonths: mergedHourlyMonths,
+        });
       }
       if (fresh.sheetConfig !== undefined) {
         setSheetConfig(fresh.sheetConfig);
@@ -1228,31 +1311,23 @@ export default function App() {
       streamRetryCountRef.current = 0;
       setBoardStreamGen((g) => g + 1);
 
-      if (flushed && inFlightWritesRef.current === 0) {
-        fleetPendingRef.current = false;
-        activeBdPendingRef.current = false;
-        scmPendingRef.current = false;
-        metaPendingRef.current = false;
-        rfuPendingMonthsRef.current.clear();
-        setHasPendingCloudWrites(false);
-        setIsCloudCacheOnly(false);
-        setCloudSyncStallMsg(null);
-        wasOfflineOrPendingRef.current = false;
-        showToast(
-          `Sinkron berhasil (${fresh.activeBd?.length ?? bdRecords.length} Unit BD aktif sesuai server).`
-        );
-      } else {
-        await reconnectFirestoreNetwork().catch(() => {});
-        setCloudSyncStallMsg(
-          'Data server diperbarui; sebagian perubahan lokal masih tertahan. Periksa koneksi/kuota atau klik Reset Cache Lokal jika macet.'
-        );
-        showToast('Data terbaru dari server sudah ditarik.');
-      }
+      fleetPendingRef.current = false;
+      activeBdPendingRef.current = false;
+      scmPendingRef.current = false;
+      metaPendingRef.current = false;
+      rfuPendingMonthsRef.current.clear();
+      setHasPendingCloudWrites(false);
+      setIsCloudCacheOnly(false);
+      setCloudSyncStallMsg(null);
+      wasOfflineOrPendingRef.current = false;
+      showToast(
+        `Sinkron berhasil (${fresh.activeBd?.length ?? bdRecords.length} Unit BD aktif sesuai server).`
+      );
     } catch (err) {
       const parsed = parseFirestoreOrAuthError(err);
       const lower = parsed.message.toLowerCase();
       const msg = lower.includes('quota')
-        ? 'Kuota harian database Firestore habis (Quota exceeded). Data akan reset besok.'
+        ? 'Kuota harian database Firestore habis (Quota exceeded). Data di layar tetap dipertahankan.'
         : parsed.message
         ? `Gagal sinkron ke server Cloud: ${parsed.message}`
         : 'Gagal menarik data terbaru dari server Cloud.';
@@ -1267,6 +1342,8 @@ export default function App() {
     isReadOnlyViewer,
     boardMeta.rfuMonths,
     boardMeta.hourlyMonths,
+    rfuByMonth,
+    hourlyByMonth,
     shiftDate,
     bdRecords.length,
     showToast,
@@ -2304,7 +2381,10 @@ export default function App() {
     };
 
     setBdRecords((prev) => [newRecord, ...prev]);
-    runCloudTask(upsertBdRecordCloud(workspaceId, newRecord, currentUser));
+    runCloudTask(
+      () => upsertBdRecordCloud(workspaceId, newRecord, currentUser),
+      `Input BD ${matchedMaster.code}`
+    );
     triggerSheetAutoSync();
     logAudit({
       actionType: 'INPUT_BD',
@@ -2648,19 +2728,21 @@ export default function App() {
     });
 
     runCloudTask(
-      Promise.all([
-        deleteBdRecordsCloud(workspaceId, matchingBdIds, currentUser),
-        ...matchingBdIds.map((bdId) =>
-          deleteScmTrackingRecordCloud(workspaceId, bdId, currentUser)
-        ),
-        upsertRfuRecordsCloud(
-          workspaceId,
-          [historyEntry],
-          boardMeta.rfuMonths,
-          currentUser,
-          { existingByMonth: rfuByMonth, shardById: rfuShardById }
-        ),
-      ])
+      () =>
+        Promise.all([
+          deleteBdRecordsCloud(workspaceId, matchingBdIds, currentUser),
+          ...matchingBdIds.map((bdId) =>
+            deleteScmTrackingRecordCloud(workspaceId, bdId, currentUser)
+          ),
+          upsertRfuRecordsCloud(
+            workspaceId,
+            [historyEntry],
+            boardMeta.rfuMonths,
+            currentUser,
+            { existingByMonth: rfuByMonth, shardById: rfuShardById }
+          ),
+        ]),
+      `Tandai RFU ${target.unitCode}`
     );
     triggerSheetAutoSync();
     logAudit({
@@ -2703,12 +2785,14 @@ export default function App() {
       return changed ? next : prev;
     });
     runCloudTask(
-      Promise.all([
-        deleteBdRecordsCloud(workspaceId, matchingBdIds, currentUser),
-        ...matchingBdIds.map((bdId) =>
-          deleteScmTrackingRecordCloud(workspaceId, bdId, currentUser)
-        ),
-      ])
+      () =>
+        Promise.all([
+          deleteBdRecordsCloud(workspaceId, matchingBdIds, currentUser),
+          ...matchingBdIds.map((bdId) =>
+            deleteScmTrackingRecordCloud(workspaceId, bdId, currentUser)
+          ),
+        ]),
+      `Batal BD ${target.unitCode}`
     );
     triggerSheetAutoSync();
     logAudit({
@@ -3395,23 +3479,25 @@ export default function App() {
     setBdRecords(nextBdList);
 
     runCloudTask(
-      Promise.all([
-        newlyRegisteredUnits.length > 0
-          ? upsertFleetUnitsCloud(workspaceId, newlyRegisteredUnits, currentUser)
-          : Promise.resolve(),
-        payload.mode === 'replace'
-          ? replaceActiveBdCloud(workspaceId, nextBdList, currentUser)
-          : upsertManyBdRecordsCloud(workspaceId, importedRecords, currentUser),
-        rfuEntries.length > 0
-          ? upsertRfuRecordsCloud(
-              workspaceId,
-              rfuEntries,
-              boardMeta.rfuMonths,
-              currentUser,
-              { existingByMonth: rfuByMonth, shardById: rfuShardById }
-            )
-          : Promise.resolve(),
-      ])
+      () =>
+        Promise.all([
+          newlyRegisteredUnits.length > 0
+            ? upsertFleetUnitsCloud(workspaceId, newlyRegisteredUnits, currentUser)
+            : Promise.resolve(),
+          payload.mode === 'replace'
+            ? replaceActiveBdCloud(workspaceId, nextBdList, currentUser)
+            : upsertManyBdRecordsCloud(workspaceId, importedRecords, currentUser),
+          rfuEntries.length > 0
+            ? upsertRfuRecordsCloud(
+                workspaceId,
+                rfuEntries,
+                boardMeta.rfuMonths,
+                currentUser,
+                { existingByMonth: rfuByMonth, shardById: rfuShardById }
+              )
+            : Promise.resolve(),
+        ]),
+      'Upload Excel BD'
     );
     triggerSheetAutoSync();
 
@@ -3517,18 +3603,20 @@ export default function App() {
     });
 
     runCloudTask(
-      Promise.all([
-        newlyRegisteredUnits.length > 0
-          ? upsertFleetUnitsCloud(workspaceId, newlyRegisteredUnits, currentUser)
-          : Promise.resolve(),
-        upsertRfuRecordsCloud(
-          workspaceId,
-          newEntries,
-          boardMeta.rfuMonths,
-          currentUser,
-          { existingByMonth: rfuByMonth, shardById: rfuShardById }
-        ),
-      ])
+      () =>
+        Promise.all([
+          newlyRegisteredUnits.length > 0
+            ? upsertFleetUnitsCloud(workspaceId, newlyRegisteredUnits, currentUser)
+            : Promise.resolve(),
+          upsertRfuRecordsCloud(
+            workspaceId,
+            newEntries,
+            boardMeta.rfuMonths,
+            currentUser,
+            { existingByMonth: rfuByMonth, shardById: rfuShardById }
+          ),
+        ]),
+      'Upload Histori BD/RFU'
     );
     triggerSheetAutoSync();
 
@@ -3802,7 +3890,7 @@ export default function App() {
         {/* Compact Online Team Sync Strip (Keeps TopBar cleanly 3-zone) */}
         <div
           className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3 sm:px-3.5 py-2.5 sm:py-2 border rounded-md text-xs ${
-            !isBrowserOnline
+            !isBrowserOnline || failedCloudWriteLabels.length > 0
               ? 'bg-red-50/70 dark:bg-red-950/40 border-red-200 dark:border-red-900'
               : hasPendingCloudWrites
               ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900'
@@ -3816,6 +3904,27 @@ export default function App() {
                 <span className="font-semibold text-red-800 dark:text-red-300">
                   Mode Offline · Disimpan Lokal
                 </span>
+              </>
+            ) : failedCloudWriteLabels.length > 0 ? (
+              <>
+                <RefreshCw
+                  className={`w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0 ${
+                    checkingCloudSync ? 'animate-spin' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="font-semibold text-red-800 dark:text-red-300">
+                  {cloudSyncStallMsg ||
+                    `Belum terkirim ke Cloud (${failedCloudWriteLabels[failedCloudWriteLabels.length - 1]}) — data aman di layar.`}
+                </span>
+                <button
+                  type="button"
+                  disabled={checkingCloudSync}
+                  onClick={() => void handleForceCloudSync()}
+                  className="ml-1 px-2 py-0.5 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 border border-red-700 rounded cursor-pointer disabled:opacity-60"
+                >
+                  {checkingCloudSync ? 'Mengirim Ulang...' : 'Kirim Ulang ke Cloud'}
+                </button>
               </>
             ) : hasPendingCloudWrites ? (
               <>

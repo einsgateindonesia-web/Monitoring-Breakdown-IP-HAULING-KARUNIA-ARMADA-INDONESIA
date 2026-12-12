@@ -2291,11 +2291,7 @@ export async function forceRefreshWorkspaceFromServer(
   }
 
   for (const { monthKey, snap } of rfuResList) {
-    if (!snap) continue;
-    if (!snap.exists()) {
-      result.rfuByMonth[monthKey] = {};
-      continue;
-    }
+    if (!snap || !snap.exists()) continue;
     const raw = (snap.data().records ?? {}) as Record<string, RfuHistoryRecord>;
     const cleaned: Record<string, RfuHistoryRecord> = {};
     for (const [k, v] of Object.entries(raw)) {
@@ -2305,11 +2301,7 @@ export async function forceRefreshWorkspaceFromServer(
   }
 
   for (const { monthKey, snap } of hourlyResList) {
-    if (!snap) continue;
-    if (!snap.exists()) {
-      result.hourlyByMonth[monthKey] = {};
-      continue;
-    }
+    if (!snap || !snap.exists()) continue;
     const raw = (snap.data().overrides ?? {}) as Record<string, HourlySlotOverride>;
     const cleaned: Record<string, HourlySlotOverride> = {};
     for (const [k, v] of Object.entries(raw)) {
