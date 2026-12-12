@@ -658,9 +658,7 @@ export default function App() {
       if (document.visibilityState === 'visible' && navigator.onLine !== false) {
         const awayMs = hiddenAtMs > 0 ? Date.now() - hiddenAtMs : 0;
         hiddenAtMs = 0;
-        if (awayMs >= 30_000) {
-          wakeStream(false);
-        } else if (awayMs >= 8_000) {
+        if (awayMs >= 8_000) {
           const now = Date.now();
           if (now - lastWakeMs >= 15_000) {
             lastWakeMs = now;
@@ -889,13 +887,19 @@ export default function App() {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         return;
       }
-      if (streamRetryCountRef.current >= 5 || streamRetryTimerRef.current) {
+      if (streamRetryTimerRef.current) {
+        return;
+      }
+      if (streamRetryCountRef.current >= 3) {
         setCloudSyncStallMsg(
           'Aliran live Cloud terputus sementara. Klik Sinkron Cloud / Tarik Ulang.'
         );
         return;
       }
-      const delayMs = Math.min(20_000, 3_000 * Math.pow(2, streamRetryCountRef.current));
+      const isTargetCollision = lower.includes('target id already exists');
+      const delayMs = isTargetCollision
+        ? 1_200
+        : Math.min(20_000, 3_000 * Math.pow(2, streamRetryCountRef.current));
       streamRetryCountRef.current += 1;
       streamRetryTimerRef.current = setTimeout(() => {
         streamRetryTimerRef.current = null;
@@ -1036,16 +1040,24 @@ export default function App() {
     const unsubAudit =
       isScmOnly || isReadOnlyViewer
         ? noop
-        : subscribeBoardAuditLog(workspaceId, (entries) => {
-            setAuditLogs(entries);
-          });
+        : subscribeBoardAuditLog(
+            workspaceId,
+            (entries) => {
+              setAuditLogs(entries);
+            },
+            (err) => handleSnapshotError('log aktivitas', err)
+          );
 
     const unsubSheetConfig =
       isScmOnly || isReadOnlyViewer
         ? noop
-        : subscribeBoardSheetConfig(workspaceId, (cfg) => {
-            setSheetConfig(cfg);
-          });
+        : subscribeBoardSheetConfig(
+            workspaceId,
+            (cfg) => {
+              setSheetConfig(cfg);
+            },
+            (err) => handleSnapshotError('konfigurasi Spreadsheet', err)
+          );
 
     const unsubInSync = onSnapshotsInSync(db, () => {
       if (

@@ -71,22 +71,11 @@ try {
     app,
     {
       localCache: memoryLocalCache(),
-      experimentalForceLongPolling: true,
     },
     firestoreDatabaseId
   );
 } catch {
-  try {
-    dbInstance = initializeFirestore(
-      app,
-      {
-        experimentalForceLongPolling: true,
-      },
-      firestoreDatabaseId
-    );
-  } catch {
-    dbInstance = getFirestore(app, firestoreDatabaseId);
-  }
+  dbInstance = getFirestore(app, firestoreDatabaseId);
 }
 
 export const db = dbInstance;
@@ -362,6 +351,7 @@ export async function reconnectFirestoreNetwork(): Promise<void> {
     } catch {
       // Ignore disable error
     }
+    await new Promise((resolve) => setTimeout(resolve, 400));
     await enableNetwork(db);
   })().finally(() => {
     reconnectPromise = null;
