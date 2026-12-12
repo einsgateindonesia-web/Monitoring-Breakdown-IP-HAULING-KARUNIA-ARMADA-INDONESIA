@@ -74,22 +74,34 @@ async function callAppsScriptBridge<T>(
   }
 
   let res: Response;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 55_000) : null;
   try {
     // Use text/plain;charset=utf-8 to send a simple POST without triggering a CORS preflight
     // (Google Apps Script Web Apps reject OPTIONS preflight requests).
     res = await fetch(check.normalized, {
       method: 'POST',
       redirect: 'follow',
+      signal: controller?.signal,
       headers: {
         'Content-Type': 'text/plain;charset=utf-8',
       },
       body: JSON.stringify(payload),
     });
-  } catch {
+  } catch (err) {
+    const isAbort =
+      typeof err === 'object' &&
+      err !== null &&
+      'name' in err &&
+      (err as { name?: unknown }).name === 'AbortError';
     throw new AppsScriptBridgeError(
-      'Gagal menghubungi Google Apps Script Web App. Periksa koneksi internet dan pastikan URL /exec sudah dideploy dengan akses "Siapa saja (Anyone)".',
-      0
+      isAbort
+        ? 'Sinkronisasi ke Google Apps Script melebihi batas waktu (55 detik). Coba tekan "Ulangi" atau perbarui kode Bridge v4 di menu Link Spreadsheet.'
+        : 'Gagal menghubungi Google Apps Script Web App. Periksa koneksi internet dan pastikan URL /exec sudah dideploy dengan akses "Siapa saja (Anyone)".',
+      isAbort ? 408 : 0
     );
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
   }
 
   const rawText = await res.text();
@@ -263,7 +275,7 @@ function doGet() {
   return jsonOut_({
     ok: true,
     service: 'IP_HAULING_KAI_SHEETS_BRIDGE',
-    version: 3
+    version: 4
   });
 }
 
@@ -432,8 +444,10 @@ function writeRingkasanSheet_(ss, rows, meta) {
   var leftEndRow = 4 + Number(meta.leftRowCount || 11);
   if (leftEndRow >= 4) {
     sh.getRange(4, 1, leftEndRow - 3, 3).setBorder(true, true, true, true, true, true, '#CBD5E1', SpreadsheetApp.BorderStyle.SOLID);
+    if (leftEndRow >= 6) {
+      sh.setRowHeights(6, leftEndRow - 5, 28);
+    }
     for (var lr = 6; lr <= leftEndRow; lr++) {
-      sh.setRowHeight(lr, 28);
       if (lr % 2 === 1) sh.getRange(lr, 1, 1, 3).setBackground('#F8FAFC');
     }
     if (leftEndRow >= 7) sh.getRange(7, 2, 1, 2).setBackground('#DCFCE7').setFontColor('#166534').setFontWeight('bold');
@@ -665,18 +679,35 @@ function writeDataSheet_(ss, cfg, rekapRowMeta, dmcrRowMeta, targetPaPct) {
   fullRange.setBorder(true, true, true, true, true, true, '#CBD5E1', SpreadsheetApp.BorderStyle.SOLID);
   sh.getRange(1, 1, 1, colCount).setBorder(true, true, true, true, true, null, '#334155', SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
 
+  var toColLetter_ = function(colNum) {
+    var s = '';
+    var n = colNum;
+    while (n > 0) {
+      var m = (n - 1) % 26;
+      s = String.fromCharCode(65 + m) + s;
+      n = Math.floor((n - 1) / 26);
+    }
+    return s;
+  };
+  var endColLetter = toColLetter_(colCount);
+  var dividerA1s = [];
+
   if (cfg.title === 'Rekap_BD_RFU' && rekapRowMeta.length > 1) {
     for (var i = 0; i < rekapRowMeta.length - 1; i++) {
       if (rekapRowMeta[i].tanggalBd !== rekapRowMeta[i + 1].tanggalBd) {
-        sh.getRange(i + 2, 1, 1, colCount).setBorder(null, null, true, null, null, null, '#64748B', SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+        dividerA1s.push('A' + (i + 2) + ':' + endColLetter + (i + 2));
       }
     }
   } else if (cfg.title === 'DMCR' && dmcrRowMeta && dmcrRowMeta.length > 1) {
     for (var di = 0; di < dmcrRowMeta.length - 1; di++) {
       if (dmcrRowMeta[di].tanggal !== dmcrRowMeta[di + 1].tanggal) {
-        sh.getRange(di + 2, 1, 1, colCount).setBorder(null, null, true, null, null, null, '#64748B', SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+        dividerA1s.push('A' + (di + 2) + ':' + endColLetter + (di + 2));
       }
     }
+  }
+
+  if (dividerA1s.length > 0) {
+    sh.getRangeList(dividerA1s).setBorder(null, null, true, null, null, null, '#64748B', SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
   }
 
   if (rowCount > 1) {

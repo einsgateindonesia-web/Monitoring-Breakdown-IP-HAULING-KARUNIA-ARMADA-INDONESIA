@@ -92,14 +92,34 @@ async function sheetsFetch<T>(
   accessToken: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const res = await fetch(url, {
-    ...options,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-      ...(options.headers ?? {}),
-    },
-  });
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 45_000) : null;
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...options,
+      signal: controller?.signal,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        ...(options.headers ?? {}),
+      },
+    });
+  } catch (err) {
+    const isAbort =
+      typeof err === 'object' &&
+      err !== null &&
+      'name' in err &&
+      (err as { name?: unknown }).name === 'AbortError';
+    throw new SheetsApiError(
+      isAbort
+        ? 'Koneksi ke Google Sheets melebihi batas waktu (45 detik). Periksa internet lalu ulangi sinkronisasi.'
+        : 'Gagal menghubungi server Google Sheets. Periksa koneksi internet Anda.',
+      isAbort ? 408 : 0
+    );
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
 
   if (!res.ok) {
     let message = `Google Sheets API error (${res.status})`;
@@ -1490,24 +1510,26 @@ export async function syncAllDataToSingleSpreadsheet(
         }
       }
 
-      // Auto-fit row heights for multi-line wrapped text (with minimum comfortable row height)
+      // Auto-fit row heights for active/compact sheets; use fixed comfortable row height on huge archive sheets
       formatRequests.push({
         updateDimensionProperties: {
           range: { sheetId, dimension: 'ROWS', startIndex: 1, endIndex: rowCount },
-          properties: { pixelSize: 26 },
+          properties: { pixelSize: rowCount > 250 ? 28 : 26 },
           fields: 'pixelSize',
         },
       });
-      formatRequests.push({
-        autoResizeDimensions: {
-          dimensions: {
-            sheetId,
-            dimension: 'ROWS',
-            startIndex: 1,
-            endIndex: rowCount,
+      if (rowCount <= 250) {
+        formatRequests.push({
+          autoResizeDimensions: {
+            dimensions: {
+              sheetId,
+              dimension: 'ROWS',
+              startIndex: 1,
+              endIndex: rowCount,
+            },
           },
-        },
-      });
+        });
+      }
     }
 
     // Crisp table grid borders
@@ -2585,7 +2607,7 @@ export async function syncAllDataToSingleSpreadsheet(
   );
 
   if (formatRequests.length > 0) {
-    const CHUNK_SIZE = 400;
+    const CHUNK_SIZE = 2500;
     for (let i = 0; i < formatRequests.length; i += CHUNK_SIZE) {
       const chunk = formatRequests.slice(i, i + CHUNK_SIZE);
       try {

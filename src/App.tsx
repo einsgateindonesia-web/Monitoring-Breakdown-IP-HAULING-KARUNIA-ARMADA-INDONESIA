@@ -1,5 +1,5 @@
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
-import { onSnapshotsInSync, Unsubscribe } from 'firebase/firestore';
+import { enableNetwork, onSnapshotsInSync, Unsubscribe, waitForPendingWrites } from 'firebase/firestore';
 import {
   ArrowDownToLine,
   Cloud,
@@ -56,6 +56,8 @@ import {
   googleProvider,
   isTransientNetworkError,
   parseFirestoreOrAuthError,
+  probeFirestoreConnection,
+  reconnectFirestoreNetwork,
   requestGoogleSheetsAccessToken,
   sanitizeDisplayName,
   setCachedWorkspaceAccessToken,
@@ -80,6 +82,7 @@ import {
   ensureWorkspaceForBootstrappedAdmin,
   fetchMembership,
   fetchWorkspaceInfo,
+  forceRefreshWorkspaceFromServer,
   getMonthKeyFromDate,
   isBootstrappedAdminUser,
   joinWorkspaceWithInvite,
@@ -87,6 +90,7 @@ import {
   listWorkspaceInvites,
   listWorkspaceMembers,
   migrateLocalSnapshotToCloud,
+  planRfuShardAssignments,
   removeAllowedEmail,
   removeWorkspaceMember,
   replaceActiveBdCloud,
@@ -100,6 +104,7 @@ import {
   subscribeBoardMeta,
   subscribeBoardScmTracking,
   subscribeBoardSheetConfig,
+  subscribeCurrentMembership,
   subscribeHourlyMonth,
   subscribeRfuMonth,
   syncUserProfile,
@@ -316,15 +321,27 @@ export default function App() {
   const [sheetPullPreview, setSheetPullPreview] = useState<SheetPullDiffPreview | null>(null);
   const lastAutoPushedMutationMsRef = useRef<number>(0);
   const catchupInspectingRef = useRef<boolean>(false);
+  const sheetPushInFlightRef = useRef<boolean>(false);
+  const sheetPushQueuedRef = useRef<boolean>(false);
+  const isUnmountedRef = useRef<boolean>(false);
   const [isBrowserOnline, setIsBrowserOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [hasPendingCloudWrites, setHasPendingCloudWrites] = useState<boolean>(false);
+  const [isCloudCacheOnly, setIsCloudCacheOnly] = useState<boolean>(false);
+  const [cloudSyncStallMsg, setCloudSyncStallMsg] = useState<string | null>(null);
+  const [checkingCloudSync, setCheckingCloudSync] = useState<boolean>(false);
   const [offlineBannerDismissed, setOfflineBannerDismissed] = useState<boolean>(false);
   const wasOfflineOrPendingRef = useRef<boolean>(false);
   const fleetPendingRef = useRef<boolean>(false);
   const activeBdPendingRef = useRef<boolean>(false);
   const scmPendingRef = useRef<boolean>(false);
+  const metaPendingRef = useRef<boolean>(false);
+  const rfuPendingMonthsRef = useRef<Set<string>>(new Set());
+  const fleetCacheRef = useRef<boolean>(false);
+  const activeBdCacheRef = useRef<boolean>(false);
+  const scmCacheRef = useRef<boolean>(false);
+  const metaCacheRef = useRef<boolean>(false);
   const [copiedWa, setCopiedWa] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [localMigrationDismissed, setLocalMigrationDismissed] = useState<boolean>(() =>
@@ -335,14 +352,24 @@ export default function App() {
     throw syncError;
   }
 
-  const rfuHistory = useMemo<RfuHistoryRecord[]>(() => {
-    const merged: RfuHistoryRecord[] = [];
-    for (const monthRecords of Object.values(rfuByMonth)) {
-      for (const item of Object.values(monthRecords)) {
-        merged.push(item);
+  const rfuShardById = useMemo<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    for (const [shardKey, monthRecords] of Object.entries(rfuByMonth)) {
+      for (const id of Object.keys(monthRecords)) {
+        map[id] = shardKey;
       }
     }
-    return merged.sort((a, b) => {
+    return map;
+  }, [rfuByMonth]);
+
+  const rfuHistory = useMemo<RfuHistoryRecord[]>(() => {
+    const deduped = new Map<string, RfuHistoryRecord>();
+    for (const monthRecords of Object.values(rfuByMonth)) {
+      for (const item of Object.values(monthRecords)) {
+        deduped.set(item.id, item);
+      }
+    }
+    return Array.from(deduped.values()).sort((a, b) => {
       const aStamp = `${a.tanggalRfu} ${a.jamRfu}`;
       const bStamp = `${b.tanggalRfu} ${b.jamRfu}`;
       if (aStamp !== bStamp) return aStamp < bStamp ? 1 : -1;
@@ -413,16 +440,40 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toastMsg]);
 
-  const runCloudTask = useCallback((task: Promise<unknown>) => {
-    task.catch((err) => {
-      if (isTransientNetworkError(err)) {
+  const runCloudTask = useCallback(
+    (task: Promise<unknown>) => {
+      task.catch((err) => {
+        if (isTransientNetworkError(err)) {
+          setHasPendingCloudWrites(true);
+          wasOfflineOrPendingRef.current = true;
+          return;
+        }
+        const parsed = parseFirestoreOrAuthError(err);
+        const lower = parsed.message.toLowerCase();
+        if (lower.includes('quota')) {
+          const msg =
+            'Kuota harian database Firestore habis (Quota exceeded). Data tetap aman di perangkat dan kuota reset besok.';
+          setCloudSyncStallMsg(msg);
+          setHasPendingCloudWrites(true);
+          showToast(msg);
+          return;
+        }
+        if (parsed.code === 'permission-denied') {
+          const msg = `Akses tulis ke Cloud ditolak (${parsed.path || 'izin tim'}). Pastikan peran akun Anda masih aktif.`;
+          setCloudSyncStallMsg(msg);
+          showToast(msg);
+          return;
+        }
+        const msg = parsed.message
+          ? `Sinkronisasi Cloud tertahan: ${parsed.message}`
+          : 'Gagal mengirim perubahan ke Cloud. Klik Cek / Sinkron Ulang.';
+        setCloudSyncStallMsg(msg);
         setHasPendingCloudWrites(true);
-        wasOfflineOrPendingRef.current = true;
-        return;
-      }
-      setSyncError(err instanceof Error ? err : new Error(String(err)));
-    });
-  }, []);
+        showToast(msg);
+      });
+    },
+    [showToast]
+  );
 
   const logAudit = useCallback(
     (entry: { actionType: AuditActionType; summary: string; unitCode?: string }) => {
@@ -463,20 +514,35 @@ export default function App() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    let lastWakeMs = 0;
+    const wakeStream = () => {
+      const now = Date.now();
+      if (now - lastWakeMs < 10_000) return;
+      lastWakeMs = now;
+      void enableNetwork(db).catch(() => {});
+    };
     const handleOnline = () => {
       setIsBrowserOnline(true);
       setOfflineBannerDismissed(false);
+      wakeStream();
     };
     const handleOffline = () => {
       setIsBrowserOnline(false);
       setOfflineBannerDismissed(false);
       wasOfflineOrPendingRef.current = true;
     };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine !== false) {
+        wakeStream();
+      }
+    };
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 
@@ -493,6 +559,14 @@ export default function App() {
         setMembership(null);
         setWorkspaceInfo(null);
         setSheetConfig(null);
+        setMasterUnits(INITIAL_FLEET_UNITS);
+        setBdRecords([]);
+        setScmTrackingMap({});
+        setAuditLogs([]);
+        setRfuByMonth({});
+        setHourlyByMonth({});
+        setBoardMeta({ rfuMonths: [], hourlyMonths: [], targetPaPct: 90 });
+        setLastEditorName(null);
         try {
           localStorage.removeItem(STORAGE_KEYS.lastSession);
         } catch {
@@ -672,31 +746,74 @@ export default function App() {
     [isScmOnly]
   );
 
+  // Keep current user's membership/role live across devices
+  useEffect(() => {
+    if (!authReady || !currentUser || !membership) return;
+    const isAdminAccount = isBootstrappedAdminUser(currentUser);
+    const unsubMember = subscribeCurrentMembership(
+      workspaceId,
+      currentUser.uid,
+      (nextMember) => {
+        if (!nextMember) {
+          if (!isAdminAccount) {
+            setMembership(null);
+            setAuthError('Akses Anda pada tim operasional telah dicabut oleh Admin.');
+          }
+          return;
+        }
+        setMembership((prev) => {
+          if (
+            prev &&
+            prev.role === nextMember.role &&
+            prev.displayName === nextMember.displayName &&
+            prev.ownerUid === nextMember.ownerUid
+          ) {
+            return prev;
+          }
+          return nextMember;
+        });
+      }
+    );
+    return () => unsubMember();
+  }, [authReady, currentUser, membership?.uid, workspaceId]);
+
+  const updateSyncIndicators = useCallback(() => {
+    const pending =
+      fleetPendingRef.current ||
+      activeBdPendingRef.current ||
+      scmPendingRef.current ||
+      metaPendingRef.current ||
+      rfuPendingMonthsRef.current.size > 0;
+    setHasPendingCloudWrites(pending);
+    if (pending) {
+      wasOfflineOrPendingRef.current = true;
+    }
+    const cacheOnly =
+      activeBdCacheRef.current ||
+      scmCacheRef.current ||
+      metaCacheRef.current ||
+      (!isScmOnly && fleetCacheRef.current);
+    setIsCloudCacheOnly(cacheOnly);
+  }, [isScmOnly]);
+
   // Real-time Board Subscriptions (only when authenticated & member)
   useEffect(() => {
     if (!authReady || !currentUser || !membership) return;
-
-    const updatePendingState = () => {
-      const pending =
-        fleetPendingRef.current || activeBdPendingRef.current || scmPendingRef.current;
-      setHasPendingCloudWrites(pending);
-      if (pending) {
-        wasOfflineOrPendingRef.current = true;
-      }
-    };
 
     const unsubBd = subscribeBoardActiveBd(workspaceId, (records, meta) => {
       setBdRecords(records);
       if (meta.updatedByName) setLastEditorName(meta.updatedByName);
       activeBdPendingRef.current = Boolean(meta.hasPendingWrites);
-      updatePendingState();
+      activeBdCacheRef.current = Boolean(meta.fromCache);
+      updateSyncIndicators();
     });
 
     const unsubScm = subscribeBoardScmTracking(workspaceId, (recordsMap, meta) => {
       setScmTrackingMap(recordsMap);
       if (meta.updatedByName) setLastEditorName(meta.updatedByName);
       scmPendingRef.current = Boolean(meta.hasPendingWrites);
-      updatePendingState();
+      scmCacheRef.current = Boolean(meta.fromCache);
+      updateSyncIndicators();
     });
 
     const noop = () => {};
@@ -708,13 +825,17 @@ export default function App() {
           }
           if (meta.updatedByName) setLastEditorName(meta.updatedByName);
           fleetPendingRef.current = Boolean(meta.hasPendingWrites);
-          updatePendingState();
+          fleetCacheRef.current = Boolean(meta.fromCache);
+          updateSyncIndicators();
         });
 
     const unsubMeta = isScmOnly
       ? noop
-      : subscribeBoardMeta(workspaceId, (meta) => {
+      : subscribeBoardMeta(workspaceId, (meta, syncMeta) => {
           setBoardMeta(meta);
+          metaPendingRef.current = Boolean(syncMeta?.hasPendingWrites);
+          metaCacheRef.current = Boolean(syncMeta?.fromCache);
+          updateSyncIndicators();
         });
 
     const unsubAudit =
@@ -737,9 +858,12 @@ export default function App() {
         navigator.onLine &&
         !fleetPendingRef.current &&
         !activeBdPendingRef.current &&
-        !scmPendingRef.current
+        !scmPendingRef.current &&
+        !metaPendingRef.current &&
+        rfuPendingMonthsRef.current.size === 0
       ) {
         setHasPendingCloudWrites(false);
+        setCloudSyncStallMsg(null);
         if (wasOfflineOrPendingRef.current) {
           wasOfflineOrPendingRef.current = false;
           showToast('Koneksi pulih — seluruh perubahan tersinkron ke Cloud.');
@@ -756,7 +880,133 @@ export default function App() {
       unsubSheetConfig();
       unsubInSync();
     };
-  }, [authReady, currentUser, membership, isScmOnly, isReadOnlyViewer, workspaceId, showToast]);
+  }, [
+    authReady,
+    currentUser,
+    membership,
+    isScmOnly,
+    isReadOnlyViewer,
+    workspaceId,
+    showToast,
+    updateSyncIndicators,
+  ]);
+
+  // Flush & diagnose stuck Firestore pending writes (e.g., slow LongPolling, offline cache queue, or Quota exceeded)
+  useEffect(() => {
+    if (!hasPendingCloudWrites || !isBrowserOnline || !authReady || !currentUser || !membership) {
+      if (!hasPendingCloudWrites) {
+        setCloudSyncStallMsg(null);
+      }
+      return;
+    }
+
+    let cancelled = false;
+
+    void waitForPendingWrites(db)
+      .then(() => {
+        if (cancelled) return;
+        fleetPendingRef.current = false;
+        activeBdPendingRef.current = false;
+        scmPendingRef.current = false;
+        metaPendingRef.current = false;
+        rfuPendingMonthsRef.current.clear();
+        setHasPendingCloudWrites(false);
+        setCloudSyncStallMsg(null);
+        if (wasOfflineOrPendingRef.current) {
+          wasOfflineOrPendingRef.current = false;
+          showToast('Seluruh perubahan lokal berhasil tersinkron ke Cloud.');
+        }
+      })
+      .catch(() => {
+        // Handled by stall probe timer
+      });
+
+    const stallTimer = setTimeout(async () => {
+      if (cancelled) return;
+      const probe = await probeFirestoreConnection(workspaceId);
+      if (cancelled) return;
+      if (!probe.ok) {
+        setCloudSyncStallMsg(
+          probe.reason ||
+            'Koneksi ke server Cloud tertahan. Perubahan lokal tetap tersimpan aman di perangkat.'
+        );
+      } else {
+        setCloudSyncStallMsg(
+          'Antrean sinkronisasi lokal sedang diproses (pastikan tidak ada tab aplikasi lain yang menggantung).'
+        );
+      }
+    }, 10_000);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(stallTimer);
+    };
+  }, [hasPendingCloudWrites, isBrowserOnline, authReady, currentUser, membership, workspaceId, showToast]);
+
+  const handleForceCloudSync = useCallback(async () => {
+    setCheckingCloudSync(true);
+    try {
+      const probe = await probeFirestoreConnection(workspaceId);
+      if (!probe.ok) {
+        await reconnectFirestoreNetwork();
+        const retryProbe = await probeFirestoreConnection(workspaceId);
+        if (!retryProbe.ok) {
+          const msg =
+            retryProbe.reason ||
+            'Server Cloud belum dapat dijangkau. Data tetap tersimpan aman di perangkat.';
+          setCloudSyncStallMsg(msg);
+          showToast(msg);
+          return;
+        }
+      }
+
+      const waitPromise = waitForPendingWrites(db).then(() => true as const);
+      const timeoutPromise = new Promise<false>((resolve) =>
+        setTimeout(() => resolve(false), 6_000)
+      );
+      const flushed = await Promise.race([waitPromise, timeoutPromise]);
+
+      await forceRefreshWorkspaceFromServer(workspaceId, {
+        includeFleet: !isScmOnly,
+        includeMeta: !isScmOnly,
+        includeSheetConfig: !isScmOnly && !isReadOnlyViewer,
+        rfuMonths: isScmOnly
+          ? []
+          : Array.from(new Set([...boardMeta.rfuMonths, getMonthKeyFromDate()])),
+        hourlyMonths: isScmOnly
+          ? []
+          : Array.from(new Set([...boardMeta.hourlyMonths, getMonthKeyFromDate(shiftDate)])),
+      });
+
+      if (flushed) {
+        fleetPendingRef.current = false;
+        activeBdPendingRef.current = false;
+        scmPendingRef.current = false;
+        metaPendingRef.current = false;
+        rfuPendingMonthsRef.current.clear();
+        setHasPendingCloudWrites(false);
+        setIsCloudCacheOnly(false);
+        setCloudSyncStallMsg(null);
+        wasOfflineOrPendingRef.current = false;
+        showToast('Data Cloud terbaru berhasil disinkronkan!');
+      } else {
+        setCloudSyncStallMsg(
+          'Data server diperbarui; sebagian antrean masih dikirim di latar belakang. Coba muat ulang jika masih tertahan.'
+        );
+        showToast('Data terbaru dari server sudah ditarik.');
+      }
+    } finally {
+      setCheckingCloudSync(false);
+    }
+  }, [
+    workspaceId,
+    isScmOnly,
+    isReadOnlyViewer,
+    boardMeta.rfuMonths,
+    boardMeta.hourlyMonths,
+    shiftDate,
+    showToast,
+  ]);
 
   // Real-time Monthly RFU & Hourly Shards Subscriptions (operational members only)
   const rfuSubsRef = useRef<Map<string, Unsubscribe>>(new Map());
@@ -766,33 +1016,46 @@ export default function App() {
     if (!authReady || !currentUser || !membership || isScmOnly) {
       for (const unsub of rfuSubsRef.current.values()) unsub();
       rfuSubsRef.current.clear();
+      rfuPendingMonthsRef.current.clear();
       return;
     }
 
     const activeMonths = new Set(boardMeta.rfuMonths);
-    const currentMonth = getMonthKeyFromDate();
-    if (boardMeta.rfuMonths.length > 0) {
-      activeMonths.add(currentMonth);
-    }
+    activeMonths.add(getMonthKeyFromDate());
 
     // Unsubscribe removed months
     for (const [key, unsub] of rfuSubsRef.current.entries()) {
       if (!activeMonths.has(key)) {
         unsub();
         rfuSubsRef.current.delete(key);
+        rfuPendingMonthsRef.current.delete(key);
       }
     }
 
     // Subscribe new months
     for (const monthKey of activeMonths) {
       if (!rfuSubsRef.current.has(monthKey)) {
-        const unsub = subscribeRfuMonth(workspaceId, monthKey, (records) => {
+        const unsub = subscribeRfuMonth(workspaceId, monthKey, (records, meta) => {
           setRfuByMonth((prev) => ({ ...prev, [monthKey]: records }));
+          if (meta.hasPendingWrites) {
+            rfuPendingMonthsRef.current.add(monthKey);
+          } else {
+            rfuPendingMonthsRef.current.delete(monthKey);
+          }
+          updateSyncIndicators();
         });
         rfuSubsRef.current.set(monthKey, unsub);
       }
     }
-  }, [authReady, currentUser, membership, isScmOnly, workspaceId, boardMeta.rfuMonths]);
+  }, [
+    authReady,
+    currentUser,
+    membership,
+    isScmOnly,
+    workspaceId,
+    boardMeta.rfuMonths,
+    updateSyncIndicators,
+  ]);
 
   useEffect(() => {
     if (!authReady || !currentUser || !membership || isScmOnly) {
@@ -802,10 +1065,7 @@ export default function App() {
     }
 
     const activeMonths = new Set(boardMeta.hourlyMonths);
-    const shiftMonth = getMonthKeyFromDate(shiftDate);
-    if (boardMeta.hourlyMonths.length > 0) {
-      activeMonths.add(shiftMonth);
-    }
+    activeMonths.add(getMonthKeyFromDate(shiftDate));
 
     for (const [key, unsub] of hourlySubsRef.current.entries()) {
       if (!activeMonths.has(key)) {
@@ -1218,15 +1478,24 @@ export default function App() {
 
     const lastSyncedMs = sheetLastSyncedAt ? Date.parse(sheetLastSyncedAt) : 0;
     const isCloudNewer =
-      !sheetLastSyncedAt || latestCloudMutationMs > lastSyncedMs + 2500;
+      !sheetLastSyncedAt || latestCloudMutationMs > lastSyncedMs + 8000;
     if (!isCloudNewer) return;
     if (latestCloudMutationMs <= lastAutoPushedMutationMsRef.current) return;
 
     let cancelled = false;
     const timer = setTimeout(async () => {
-      if (cancelled || catchupInspectingRef.current) return;
+      if (cancelled || catchupInspectingRef.current || sheetPushInFlightRef.current) return;
       const snap = latestBoardSnapshotRef.current;
       if (snap.sheetModalOpen) return;
+      const freshLastSyncedMs = snap.sheetLastSyncedAt
+        ? Date.parse(snap.sheetLastSyncedAt)
+        : 0;
+      if (
+        snap.sheetLastSyncedAt &&
+        snap.latestCloudMutationMs <= freshLastSyncedMs + 8000
+      ) {
+        return;
+      }
       const token = getCachedWorkspaceAccessToken();
       if (!appsScriptBridgeUrl && !token) return;
 
@@ -1286,7 +1555,7 @@ export default function App() {
         );
         triggerSheetAutoSync();
       }
-    }, 2500);
+    }, 15_000);
 
     return () => {
       cancelled = true;
@@ -1314,6 +1583,23 @@ export default function App() {
     triggerSheetAutoSync,
   ]);
 
+  useEffect(() => {
+    isUnmountedRef.current = false;
+    return () => {
+      isUnmountedRef.current = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (
+      (!autoPushSheets || !isBrowserOnline || !sheetSpreadsheetId) &&
+      sheetAutoSyncState === 'SYNCING' &&
+      !sheetPushInFlightRef.current
+    ) {
+      setSheetAutoSyncState('IDLE');
+    }
+  }, [autoPushSheets, isBrowserOnline, sheetSpreadsheetId, sheetAutoSyncState]);
+
   // Debounced Auto-Sync Otomatis: push operational mutations automatically to Google Spreadsheet
   useEffect(() => {
     if (
@@ -1330,24 +1616,28 @@ export default function App() {
       return;
     }
 
-    let cancelled = false;
+    let timerCancelled = false;
     const timer = setTimeout(async () => {
-      if (cancelled) return;
+      if (timerCancelled || isUnmountedRef.current) return;
+      if (sheetPushInFlightRef.current) {
+        sheetPushQueuedRef.current = true;
+        return;
+      }
+
       const token = getCachedWorkspaceAccessToken();
       if (!appsScriptBridgeUrl && !token) {
-        if (!cancelled) {
-          setHasSheetToken(false);
-          setSheetAutoSyncState('NEEDS_AUTH');
-          showToast(
-            'Data tersimpan di Web. Klik "Aktifkan Auto-Sync Sheet" agar masuk ke Google Spreadsheet.'
-          );
-        }
+        setHasSheetToken(false);
+        setSheetAutoSyncState('NEEDS_AUTH');
+        showToast(
+          'Data tersimpan di Web. Klik "Aktifkan Auto-Sync Sheet" agar masuk ke Google Spreadsheet.'
+        );
         return;
       }
 
       const snap = latestBoardSnapshotRef.current;
       if (!snap.currentUser) return;
 
+      sheetPushInFlightRef.current = true;
       setSheetSyncErrorMsg(null);
       setSheetAutoSyncState('SYNCING');
       try {
@@ -1366,7 +1656,7 @@ export default function App() {
           targetPaPct: snap.targetPaPct,
           activeShiftDate: snap.activeShiftDate,
         });
-        if (cancelled) return;
+        if (isUnmountedRef.current) return;
         lastAutoPushedMutationMsRef.current = Math.max(
           lastAutoPushedMutationMsRef.current,
           snap.latestCloudMutationMs || Date.now()
@@ -1382,33 +1672,32 @@ export default function App() {
         ).catch(() => {
           // Non-blocking sync status update
         });
-        if (!cancelled) {
+        if (!isUnmountedRef.current) {
           setSheetSyncErrorMsg(null);
           setSheetAutoSyncState('SYNCED');
         }
       } catch (err) {
+        if (isUnmountedRef.current) return;
         if (
           !appsScriptBridgeUrl &&
           err instanceof SheetsApiError &&
           (err.status === 401 || err.status === 403)
         ) {
           setCachedWorkspaceAccessToken(null);
-          if (!cancelled) {
-            setHasSheetToken(false);
-            setSheetAutoSyncState('NEEDS_AUTH');
-            const lowerMsg = err.message.toLowerCase();
-            let uiMsg = `Sinkronisasi Google Sheets ditolak (${err.status}): ${err.message}`;
-            if (lowerMsg.includes('scope') || lowerMsg.includes('insufficient')) {
-              uiMsg =
-                'Izin Google Sheets belum dicentang saat login. Klik "Aktifkan Auto-Sync Sheet" lalu centang semua izin Spreadsheet.';
-            } else if (lowerMsg.includes('permission') || lowerMsg.includes('caller')) {
-              uiMsg =
-                'Akses ditolak Google Sheets (403): pastikan akun Google yang dipilih punya izin Editor pada Spreadsheet ini.';
-            }
-            setSheetSyncErrorMsg(uiMsg);
-            showToast(uiMsg);
+          setHasSheetToken(false);
+          setSheetAutoSyncState('NEEDS_AUTH');
+          const lowerMsg = err.message.toLowerCase();
+          let uiMsg = `Sinkronisasi Google Sheets ditolak (${err.status}): ${err.message}`;
+          if (lowerMsg.includes('scope') || lowerMsg.includes('insufficient')) {
+            uiMsg =
+              'Izin Google Sheets belum dicentang saat login. Klik "Aktifkan Auto-Sync Sheet" lalu centang semua izin Spreadsheet.';
+          } else if (lowerMsg.includes('permission') || lowerMsg.includes('caller')) {
+            uiMsg =
+              'Akses ditolak Google Sheets (403): pastikan akun Google yang dipilih punya izin Editor pada Spreadsheet ini.';
           }
-        } else if (!cancelled) {
+          setSheetSyncErrorMsg(uiMsg);
+          showToast(uiMsg);
+        } else {
           const errMsg =
             err instanceof Error
               ? err.message
@@ -1417,11 +1706,17 @@ export default function App() {
           setSheetAutoSyncState('ERROR');
           showToast(`Auto-Sync Sheet gagal: ${errMsg}`);
         }
+      } finally {
+        sheetPushInFlightRef.current = false;
+        if (!isUnmountedRef.current && sheetPushQueuedRef.current) {
+          sheetPushQueuedRef.current = false;
+          triggerSheetAutoSync();
+        }
       }
     }, 1500);
 
     return () => {
-      cancelled = true;
+      timerCancelled = true;
       clearTimeout(timer);
     };
   }, [
@@ -1438,6 +1733,7 @@ export default function App() {
     isBrowserOnline,
     workspaceId,
     showToast,
+    triggerSheetAutoSync,
   ]);
 
   const handleQuickAuthorizeAutoSync = useCallback(async () => {
@@ -1963,17 +2259,30 @@ export default function App() {
       delete next[id];
       return next;
     });
-    const mKey = getMonthKeyFromDate(historyEntry.tanggalRfu);
-    setRfuByMonth((prev) => ({
-      ...prev,
-      [mKey]: { ...(prev[mKey] ?? {}), [historyEntry.id]: historyEntry },
-    }));
+    const { byShard: rfuPatchByShard } = planRfuShardAssignments(
+      [historyEntry],
+      boardMeta.rfuMonths,
+      { existingByMonth: rfuByMonth, shardById: rfuShardById }
+    );
+    setRfuByMonth((prev) => {
+      const next = { ...prev };
+      for (const [shardKey, shardPatch] of rfuPatchByShard.entries()) {
+        next[shardKey] = { ...(next[shardKey] ?? {}), ...shardPatch };
+      }
+      return next;
+    });
 
     runCloudTask(
       Promise.all([
         deleteBdRecordCloud(workspaceId, id, currentUser),
         deleteScmTrackingRecordCloud(workspaceId, id, currentUser),
-        upsertRfuRecordsCloud(workspaceId, [historyEntry], boardMeta.rfuMonths, currentUser),
+        upsertRfuRecordsCloud(
+          workspaceId,
+          [historyEntry],
+          boardMeta.rfuMonths,
+          currentUser,
+          { existingByMonth: rfuByMonth, shardById: rfuShardById }
+        ),
       ])
     );
     triggerSheetAutoSync();
@@ -2378,24 +2687,43 @@ export default function App() {
     };
 
     const newMonth = getMonthKeyFromDate(updated.tanggalRfu);
+    const oldShardKey = rfuShardById[id] || oldMonth;
+    const { byShard: rfuPatchByShard } = planRfuShardAssignments(
+      [updated],
+      boardMeta.rfuMonths,
+      { existingByMonth: rfuByMonth, shardById: rfuShardById }
+    );
 
     setRfuByMonth((prev) => {
       const next = { ...prev };
-      if (oldMonth !== newMonth && next[oldMonth]) {
-        const oldCopy = { ...next[oldMonth] };
+      if (oldMonth !== newMonth && next[oldShardKey]) {
+        const oldCopy = { ...next[oldShardKey] };
         delete oldCopy[id];
-        next[oldMonth] = oldCopy;
+        next[oldShardKey] = oldCopy;
       }
-      next[newMonth] = { ...(next[newMonth] ?? {}), [id]: updated };
+      for (const [shardKey, shardPatch] of rfuPatchByShard.entries()) {
+        next[shardKey] = { ...(next[shardKey] ?? {}), ...shardPatch };
+      }
       return next;
     });
 
     runCloudTask(
       (async () => {
         if (oldMonth !== newMonth) {
-          await deleteRfuRecordCloud(workspaceId, existing, currentUser);
+          await deleteRfuRecordCloud(
+            workspaceId,
+            existing,
+            currentUser,
+            rfuShardById[existing.id]
+          );
         }
-        await upsertRfuRecordsCloud(workspaceId, [updated], boardMeta.rfuMonths, currentUser);
+        await upsertRfuRecordsCloud(
+          workspaceId,
+          [updated],
+          boardMeta.rfuMonths,
+          currentUser,
+          { existingByMonth: rfuByMonth, shardById: rfuShardById }
+        );
       })()
     );
     triggerSheetAutoSync();
@@ -2457,12 +2785,27 @@ export default function App() {
       etr: (payload.etr ?? '').trim(),
     };
 
-    const mKey = getMonthKeyFromDate(newEntry.tanggalRfu);
-    setRfuByMonth((prev) => ({
-      ...prev,
-      [mKey]: { ...(prev[mKey] ?? {}), [newEntry.id]: newEntry },
-    }));
-    runCloudTask(upsertRfuRecordsCloud(workspaceId, [newEntry], boardMeta.rfuMonths, currentUser));
+    const { byShard: rfuPatchByShard } = planRfuShardAssignments(
+      [newEntry],
+      boardMeta.rfuMonths,
+      { existingByMonth: rfuByMonth, shardById: rfuShardById }
+    );
+    setRfuByMonth((prev) => {
+      const next = { ...prev };
+      for (const [shardKey, shardPatch] of rfuPatchByShard.entries()) {
+        next[shardKey] = { ...(next[shardKey] ?? {}), ...shardPatch };
+      }
+      return next;
+    });
+    runCloudTask(
+      upsertRfuRecordsCloud(
+        workspaceId,
+        [newEntry],
+        boardMeta.rfuMonths,
+        currentUser,
+        { existingByMonth: rfuByMonth, shardById: rfuShardById }
+      )
+    );
     triggerSheetAutoSync();
     logAudit({
       actionType: 'RFU_HISTORY',
@@ -2477,13 +2820,13 @@ export default function App() {
     if (!currentUser || !isOwnerOrAdmin) return;
     const target = rfuHistory.find((r) => r.id === id);
     if (!target) return;
-    const mKey = getMonthKeyFromDate(target.tanggalRfu);
+    const mKey = rfuShardById[id] || getMonthKeyFromDate(target.tanggalRfu);
     setRfuByMonth((prev) => {
       const monthCopy = { ...(prev[mKey] ?? {}) };
       delete monthCopy[id];
       return { ...prev, [mKey]: monthCopy };
     });
-    runCloudTask(deleteRfuRecordCloud(workspaceId, target, currentUser));
+    runCloudTask(deleteRfuRecordCloud(workspaceId, target, currentUser, mKey));
     triggerSheetAutoSync();
     logAudit({
       actionType: 'RFU_HISTORY',
@@ -2662,7 +3005,13 @@ export default function App() {
           ? replaceActiveBdCloud(workspaceId, nextBdList, currentUser)
           : upsertManyBdRecordsCloud(workspaceId, importedRecords, currentUser),
         rfuEntries.length > 0
-          ? upsertRfuRecordsCloud(workspaceId, rfuEntries, boardMeta.rfuMonths, currentUser)
+          ? upsertRfuRecordsCloud(
+              workspaceId,
+              rfuEntries,
+              boardMeta.rfuMonths,
+              currentUser,
+              { existingByMonth: rfuByMonth, shardById: rfuShardById }
+            )
           : Promise.resolve(),
       ])
     );
@@ -2756,11 +3105,15 @@ export default function App() {
       setMasterUnits((prev) => [...prev, ...newlyRegisteredUnits]);
     }
 
+    const { byShard: rfuPatchByShard } = planRfuShardAssignments(
+      newEntries,
+      boardMeta.rfuMonths,
+      { existingByMonth: rfuByMonth, shardById: rfuShardById }
+    );
     setRfuByMonth((prev) => {
       const next = { ...prev };
-      for (const entry of newEntries) {
-        const mKey = getMonthKeyFromDate(entry.tanggalRfu);
-        next[mKey] = { ...(next[mKey] ?? {}), [entry.id]: entry };
+      for (const [shardKey, shardPatch] of rfuPatchByShard.entries()) {
+        next[shardKey] = { ...(next[shardKey] ?? {}), ...shardPatch };
       }
       return next;
     });
@@ -2770,7 +3123,13 @@ export default function App() {
         newlyRegisteredUnits.length > 0
           ? upsertFleetUnitsCloud(workspaceId, newlyRegisteredUnits, currentUser)
           : Promise.resolve(),
-        upsertRfuRecordsCloud(workspaceId, newEntries, boardMeta.rfuMonths, currentUser),
+        upsertRfuRecordsCloud(
+          workspaceId,
+          newEntries,
+          boardMeta.rfuMonths,
+          currentUser,
+          { existingByMonth: rfuByMonth, shardById: rfuShardById }
+        ),
       ])
     );
     triggerSheetAutoSync();
@@ -2872,19 +3231,23 @@ export default function App() {
     }
 
     if (rfuEntriesToUpsert.length > 0 || crossMonthOldRfuToDelete.length > 0) {
+      const { byShard: rfuPatchByShard } = planRfuShardAssignments(
+        rfuEntriesToUpsert,
+        boardMeta.rfuMonths,
+        { existingByMonth: rfuByMonth, shardById: rfuShardById }
+      );
       setRfuByMonth((prev) => {
         const next = { ...prev };
         for (const oldRec of crossMonthOldRfuToDelete) {
-          const oldMKey = getMonthKeyFromDate(oldRec.tanggalRfu);
+          const oldMKey = rfuShardById[oldRec.id] || getMonthKeyFromDate(oldRec.tanggalRfu);
           if (next[oldMKey]?.[oldRec.id]) {
             const monthCopy = { ...next[oldMKey] };
             delete monthCopy[oldRec.id];
             next[oldMKey] = monthCopy;
           }
         }
-        for (const entry of rfuEntriesToUpsert) {
-          const mKey = getMonthKeyFromDate(entry.tanggalRfu);
-          next[mKey] = { ...(next[mKey] ?? {}), [entry.id]: entry };
+        for (const [shardKey, shardPatch] of rfuPatchByShard.entries()) {
+          next[shardKey] = { ...(next[shardKey] ?? {}), ...shardPatch };
         }
         return next;
       });
@@ -2921,14 +3284,20 @@ export default function App() {
       await deleteBdRecordCloud(workspaceId, bdId, currentUser);
     }
     for (const oldRec of crossMonthOldRfuToDelete) {
-      await deleteRfuRecordCloud(workspaceId, oldRec, currentUser);
+      await deleteRfuRecordCloud(
+        workspaceId,
+        oldRec,
+        currentUser,
+        rfuShardById[oldRec.id]
+      );
     }
     if (rfuEntriesToUpsert.length > 0) {
       await upsertRfuRecordsCloud(
         workspaceId,
         rfuEntriesToUpsert,
         boardMeta.rfuMonths,
-        currentUser
+        currentUser,
+        { existingByMonth: rfuByMonth, shardById: rfuShardById }
       );
     }
     for (const rec of scmToUpsert) {
@@ -3054,13 +3423,48 @@ export default function App() {
               <>
                 <RefreshCw className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 animate-spin shrink-0" aria-hidden="true" />
                 <span className="font-semibold text-amber-900 dark:text-amber-300">
-                  Menyinkronkan Perubahan Lokal ke Cloud...
+                  {cloudSyncStallMsg
+                    ? `Cloud Tertahan: ${cloudSyncStallMsg}`
+                    : 'Menyinkronkan Perubahan Lokal ke Cloud...'}
                 </span>
+                <button
+                  type="button"
+                  disabled={checkingCloudSync}
+                  onClick={() => void handleForceCloudSync()}
+                  className="ml-1 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/60 hover:bg-amber-200 dark:hover:bg-amber-900 border border-amber-300 dark:border-amber-700 rounded cursor-pointer disabled:opacity-60"
+                >
+                  {checkingCloudSync ? 'Memeriksa...' : 'Cek / Sinkron Ulang'}
+                </button>
+              </>
+            ) : isCloudCacheOnly ? (
+              <>
+                <RefreshCw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 animate-spin shrink-0" aria-hidden="true" />
+                <span className="font-semibold text-amber-800 dark:text-amber-300">
+                  Memuat Data Terbaru dari Cloud...
+                </span>
+                <button
+                  type="button"
+                  disabled={checkingCloudSync}
+                  onClick={() => void handleForceCloudSync()}
+                  className="ml-1 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/60 hover:bg-amber-200 dark:hover:bg-amber-900 border border-amber-300 dark:border-amber-700 rounded cursor-pointer disabled:opacity-60"
+                >
+                  {checkingCloudSync ? 'Menyinkron...' : 'Tarik Ulang'}
+                </button>
               </>
             ) : (
               <>
                 <Cloud className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                 <span className="font-semibold text-slate-900 dark:text-slate-100">Mode Online Aktif</span>
+                <button
+                  type="button"
+                  disabled={checkingCloudSync}
+                  onClick={() => void handleForceCloudSync()}
+                  title="Tarik ulang data terbaru langsung dari server Cloud"
+                  className="ml-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3 h-3 ${checkingCloudSync ? 'animate-spin' : ''}`} aria-hidden="true" />
+                  <span>{checkingCloudSync ? 'Sinkron...' : 'Sinkron Cloud'}</span>
+                </button>
               </>
             )}
             <span aria-hidden="true">·</span>

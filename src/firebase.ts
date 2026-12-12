@@ -1,7 +1,9 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, User } from 'firebase/auth';
 import {
+  disableNetwork,
   doc,
+  enableNetwork,
   Firestore,
   getDocFromServer,
   getFirestore,
@@ -300,3 +302,53 @@ async function testConnection() {
 }
 
 void testConnection();
+
+export async function reconnectFirestoreNetwork(): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return;
+  }
+  try {
+    await disableNetwork(db);
+  } catch {
+    // Ignore disable error
+  }
+  await enableNetwork(db);
+}
+
+export async function probeFirestoreConnection(workspaceId: string): Promise<{
+  ok: boolean;
+  reason?: string;
+}> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return {
+      ok: false,
+      reason: 'Perangkat sedang offline. Perubahan tersimpan lokal dan akan dikirim saat internet aktif.',
+    };
+  }
+  try {
+    await enableNetwork(db);
+    await getDocFromServer(doc(db, 'workspaces', workspaceId));
+    return { ok: true };
+  } catch (err) {
+    const parsed = parseFirestoreOrAuthError(err);
+    const lower = parsed.message.toLowerCase();
+    if (lower.includes('quota')) {
+      return {
+        ok: false,
+        reason:
+          'Kuota harian database Firestore habis (Quota exceeded). Data tetap aman di perangkat dan kuota reset besok.',
+      };
+    }
+    if (parsed.code === 'permission-denied') {
+      return {
+        ok: false,
+        reason: `Akses tulis ke Cloud ditolak (${parsed.path || 'permission-denied'}).`,
+      };
+    }
+    return {
+      ok: false,
+      reason:
+        'Server Cloud belum merespons (koneksi lambat/terblokir). Perubahan lokal tetap tersimpan aman di perangkat.',
+    };
+  }
+}
