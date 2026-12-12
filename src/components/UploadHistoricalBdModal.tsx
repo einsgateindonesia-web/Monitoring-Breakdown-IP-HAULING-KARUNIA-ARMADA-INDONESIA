@@ -29,10 +29,9 @@ interface UploadHistoricalBdModalProps {
   existingRfuHistory: RfuHistoryRecord[];
   context?: 'historical' | 'rfu';
   onClose: () => void;
-  onApplyImport: (payload: HistoricalBulkImportPayload) => {
-    ok: boolean;
-    message?: string;
-  };
+  onApplyImport: (payload: HistoricalBulkImportPayload) =>
+    | Promise<{ ok: boolean; message?: string }>
+    | { ok: boolean; message?: string };
 }
 
 export function UploadHistoricalBdModal({
@@ -55,6 +54,7 @@ export function UploadHistoricalBdModal({
   const [autoRegisterUnknownUnits, setAutoRegisterUnknownUnits] = useState(true);
   const effectiveAutoRegister = isOwnerOrAdmin && autoRegisterUnknownUnits;
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -182,7 +182,8 @@ export function UploadHistoricalBdModal({
     setFeedbackError(null);
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (saving) return;
     if (parsedResult.rows.length === 0) {
       setFeedbackError(
         'Belum ada data histori yang terbaca. Upload file Excel/CSV atau tempel data dari Excel.'
@@ -196,19 +197,31 @@ export function UploadHistoricalBdModal({
       return;
     }
 
-    const res = onApplyImport({
-      rows: parsedResult.rows,
-      skipDuplicates,
-      autoRegisterUnknownUnits: effectiveAutoRegister,
-    });
+    setSaving(true);
+    setFeedbackError(null);
+    try {
+      const res = await onApplyImport({
+        rows: parsedResult.rows,
+        skipDuplicates,
+        autoRegisterUnknownUnits: effectiveAutoRegister,
+      });
 
-    if (!res.ok) {
-      setFeedbackError(res.message ?? 'Gagal mengimpor histori breakdown.');
-      return;
+      if (!res.ok) {
+        setFeedbackError(res.message ?? 'Gagal mengimpor histori breakdown.');
+        return;
+      }
+
+      handleResetInput();
+      onClose();
+    } catch (err) {
+      setFeedbackError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan histori ke Cloud. Periksa koneksi lalu coba lagi.'
+      );
+    } finally {
+      setSaving(false);
     }
-
-    handleResetInput();
-    onClose();
   };
 
   return (
@@ -556,18 +569,25 @@ export function UploadHistoricalBdModal({
         <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-end gap-2 pb-safe">
           <button
             type="button"
+            disabled={saving}
             onClick={onClose}
-            className="flex-1 sm:flex-initial min-h-[42px] sm:min-h-0 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer"
+            className="flex-1 sm:flex-initial min-h-[42px] sm:min-h-0 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer disabled:opacity-50"
           >
             Batal
           </button>
           <button
             type="button"
-            onClick={handleSubmit}
-            disabled={parsedResult.rows.length === 0 || previewSummary.importableCount === 0}
+            onClick={() => void handleSubmit()}
+            disabled={
+              saving ||
+              parsedResult.rows.length === 0 ||
+              previewSummary.importableCount === 0
+            }
             className="flex-1 sm:flex-initial min-h-[42px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:opacity-50 rounded-md cursor-pointer whitespace-nowrap"
           >
-            Import {previewSummary.importableCount} {isRfuContext ? 'Catatan RFU' : 'Catatan Histori'}
+            {saving
+              ? 'Menyimpan ke Cloud...'
+              : `Import ${previewSummary.importableCount} ${isRfuContext ? 'Catatan RFU' : 'Catatan Histori'}`}
           </button>
         </div>
       </div>

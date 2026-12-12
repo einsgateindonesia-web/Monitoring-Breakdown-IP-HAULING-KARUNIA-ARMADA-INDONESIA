@@ -2,7 +2,6 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, User } from 'firebase/auth';
 import {
   clearIndexedDbPersistence,
-  disableNetwork,
   doc,
   enableNetwork,
   Firestore,
@@ -345,17 +344,11 @@ export async function reconnectFirestoreNetwork(): Promise<void> {
   if (reconnectPromise) {
     return reconnectPromise;
   }
-  reconnectPromise = (async () => {
-    try {
-      await disableNetwork(db);
-    } catch {
-      // Ignore disable error
-    }
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    await enableNetwork(db);
-  })().finally(() => {
-    reconnectPromise = null;
-  });
+  reconnectPromise = enableNetwork(db)
+    .catch(() => {})
+    .finally(() => {
+      reconnectPromise = null;
+    });
   return reconnectPromise;
 }
 

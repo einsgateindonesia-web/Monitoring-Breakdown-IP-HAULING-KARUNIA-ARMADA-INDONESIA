@@ -1083,7 +1083,6 @@ export function subscribeBoardFleet(
   const path = `workspaces/${workspaceId}/board/fleet`;
   return onSnapshot(
     doc(db, 'workspaces', workspaceId, 'board', 'fleet'),
-    { includeMetadataChanges: true },
     (snap) => {
       if (!snap.exists()) return;
       const data = snap.data();
@@ -1093,8 +1092,6 @@ export function subscribeBoardFleet(
         .sort((a, b) => a.orderIndex - b.orderIndex);
       onData(list, {
         updatedByName: typeof data.updatedByName === 'string' ? data.updatedByName : undefined,
-        hasPendingWrites: snap.metadata.hasPendingWrites,
-        fromCache: snap.metadata.fromCache,
       });
     },
     (error) => {
@@ -1111,7 +1108,6 @@ export function subscribeBoardActiveBd(
   const path = `workspaces/${workspaceId}/board/activeBd`;
   return onSnapshot(
     doc(db, 'workspaces', workspaceId, 'board', 'activeBd'),
-    { includeMetadataChanges: true },
     (snap) => {
       if (!snap.exists()) return;
       const data = snap.data();
@@ -1119,8 +1115,6 @@ export function subscribeBoardActiveBd(
       const list = parseActiveBdSnapshotMap(rawRecords);
       onData(list, {
         updatedByName: typeof data.updatedByName === 'string' ? data.updatedByName : undefined,
-        hasPendingWrites: snap.metadata.hasPendingWrites,
-        fromCache: snap.metadata.fromCache,
         rawIdsByUnit: collectActiveBdIdsByUnit(rawRecords),
       });
     },
@@ -1154,13 +1148,9 @@ export function subscribeBoardScmTracking(
   const path = `workspaces/${workspaceId}/board/scmTracking`;
   return onSnapshot(
     doc(db, 'workspaces', workspaceId, 'board', 'scmTracking'),
-    { includeMetadataChanges: true },
     (snap) => {
       if (!snap.exists()) {
-        onData({}, {
-          hasPendingWrites: snap.metadata.hasPendingWrites,
-          fromCache: snap.metadata.fromCache,
-        });
+        onData({}, {});
         return;
       }
       const data = snap.data();
@@ -1173,8 +1163,6 @@ export function subscribeBoardScmTracking(
       }
       onData(cleanedMap, {
         updatedByName: typeof data.updatedByName === 'string' ? data.updatedByName : undefined,
-        hasPendingWrites: snap.metadata.hasPendingWrites,
-        fromCache: snap.metadata.fromCache,
       });
     },
     (error) => {
@@ -1241,7 +1229,6 @@ export function subscribeBoardMeta(
   const path = `workspaces/${workspaceId}/board/meta`;
   return onSnapshot(
     doc(db, 'workspaces', workspaceId, 'board', 'meta'),
-    { includeMetadataChanges: true },
     (snap) => {
       if (!snap.exists()) return;
       const data = snap.data();
@@ -1258,10 +1245,7 @@ export function subscribeBoardMeta(
             : [],
           targetPaPct,
         },
-        {
-          hasPendingWrites: snap.metadata.hasPendingWrites,
-          fromCache: snap.metadata.fromCache,
-        }
+        {}
       );
     },
     (error) => {
@@ -1514,16 +1498,9 @@ export function subscribeRfuMonth(
   const path = `workspaces/${workspaceId}/rfuMonths/${monthKey}`;
   return onSnapshot(
     doc(db, 'workspaces', workspaceId, 'rfuMonths', monthKey),
-    { includeMetadataChanges: true },
     (snap) => {
       if (!snap.exists()) {
-        onData(
-          {},
-          {
-            hasPendingWrites: snap.metadata.hasPendingWrites,
-            fromCache: snap.metadata.fromCache,
-          }
-        );
+        onData({}, {});
         return;
       }
       const raw = (snap.data().records ?? {}) as Record<string, RfuHistoryRecord>;
@@ -1531,10 +1508,7 @@ export function subscribeRfuMonth(
       for (const [k, v] of Object.entries(raw)) {
         cleaned[k] = cleanRfuRecord(v);
       }
-      onData(cleaned, {
-        hasPendingWrites: snap.metadata.hasPendingWrites,
-        fromCache: snap.metadata.fromCache,
-      });
+      onData(cleaned, {});
     },
     (error) => {
       dispatchSnapshotError(error, path, onError);
@@ -1554,16 +1528,9 @@ export function subscribeHourlyMonth(
   const path = `workspaces/${workspaceId}/hourlyMonths/${monthKey}`;
   return onSnapshot(
     doc(db, 'workspaces', workspaceId, 'hourlyMonths', monthKey),
-    { includeMetadataChanges: true },
     (snap) => {
       if (!snap.exists()) {
-        onData(
-          {},
-          {
-            hasPendingWrites: snap.metadata.hasPendingWrites,
-            fromCache: snap.metadata.fromCache,
-          }
-        );
+        onData({}, {});
         return;
       }
       const raw = (snap.data().overrides ?? {}) as Record<string, HourlySlotOverride>;
@@ -1571,10 +1538,7 @@ export function subscribeHourlyMonth(
       for (const [k, v] of Object.entries(raw)) {
         cleaned[k] = cleanHourlyOverride(v);
       }
-      onData(cleaned, {
-        hasPendingWrites: snap.metadata.hasPendingWrites,
-        fromCache: snap.metadata.fromCache,
-      });
+      onData(cleaned, {});
     },
     (error) => {
       dispatchSnapshotError(error, path, onError);
