@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, User } from 'firebase/auth';
 import {
+  clearIndexedDbPersistence,
   disableNetwork,
   doc,
   enableNetwork,
@@ -10,6 +11,7 @@ import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  terminate,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -27,7 +29,7 @@ try {
       localCache: persistentLocalCache({
         tabManager: persistentMultipleTabManager(),
       }),
-      experimentalForceLongPolling: true,
+      experimentalAutoDetectLongPolling: true,
     },
     firestoreDatabaseId
   );
@@ -36,7 +38,7 @@ try {
     dbInstance = initializeFirestore(
       app,
       {
-        experimentalForceLongPolling: true,
+        experimentalAutoDetectLongPolling: true,
       },
       firestoreDatabaseId
     );
@@ -303,16 +305,42 @@ async function testConnection() {
 
 void testConnection();
 
+let reconnectPromise: Promise<void> | null = null;
+
 export async function reconnectFirestoreNetwork(): Promise<void> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return;
   }
-  try {
-    await disableNetwork(db);
-  } catch {
-    // Ignore disable error
+  if (reconnectPromise) {
+    return reconnectPromise;
   }
-  await enableNetwork(db);
+  reconnectPromise = (async () => {
+    try {
+      await disableNetwork(db);
+    } catch {
+      // Ignore disable error
+    }
+    await enableNetwork(db);
+  })().finally(() => {
+    reconnectPromise = null;
+  });
+  return reconnectPromise;
+}
+
+export async function resetFirestoreLocalCache(): Promise<void> {
+  try {
+    await terminate(db);
+  } catch {
+    // Ignore terminate error
+  }
+  try {
+    await clearIndexedDbPersistence(db);
+  } catch {
+    // Fallback if another tab still holds IndexedDB lock
+  }
+  if (typeof window !== 'undefined') {
+    window.location.reload();
+  }
 }
 
 export async function probeFirestoreConnection(workspaceId: string): Promise<{

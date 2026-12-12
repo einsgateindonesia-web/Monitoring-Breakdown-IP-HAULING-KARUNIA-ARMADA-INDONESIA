@@ -1272,7 +1272,7 @@ export async function appendAuditLogCloud(
     const existingEntries = snap.exists() && Array.isArray(snap.data().entries)
       ? (snap.data().entries as AuditLogEntry[])
       : [];
-    const nextEntries = [fullEntry, ...existingEntries].slice(0, 150);
+    const nextEntries = [fullEntry, ...existingEntries].slice(0, 80);
 
     if (!snap.exists()) {
       await setDoc(auditRef, {
@@ -1858,6 +1858,119 @@ export async function upsertRfuRecordsCloud(
   }
 
   return createdOrUsedShards;
+}
+
+export function findOversizedRfuShards(
+  rfuByMonth: Record<string, Record<string, RfuHistoryRecord>>
+): { shardKey: string; count: number; approxKb: number }[] {
+  const result: { shardKey: string; count: number; approxKb: number }[] = [];
+  for (const [shardKey, map] of Object.entries(rfuByMonth)) {
+    const count = Object.keys(map).length;
+    const bytes = estimateJsonBytes(map);
+    if (count > MAX_RFU_PER_SHARD || bytes > MAX_RFU_SHARD_BYTES) {
+      result.push({ shardKey, count, approxKb: Math.round(bytes / 1024) });
+    }
+  }
+  return result;
+}
+
+export async function rebalanceOversizedRfuShardsCloud(
+  workspaceId: string,
+  rfuByMonth: Record<string, Record<string, RfuHistoryRecord>>,
+  knownRfuMonths: string[],
+  user: User
+): Promise<{ splitCount: number; newShards: string[] }> {
+  const actor = toActor(user);
+  const allKnown = new Set<string>([...knownRfuMonths, ...Object.keys(rfuByMonth)]);
+  const oversized = findOversizedRfuShards(rfuByMonth);
+  if (oversized.length === 0) {
+    return { splitCount: 0, newShards: [] };
+  }
+
+  const newShards: string[] = [];
+  let splitCount = 0;
+
+  for (const { shardKey } of oversized) {
+    const sourceMap = rfuByMonth[shardKey] ?? {};
+    const items = Object.values(sourceMap).map(cleanRfuRecord);
+    if (items.length === 0) continue;
+
+    const baseMonth = getBaseMonthFromShardKey(shardKey);
+    const chunks: Record<string, RfuHistoryRecord>[] = [];
+    let currentChunk: Record<string, RfuHistoryRecord> = {};
+    let currentCount = 0;
+    let currentBytes = 0;
+
+    for (const item of items) {
+      const itemBytes = estimateJsonBytes(item) + 64;
+      if (
+        currentCount > 0 &&
+        (currentCount >= 240 || currentBytes + itemBytes >= 350_000)
+      ) {
+        chunks.push(currentChunk);
+        currentChunk = {};
+        currentCount = 0;
+        currentBytes = 0;
+      }
+      currentChunk[item.id] = item;
+      currentCount += 1;
+      currentBytes += itemBytes;
+    }
+    if (currentCount > 0) {
+      chunks.push(currentChunk);
+    }
+
+    if (chunks.length <= 1) continue;
+
+    // 1. Write overflow shards FIRST so no records can ever be lost
+    const createdOverflowKeys: string[] = [];
+    let suffix = 2;
+    for (let i = 1; i < chunks.length; i += 1) {
+      while (allKnown.has(`${baseMonth}_${suffix}`)) {
+        suffix += 1;
+      }
+      const overflowKey = `${baseMonth}_${suffix}`.slice(0, 16);
+      allKnown.add(overflowKey);
+      suffix += 1;
+
+      const overflowPath = `workspaces/${workspaceId}/rfuMonths/${overflowKey}`;
+      try {
+        await setDoc(doc(db, 'workspaces', workspaceId, 'rfuMonths', overflowKey), {
+          monthKey: overflowKey,
+          records: chunks[i],
+          updatedAt: serverTimestamp(),
+          updatedByUid: actor.uid,
+          updatedByName: actor.displayName,
+        });
+        createdOverflowKeys.push(overflowKey);
+        newShards.push(overflowKey);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, overflowPath);
+      }
+    }
+
+    // 2. Register new shards in board/meta BEFORE shrinking the original doc
+    for (const overflowKey of createdOverflowKeys) {
+      await ensureMonthKeyInMeta(workspaceId, 'rfuMonths', overflowKey, actor.uid);
+    }
+
+    // 3. Shrink the original oversized shard to only the first chunk
+    const origPath = `workspaces/${workspaceId}/rfuMonths/${shardKey}`;
+    try {
+      await setDoc(doc(db, 'workspaces', workspaceId, 'rfuMonths', shardKey), {
+        monthKey: shardKey,
+        records: chunks[0],
+        updatedAt: serverTimestamp(),
+        updatedByUid: actor.uid,
+        updatedByName: actor.displayName,
+      });
+      splitCount += 1;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, origPath);
+    }
+  }
+
+  return { splitCount, newShards };
 }
 
 export async function deleteRfuRecordCloud(

@@ -1,5 +1,5 @@
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
-import { enableNetwork, onSnapshotsInSync, Unsubscribe, waitForPendingWrites } from 'firebase/firestore';
+import { onSnapshotsInSync, Unsubscribe, waitForPendingWrites } from 'firebase/firestore';
 import {
   ArrowDownToLine,
   Cloud,
@@ -59,6 +59,7 @@ import {
   probeFirestoreConnection,
   reconnectFirestoreNetwork,
   requestGoogleSheetsAccessToken,
+  resetFirestoreLocalCache,
   sanitizeDisplayName,
   setCachedWorkspaceAccessToken,
 } from './firebase';
@@ -82,6 +83,7 @@ import {
   ensureWorkspaceForBootstrappedAdmin,
   fetchMembership,
   fetchWorkspaceInfo,
+  findOversizedRfuShards,
   forceRefreshWorkspaceFromServer,
   getMonthKeyFromDate,
   isBootstrappedAdminUser,
@@ -91,6 +93,7 @@ import {
   listWorkspaceMembers,
   migrateLocalSnapshotToCloud,
   planRfuShardAssignments,
+  rebalanceOversizedRfuShardsCloud,
   removeAllowedEmail,
   removeWorkspaceMember,
   replaceActiveBdCloud,
@@ -331,6 +334,8 @@ export default function App() {
   const [isCloudCacheOnly, setIsCloudCacheOnly] = useState<boolean>(false);
   const [cloudSyncStallMsg, setCloudSyncStallMsg] = useState<string | null>(null);
   const [checkingCloudSync, setCheckingCloudSync] = useState<boolean>(false);
+  const [resettingLocalCache, setResettingLocalCache] = useState<boolean>(false);
+  const [rebalancingRfuShards, setRebalancingRfuShards] = useState<boolean>(false);
   const [offlineBannerDismissed, setOfflineBannerDismissed] = useState<boolean>(false);
   const wasOfflineOrPendingRef = useRef<boolean>(false);
   const fleetPendingRef = useRef<boolean>(false);
@@ -376,6 +381,11 @@ export default function App() {
       return a.id < b.id ? 1 : -1;
     });
   }, [rfuByMonth]);
+
+  const oversizedRfuShards = useMemo(
+    () => findOversizedRfuShards(rfuByMonth),
+    [rfuByMonth]
+  );
 
   const hourlyOverrides = useMemo<Record<string, HourlySlotOverride>>(() => {
     const merged: Record<string, HourlySlotOverride> = {};
@@ -515,16 +525,17 @@ export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let lastWakeMs = 0;
-    const wakeStream = () => {
+    let hiddenAtMs = 0;
+    const wakeStream = (forceReconnect = false) => {
       const now = Date.now();
-      if (now - lastWakeMs < 10_000) return;
+      if (!forceReconnect && now - lastWakeMs < 15_000) return;
       lastWakeMs = now;
-      void enableNetwork(db).catch(() => {});
+      void reconnectFirestoreNetwork().catch(() => {});
     };
     const handleOnline = () => {
       setIsBrowserOnline(true);
       setOfflineBannerDismissed(false);
-      wakeStream();
+      wakeStream(true);
     };
     const handleOffline = () => {
       setIsBrowserOnline(false);
@@ -532,8 +543,16 @@ export default function App() {
       wasOfflineOrPendingRef.current = true;
     };
     const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAtMs = Date.now();
+        return;
+      }
       if (document.visibilityState === 'visible' && navigator.onLine !== false) {
-        wakeStream();
+        const awayMs = hiddenAtMs > 0 ? Date.now() - hiddenAtMs : 0;
+        hiddenAtMs = 0;
+        if (awayMs >= 20_000) {
+          wakeStream(false);
+        }
       }
     };
     window.addEventListener('online', handleOnline);
@@ -1008,6 +1027,50 @@ export default function App() {
     showToast,
   ]);
 
+  const handleResetLocalCache = useCallback(async () => {
+    setResettingLocalCache(true);
+    try {
+      await resetFirestoreLocalCache();
+    } finally {
+      setResettingLocalCache(false);
+    }
+  }, []);
+
+  const handleRebalanceRfuShards = useCallback(async () => {
+    if (!currentUser || !isOwnerOrAdmin || rebalancingRfuShards) return;
+    setRebalancingRfuShards(true);
+    try {
+      const res = await rebalanceOversizedRfuShardsCloud(
+        workspaceId,
+        rfuByMonth,
+        boardMeta.rfuMonths,
+        currentUser
+      );
+      if (res.splitCount > 0) {
+        showToast(
+          `Arsip RFU berhasil dipecah (${res.newShards.length} bagian baru) agar sinkronisasi antar perangkat ringan & cepat.`
+        );
+      } else {
+        showToast('Ukuran arsip RFU sudah optimal.');
+      }
+    } catch (err) {
+      const parsed = parseFirestoreOrAuthError(err);
+      showToast(
+        `Gagal memecah arsip RFU: ${parsed.message || 'periksa koneksi atau kuota Cloud.'}`
+      );
+    } finally {
+      setRebalancingRfuShards(false);
+    }
+  }, [
+    currentUser,
+    isOwnerOrAdmin,
+    rebalancingRfuShards,
+    workspaceId,
+    rfuByMonth,
+    boardMeta.rfuMonths,
+    showToast,
+  ]);
+
   // Real-time Monthly RFU & Hourly Shards Subscriptions (operational members only)
   const rfuSubsRef = useRef<Map<string, Unsubscribe>>(new Map());
   const hourlySubsRef = useRef<Map<string, Unsubscribe>>(new Map());
@@ -1300,6 +1363,7 @@ export default function App() {
     currentUser,
     sheetLastSyncedAt,
     latestCloudMutationMs,
+    hasPendingCloudWrites,
   });
 
   useEffect(() => {
@@ -1318,6 +1382,7 @@ export default function App() {
       currentUser,
       sheetLastSyncedAt,
       latestCloudMutationMs,
+      hasPendingCloudWrites,
     };
   }, [
     masterUnits,
@@ -1334,6 +1399,7 @@ export default function App() {
     currentUser,
     sheetLastSyncedAt,
     latestCloudMutationMs,
+    hasPendingCloudWrites,
   ]);
 
   useEffect(() => {
@@ -1376,13 +1442,18 @@ export default function App() {
         if (!cancelled) {
           setSheetSyncErrorMsg(null);
           setSheetPullPreview(preview.totalChanges > 0 ? preview : null);
-          if (preview.totalChanges === 0 && autoPushSheets && isBrowserOnline) {
+          if (
+            preview.totalChanges === 0 &&
+            autoPushSheets &&
+            isBrowserOnline &&
+            !snap.hasPendingCloudWrites
+          ) {
             const lastSyncedMs = snap.sheetLastSyncedAt
               ? Date.parse(snap.sheetLastSyncedAt)
               : 0;
             const isCloudNewer =
               !snap.sheetLastSyncedAt ||
-              snap.latestCloudMutationMs > lastSyncedMs + 2500;
+              snap.latestCloudMutationMs > lastSyncedMs + 8000;
             if (
               isCloudNewer &&
               snap.latestCloudMutationMs > lastAutoPushedMutationMsRef.current
@@ -1471,7 +1542,11 @@ export default function App() {
     ) {
       return;
     }
-    if (sheetAutoSyncState === 'SYNCING' || sheetAutoSyncState === 'NEEDS_AUTH') {
+    if (
+      sheetAutoSyncState === 'SYNCING' ||
+      sheetAutoSyncState === 'NEEDS_AUTH' ||
+      hasPendingCloudWrites
+    ) {
       return;
     }
     if (sheetPullPreview && sheetPullPreview.totalChanges > 0) return;
@@ -3429,11 +3504,20 @@ export default function App() {
                 </span>
                 <button
                   type="button"
-                  disabled={checkingCloudSync}
+                  disabled={checkingCloudSync || resettingLocalCache}
                   onClick={() => void handleForceCloudSync()}
                   className="ml-1 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/60 hover:bg-amber-200 dark:hover:bg-amber-900 border border-amber-300 dark:border-amber-700 rounded cursor-pointer disabled:opacity-60"
                 >
                   {checkingCloudSync ? 'Memeriksa...' : 'Cek / Sinkron Ulang'}
+                </button>
+                <button
+                  type="button"
+                  disabled={resettingLocalCache}
+                  onClick={() => void handleResetLocalCache()}
+                  title="Hapus antrean cache lokal yang tersangkut di perangkat ini dan tarik ulang data dari server"
+                  className="px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded cursor-pointer disabled:opacity-60"
+                >
+                  {resettingLocalCache ? 'Mereset...' : 'Reset Cache Lokal'}
                 </button>
               </>
             ) : isCloudCacheOnly ? (
@@ -3444,11 +3528,20 @@ export default function App() {
                 </span>
                 <button
                   type="button"
-                  disabled={checkingCloudSync}
+                  disabled={checkingCloudSync || resettingLocalCache}
                   onClick={() => void handleForceCloudSync()}
                   className="ml-1 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/60 hover:bg-amber-200 dark:hover:bg-amber-900 border border-amber-300 dark:border-amber-700 rounded cursor-pointer disabled:opacity-60"
                 >
                   {checkingCloudSync ? 'Menyinkron...' : 'Tarik Ulang'}
+                </button>
+                <button
+                  type="button"
+                  disabled={resettingLocalCache}
+                  onClick={() => void handleResetLocalCache()}
+                  title="Bersihkan cache lokal perangkat ini dan muat ulang langsung dari server"
+                  className="px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded cursor-pointer disabled:opacity-60"
+                >
+                  {resettingLocalCache ? 'Mereset...' : 'Reset Cache Lokal'}
                 </button>
               </>
             ) : (
@@ -3615,6 +3708,28 @@ export default function App() {
               className="self-end sm:self-center px-2.5 py-1 text-xs font-medium text-red-800 dark:text-red-200 bg-white dark:bg-slate-900 hover:bg-red-100 dark:hover:bg-red-950 border border-red-200 dark:border-red-800 rounded cursor-pointer whitespace-nowrap shrink-0"
             >
               Mengerti
+            </button>
+          </div>
+        )}
+
+        {/* Admin 1-click split for oversized legacy RFU monthly documents */}
+        {isOwnerOrAdmin && !isScmOnly && oversizedRfuShards.length > 0 && (
+          <div
+            role="status"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-md text-xs text-amber-950 dark:text-amber-200"
+          >
+            <p className="min-w-0 leading-relaxed">
+              <strong>Arsip RFU berukuran besar ({oversizedRfuShards.map((s) => `${s.shardKey}: ${s.count} data`).join(', ')}):</strong>{' '}
+              Pecah menjadi bagian kecil agar sinkronisasi antar HP &amp; laptop lebih cepat serta hemat kuota Cloud.
+            </p>
+            <button
+              type="button"
+              disabled={rebalancingRfuShards}
+              onClick={() => void handleRebalanceRfuShards()}
+              className="self-end sm:self-center inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 disabled:opacity-60 rounded cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${rebalancingRfuShards ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <span>{rebalancingRfuShards ? 'Memecah Arsip...' : 'Pecah & Ringankan Arsip'}</span>
             </button>
           </div>
         )}
