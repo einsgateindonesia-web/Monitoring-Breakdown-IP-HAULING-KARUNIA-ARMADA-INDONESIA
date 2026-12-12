@@ -559,6 +559,14 @@ service cloud.firestore {
               && ('email' in request.auth.token)
               && request.auth.token.email is string
               && request.auth.token.email.size() >= 3
+              && incoming().inviteCode == 'AUTO-JOIN'
+              && incoming().role == 'operator'
+            )
+            || (
+              request.auth.uid == memberUid
+              && ('email' in request.auth.token)
+              && request.auth.token.email is string
+              && request.auth.token.email.size() >= 3
               && incoming().inviteCode == 'EMAIL-DIRECT'
               && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/allowedEmails/$(currentUserEmailHash()))
               && get(/databases/$(database)/documents/workspaces/$(workspaceId)/allowedEmails/$(currentUserEmailHash())).data.role == incoming().role
