@@ -1156,6 +1156,8 @@ export default function App() {
     showToast,
   ]);
 
+
+
   // Real-time Monthly RFU & Hourly Shards Subscriptions (operational members only)
   const rfuSubsRef = useRef<Map<string, Unsubscribe>>(new Map());
   const hourlySubsRef = useRef<Map<string, Unsubscribe>>(new Map());
@@ -1416,6 +1418,13 @@ export default function App() {
   const triggerSheetAutoSync = useCallback(() => {
     setSheetPushMutationSeq((prev) => prev + 1);
   }, []);
+
+  const handleForceFullSync = useCallback(async () => {
+    await flushAllPendingBdSaves();
+    await handleForceCloudSync();
+    triggerSheetAutoSync();
+    showToast('Sinkronisasi penuh antar perangkat & Spreadsheet dijalankan.');
+  }, [flushAllPendingBdSaves, handleForceCloudSync, triggerSheetAutoSync, showToast]);
 
   const sheetSpreadsheetId = sheetConfig?.spreadsheetId ?? '';
   const appsScriptBridgeUrl = sheetConfig?.appsScriptUrl?.trim() ?? '';
@@ -3805,6 +3814,15 @@ export default function App() {
                     <span>Ulangi Auto-Sync Sheet</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => void handleForceFullSync()}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-950 border border-emerald-300 dark:border-emerald-800 rounded cursor-pointer whitespace-nowrap shrink-0"
+                  title="Paksa sinkronisasi penuh data antar perangkat dan Google Spreadsheet"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Paksa Sinkron Semua</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
