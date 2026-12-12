@@ -436,7 +436,8 @@ service cloud.firestore {
     }
 
     match /workspaces/{workspaceId} {
-      allow get: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+      allow get: if isValidId(workspaceId)
+        && (isWorkspaceMember(workspaceId) || (isSignedIn() && isVerifiedEmail()));
       allow list: if false;
       allow create: if isBootstrappedAdmin()
         && isValidId(workspaceId)

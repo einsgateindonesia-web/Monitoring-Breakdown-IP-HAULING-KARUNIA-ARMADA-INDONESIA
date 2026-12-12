@@ -69,6 +69,29 @@ import {
   syncAllDataToSingleSpreadsheet,
 } from './services/googleSheetsService';
 import {
+  ackOutboxClearHourly,
+  ackOutboxDeleteBd,
+  ackOutboxDeleteRfu,
+  ackOutboxSetHourly,
+  ackOutboxUpsertBd,
+  ackOutboxUpsertRfu,
+  ackOutboxUpsertScm,
+  applyOutboxToBdRecords,
+  applyOutboxToHourlyMonthMap,
+  applyOutboxToRfuMonthMap,
+  applyOutboxToScmMap,
+  clearOfflineOutbox,
+  countOfflineOutboxItems,
+  readOfflineOutbox,
+  recordOutboxClearHourly,
+  recordOutboxDeleteBd,
+  recordOutboxDeleteRfu,
+  recordOutboxSetHourly,
+  recordOutboxUpsertBd,
+  recordOutboxUpsertRfu,
+  recordOutboxUpsertScm,
+} from './services/offlineOutbox';
+import {
   allowEmailInWorkspace,
   appendAuditLogCloud,
   autoJoinIfEmailAllowed,
@@ -341,6 +364,10 @@ export default function App() {
     Array<{ id: string; label: string; run: () => Promise<unknown> }>
   >([]);
   const [failedCloudWriteLabels, setFailedCloudWriteLabels] = useState<string[]>([]);
+  const [outboxPendingCount, setOutboxPendingCount] = useState<number>(() =>
+    countOfflineOutboxItems(readOfflineOutbox(initialUrlParams.workspaceId))
+  );
+  const outboxFlushInFlightRef = useRef<boolean>(false);
   const [copiedWa, setCopiedWa] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [localMigrationDismissed, setLocalMigrationDismissed] = useState<boolean>(() =>
@@ -451,20 +478,21 @@ export default function App() {
 
   const mergePendingBdRecords = useCallback(
     (serverRecords: BreakdownRecord[]): BreakdownRecord[] => {
-      if (pendingBdRecordsRef.current.size === 0) return serverRecords;
-      const merged = serverRecords.map(
+      const outboxMerged = applyOutboxToBdRecords(serverRecords, readOfflineOutbox(workspaceId));
+      if (pendingBdRecordsRef.current.size === 0) return outboxMerged;
+      const merged = outboxMerged.map(
         (rec) => pendingBdRecordsRef.current.get(rec.id) ?? rec
       );
-      const serverIds = new Set(serverRecords.map((r) => r.id));
+      const existingIds = new Set(outboxMerged.map((r) => r.id));
       const extraPending: BreakdownRecord[] = [];
       for (const [id, pendingRec] of pendingBdRecordsRef.current.entries()) {
-        if (!serverIds.has(id)) {
+        if (!existingIds.has(id)) {
           extraPending.push(pendingRec);
         }
       }
       return extraPending.length > 0 ? [...extraPending, ...merged] : merged;
     },
-    []
+    [workspaceId]
   );
 
   useEffect(() => {
@@ -546,8 +574,11 @@ export default function App() {
         () => upsertBdRecordCloud(workspaceId, pendingRec, currentUser),
         `Update ${pendingRec.unitCode}`
       );
-      if (ok && pendingBdRecordsRef.current.get(id) === pendingRec) {
-        pendingBdRecordsRef.current.delete(id);
+      if (ok) {
+        setOutboxPendingCount(ackOutboxUpsertBd(workspaceId, id, pendingRec.updatedAt));
+        if (pendingBdRecordsRef.current.get(id) === pendingRec) {
+          pendingBdRecordsRef.current.delete(id);
+        }
       }
     },
     [currentUser, workspaceId, runCloudTask]
@@ -558,6 +589,141 @@ export default function App() {
     if (pendingIds.length === 0) return;
     await Promise.all(pendingIds.map((id) => flushBdRecordById(id)));
   }, [flushBdRecordById]);
+
+  const flushOfflineOutbox = useCallback(
+    async (options?: { notifyOnRecover?: boolean }): Promise<number> => {
+      if (!currentUser || isReadOnlyViewer || outboxFlushInFlightRef.current) return 0;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return 0;
+
+      const outbox = readOfflineOutbox(workspaceId);
+      const initialCount = countOfflineOutboxItems(outbox);
+      setOutboxPendingCount(initialCount);
+      if (initialCount === 0) return 0;
+
+      outboxFlushInFlightRef.current = true;
+      let syncedCount = 0;
+      try {
+        for (const [id, item] of Object.entries(outbox.upsertBd)) {
+          if (bdSaveTimersRef.current.has(id)) continue;
+          const ok = await runCloudTask(
+            () => upsertBdRecordCloud(workspaceId, item.record, currentUser),
+            `Pulihkan ${item.record.unitCode}`
+          );
+          if (ok) {
+            ackOutboxUpsertBd(workspaceId, id, item.record.updatedAt);
+            syncedCount += 1;
+          }
+        }
+
+        for (const item of Object.values(outbox.deleteBd)) {
+          const ok = await runCloudTask(
+            () =>
+              Promise.all([
+                deleteBdRecordsCloud(workspaceId, item.ids, currentUser),
+                ...item.ids.map((bdId) =>
+                  deleteScmTrackingRecordCloud(workspaceId, bdId, currentUser)
+                ),
+              ]),
+            `Pulihkan status ${item.unitCode}`
+          );
+          if (ok) {
+            ackOutboxDeleteBd(workspaceId, item.unitCode, item.savedAtMs);
+            syncedCount += 1;
+          }
+        }
+
+        for (const [bdId, item] of Object.entries(outbox.upsertScm)) {
+          if (scmSaveDebounceRef.current.has(bdId)) continue;
+          const ok = await runCloudTask(
+            () => upsertScmTrackingRecordCloud(workspaceId, item.record, currentUser),
+            `Pulihkan SCM ${item.record.unitCode}`
+          );
+          if (ok) {
+            ackOutboxUpsertScm(workspaceId, bdId, item.record.updatedAt);
+            syncedCount += 1;
+          }
+        }
+
+        for (const [id, item] of Object.entries(outbox.upsertRfu)) {
+          const ok = await runCloudTask(
+            () =>
+              upsertRfuRecordsCloud(
+                workspaceId,
+                [item.record],
+                item.rfuMonths,
+                currentUser,
+                { existingByMonth: rfuByMonth, shardById: rfuShardById }
+              ),
+            `Pulihkan RFU ${item.record.unitCode}`
+          );
+          if (ok) {
+            ackOutboxUpsertRfu(workspaceId, id, item.savedAtMs);
+            syncedCount += 1;
+          }
+        }
+
+        for (const [id, item] of Object.entries(outbox.deleteRfu)) {
+          const ok = await runCloudTask(
+            () =>
+              deleteRfuRecordCloud(
+                workspaceId,
+                item.record,
+                currentUser,
+                item.shardKey
+              ),
+            `Pulihkan hapus RFU ${item.record.unitCode}`
+          );
+          if (ok) {
+            ackOutboxDeleteRfu(workspaceId, id, item.savedAtMs);
+            syncedCount += 1;
+          }
+        }
+
+        for (const [key, item] of Object.entries(outbox.setHourly)) {
+          const ok = await runCloudTask(
+            () =>
+              setHourlyOverrideCloud(
+                workspaceId,
+                item.override,
+                item.hourlyMonths,
+                currentUser
+              ),
+            `Pulihkan PA Per Jam`
+          );
+          if (ok) {
+            ackOutboxSetHourly(workspaceId, key, item.override.updatedAt);
+            syncedCount += 1;
+          }
+        }
+
+        for (const [key, item] of Object.entries(outbox.clearHourly)) {
+          const ok = await runCloudTask(
+            () => clearHourlyOverrideCloud(workspaceId, item.key, currentUser),
+            `Pulihkan reset PA Per Jam`
+          );
+          if (ok) {
+            ackOutboxClearHourly(workspaceId, key, item.savedAtMs);
+            syncedCount += 1;
+          }
+        }
+
+        const remaining = countOfflineOutboxItems(readOfflineOutbox(workspaceId));
+        setOutboxPendingCount(remaining);
+        if (syncedCount > 0) {
+          setSheetPushMutationSeq((prev) => prev + 1);
+          if (options?.notifyOnRecover) {
+            showToast(
+              `${syncedCount} perubahan terakhir yang tersimpan di perangkat berhasil dikirim ke Cloud.`
+            );
+          }
+        }
+        return syncedCount;
+      } finally {
+        outboxFlushInFlightRef.current = false;
+      }
+    },
+    [currentUser, isReadOnlyViewer, workspaceId, runCloudTask, rfuByMonth, rfuShardById, showToast]
+  );
 
   const logAudit = useCallback(
     (entry: { actionType: AuditActionType; summary: string; unitCode?: string }) => {
@@ -628,7 +794,9 @@ export default function App() {
             setBdRecords(mergePendingBdRecords(fresh.activeBd));
           }
           if (fresh.scmTracking !== undefined) {
-            setScmTrackingMap(fresh.scmTracking);
+            setScmTrackingMap(
+              applyOutboxToScmMap(fresh.scmTracking, readOfflineOutbox(workspaceId))
+            );
           }
           if (fresh.lastEditorName) {
             setLastEditorName(fresh.lastEditorName);
@@ -641,6 +809,7 @@ export default function App() {
       setOfflineBannerDismissed(false);
       void reconnectFirestoreNetwork()
         .catch(() => {})
+        .then(() => flushOfflineOutbox({ notifyOnRecover: true }))
         .finally(() => {
           syncForegroundFromServer();
         });
@@ -680,7 +849,32 @@ export default function App() {
       window.removeEventListener('beforeunload', handleBeforeUnload);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [workspaceId, mergePendingBdRecords, flushAllPendingBdSaves]);
+  }, [workspaceId, mergePendingBdRecords, flushAllPendingBdSaves, flushOfflineOutbox]);
+
+  // Automatic power-outage & offline recovery: replay any edits stored in local outbox once authenticated & online
+  useEffect(() => {
+    if (!authReady || !currentUser || !membership || workspaceLoading) return;
+    if (isReadOnlyViewer) {
+      clearOfflineOutbox(workspaceId);
+      setOutboxPendingCount(0);
+      return;
+    }
+    if (!isBrowserOnline || outboxPendingCount === 0) return;
+    const timer = setTimeout(() => {
+      void flushOfflineOutbox({ notifyOnRecover: true });
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [
+    authReady,
+    currentUser,
+    membership,
+    workspaceLoading,
+    isReadOnlyViewer,
+    workspaceId,
+    isBrowserOnline,
+    outboxPendingCount,
+    flushOfflineOutbox,
+  ]);
 
   // Auth listener (registered once per workspaceId)
   useEffect(() => {
@@ -934,6 +1128,12 @@ export default function App() {
   useEffect(() => {
     if (!authReady || !currentUser || !membership) return;
 
+    const initialOutbox = readOfflineOutbox(workspaceId);
+    if (countOfflineOutboxItems(initialOutbox) > 0) {
+      setBdRecords((prev) => applyOutboxToBdRecords(prev, initialOutbox));
+      setScmTrackingMap((prev) => applyOutboxToScmMap(prev, initialOutbox));
+    }
+
     const unsubBd = subscribeBoardActiveBd(
       workspaceId,
       (records, meta) => {
@@ -949,7 +1149,7 @@ export default function App() {
     const unsubScm = subscribeBoardScmTracking(
       workspaceId,
       (recordsMap, meta) => {
-        setScmTrackingMap(recordsMap);
+        setScmTrackingMap(applyOutboxToScmMap(recordsMap, readOfflineOutbox(workspaceId)));
         if (meta.updatedByName) setLastEditorName(meta.updatedByName);
       },
       (err) => handleSnapshotError('tracking SCM', err)
@@ -1025,6 +1225,7 @@ export default function App() {
     setCheckingCloudSync(true);
     try {
       await flushAllPendingBdSaves();
+      await flushOfflineOutbox({ notifyOnRecover: true });
 
       const probe = await probeFirestoreConnection(workspaceId);
       if (!probe.ok) {
@@ -1093,7 +1294,7 @@ export default function App() {
         setBdRecords(mergePendingBdRecords(fresh.activeBd));
       }
       if (fresh.scmTracking !== undefined) {
-        setScmTrackingMap(fresh.scmTracking);
+        setScmTrackingMap(applyOutboxToScmMap(fresh.scmTracking, readOfflineOutbox(workspaceId)));
       }
       if (fresh.fleet !== undefined && fresh.fleet.length > 0) {
         setMasterUnits(fresh.fleet);
@@ -1128,10 +1329,24 @@ export default function App() {
         setLastEditorName(fresh.lastEditorName);
       }
       if (Object.keys(fresh.rfuByMonth).length > 0) {
-        setRfuByMonth((prev) => ({ ...prev, ...fresh.rfuByMonth }));
+        const outboxNow = readOfflineOutbox(workspaceId);
+        setRfuByMonth((prev) => {
+          const next = { ...prev };
+          for (const [mKey, recMap] of Object.entries(fresh.rfuByMonth)) {
+            next[mKey] = applyOutboxToRfuMonthMap(mKey, recMap, outboxNow);
+          }
+          return next;
+        });
       }
       if (Object.keys(fresh.hourlyByMonth).length > 0) {
-        setHourlyByMonth((prev) => ({ ...prev, ...fresh.hourlyByMonth }));
+        const outboxNow = readOfflineOutbox(workspaceId);
+        setHourlyByMonth((prev) => {
+          const next = { ...prev };
+          for (const [mKey, recMap] of Object.entries(fresh.hourlyByMonth)) {
+            next[mKey] = applyOutboxToHourlyMonthMap(mKey, recMap, outboxNow);
+          }
+          return next;
+        });
       }
 
       setCloudErrorMsg(null);
@@ -1197,7 +1412,14 @@ export default function App() {
           workspaceId,
           monthKey,
           (records) => {
-            setRfuByMonth((prev) => ({ ...prev, [monthKey]: records }));
+            setRfuByMonth((prev) => ({
+              ...prev,
+              [monthKey]: applyOutboxToRfuMonthMap(
+                monthKey,
+                records,
+                readOfflineOutbox(workspaceId)
+              ),
+            }));
           },
           (err) => handleSnapshotError(`riwayat RFU (${monthKey})`, err)
         );
@@ -1238,7 +1460,14 @@ export default function App() {
           workspaceId,
           monthKey,
           (overrides) => {
-            setHourlyByMonth((prev) => ({ ...prev, [monthKey]: overrides }));
+            setHourlyByMonth((prev) => ({
+              ...prev,
+              [monthKey]: applyOutboxToHourlyMonthMap(
+                monthKey,
+                overrides,
+                readOfflineOutbox(workspaceId)
+              ),
+            }));
           },
           (err) => handleSnapshotError(`PA per jam (${monthKey})`, err)
         );
@@ -1350,9 +1579,35 @@ export default function App() {
   const handleRecheckEmailAccess = async (): Promise<{ ok: boolean; message?: string }> => {
     if (!currentUser) return { ok: false, message: 'Silakan login terlebih dahulu.' };
     try {
-      const existingMember =
+      let existingMember =
         (await fetchMembership(workspaceId, currentUser.uid)) ||
         (await autoJoinIfEmailAllowed(workspaceId, currentUser));
+      if (!existingMember) {
+        const wsInfo = await fetchWorkspaceInfo(workspaceId);
+        const ownerUid = wsInfo?.ownerUid;
+        if (ownerUid) {
+          const displayName = sanitizeDisplayName(currentUser.displayName, currentUser.email);
+          const memberRef = doc(db, 'workspaces', workspaceId, 'members', currentUser.uid);
+          await setDoc(memberRef, {
+            uid: currentUser.uid,
+            workspaceId,
+            ownerUid,
+            displayName,
+            role: 'operator',
+            inviteCode: 'AUTO-JOIN',
+            joinedAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          existingMember = {
+            uid: currentUser.uid,
+            workspaceId,
+            ownerUid,
+            displayName,
+            role: 'operator',
+            inviteCode: 'AUTO-JOIN',
+          };
+        }
+      }
       if (existingMember) {
         pendingInviteRef.current = '';
         setPendingInviteCode('');
@@ -1365,13 +1620,13 @@ export default function App() {
             ? 'Akses Pengunjung ditemukan — masuk dalam Mode Hanya Lihat.'
             : existingMember.role === 'scm'
             ? 'Akses SCM ditemukan — berhasil masuk ke tab ROLE SCM.'
-            : 'Akses ditemukan — berhasil masuk ke tim operasional.'
+            : 'Berhasil masuk ke tim operasional.'
         );
         return { ok: true };
       }
       return {
         ok: false,
-        message: `Email ${currentUser.email || ''} belum terdaftar di daftar akses langsung. Minta Admin menambahkannya di menu Tim & Undangan, atau masukkan kode undangan di atas.`,
+        message: `Email ${currentUser.email || ''} belum dapat bergabung otomatis. Masukkan kode undangan di atas.`,
       };
     } catch (err) {
       const parsed = parseFirestoreOrAuthError(err);
@@ -1960,14 +2215,22 @@ export default function App() {
       };
 
       setScmTrackingMap((prev) => ({ ...prev, [bd.id]: nextRec }));
+      setOutboxPendingCount(recordOutboxUpsertScm(workspaceId, nextRec));
 
       const prevTimer = scmSaveDebounceRef.current.get(bd.id);
       if (prevTimer) clearTimeout(prevTimer);
       const timer = setTimeout(() => {
         scmSaveDebounceRef.current.delete(bd.id);
-        runCloudTask(upsertScmTrackingRecordCloud(workspaceId, nextRec, currentUser));
+        void runCloudTask(
+          () => upsertScmTrackingRecordCloud(workspaceId, nextRec, currentUser),
+          `SCM ${bd.unitCode}`
+        ).then((ok) => {
+          if (ok) {
+            setOutboxPendingCount(ackOutboxUpsertScm(workspaceId, bd.id, nextRec.updatedAt));
+          }
+        });
         triggerSheetAutoSync();
-      }, 450);
+      }, 350);
       scmSaveDebounceRef.current.set(bd.id, timer);
 
       const filledCount = nextRec.lines.filter(
@@ -2099,10 +2362,17 @@ export default function App() {
     };
 
     setBdRecords((prev) => [newRecord, ...prev]);
-    runCloudTask(
+    setOutboxPendingCount(recordOutboxUpsertBd(workspaceId, newRecord));
+    void runCloudTask(
       () => upsertBdRecordCloud(workspaceId, newRecord, currentUser),
       `Input BD ${matchedMaster.code}`
-    );
+    ).then((ok) => {
+      if (ok) {
+        setOutboxPendingCount(
+          ackOutboxUpsertBd(workspaceId, newRecord.id, newRecord.updatedAt)
+        );
+      }
+    });
     triggerSheetAutoSync();
     logAudit({
       actionType: 'INPUT_BD',
@@ -2262,6 +2532,7 @@ export default function App() {
     };
 
     pendingBdRecordsRef.current.set(id, updated);
+    setOutboxPendingCount(recordOutboxUpsertBd(workspaceId, updated));
     setBdRecords((prev) => prev.map((rec) => (rec.id === id ? updated : rec)));
 
     const isDiscreteUpdate =
@@ -2283,7 +2554,7 @@ export default function App() {
     } else {
       const timer = setTimeout(() => {
         void flushBdRecordById(id);
-      }, 700);
+      }, 350);
       bdSaveTimersRef.current.set(id, timer);
     }
 
@@ -2479,7 +2750,13 @@ export default function App() {
       return next;
     });
 
-    runCloudTask(
+    const markSavedAtMs = Date.now();
+    recordOutboxDeleteBd(workspaceId, matchingBdIds, target.unitCode);
+    setOutboxPendingCount(
+      recordOutboxUpsertRfu(workspaceId, historyEntry, boardMeta.rfuMonths)
+    );
+
+    void runCloudTask(
       () =>
         Promise.all([
           deleteBdRecordsCloud(workspaceId, matchingBdIds, currentUser),
@@ -2495,7 +2772,13 @@ export default function App() {
           ),
         ]),
       `Tandai RFU ${target.unitCode}`
-    );
+    ).then((ok) => {
+      if (ok) {
+        ackOutboxDeleteBd(workspaceId, target.unitCode, markSavedAtMs + 100);
+        ackOutboxUpsertRfu(workspaceId, historyEntry.id, markSavedAtMs + 100);
+        setOutboxPendingCount(countOfflineOutboxItems(readOfflineOutbox(workspaceId)));
+      }
+    });
     triggerSheetAutoSync();
     logAudit({
       actionType: 'MARK_RFU',
@@ -2545,7 +2828,11 @@ export default function App() {
       }
       return changed ? next : prev;
     });
-    runCloudTask(
+    const cancelSavedAtMs = Date.now();
+    setOutboxPendingCount(
+      recordOutboxDeleteBd(workspaceId, matchingBdIds, target.unitCode)
+    );
+    void runCloudTask(
       () =>
         Promise.all([
           deleteBdRecordsCloud(workspaceId, matchingBdIds, currentUser),
@@ -2554,7 +2841,13 @@ export default function App() {
           ),
         ]),
       `Batal BD ${target.unitCode}`
-    );
+    ).then((ok) => {
+      if (ok) {
+        setOutboxPendingCount(
+          ackOutboxDeleteBd(workspaceId, target.unitCode, cancelSavedAtMs + 100)
+        );
+      }
+    });
     triggerSheetAutoSync();
     logAudit({
       actionType: 'CANCEL_BD',
@@ -2850,9 +3143,17 @@ export default function App() {
       ...prev,
       [mKey]: { ...(prev[mKey] ?? {}), [key]: override },
     }));
-    runCloudTask(
-      setHourlyOverrideCloud(workspaceId, override, boardMeta.hourlyMonths, currentUser)
+    setOutboxPendingCount(
+      recordOutboxSetHourly(workspaceId, override, boardMeta.hourlyMonths)
     );
+    void runCloudTask(
+      () => setHourlyOverrideCloud(workspaceId, override, boardMeta.hourlyMonths, currentUser),
+      'Koreksi PA Per Jam'
+    ).then((ok) => {
+      if (ok) {
+        setOutboxPendingCount(ackOutboxSetHourly(workspaceId, key, override.updatedAt));
+      }
+    });
     triggerSheetAutoSync();
     logAuditDebounced(`hourly-${key}`, {
       actionType: 'HOURLY_OVERRIDE',
@@ -2869,7 +3170,16 @@ export default function App() {
       delete monthMap[key];
       return { ...prev, [mKey]: monthMap };
     });
-    runCloudTask(clearHourlyOverrideCloud(workspaceId, key, currentUser));
+    const clearSavedAtMs = Date.now();
+    setOutboxPendingCount(recordOutboxClearHourly(workspaceId, key));
+    void runCloudTask(
+      () => clearHourlyOverrideCloud(workspaceId, key, currentUser),
+      'Reset PA Per Jam'
+    ).then((ok) => {
+      if (ok) {
+        setOutboxPendingCount(ackOutboxClearHourly(workspaceId, key, clearSavedAtMs + 100));
+      }
+    });
     triggerSheetAutoSync();
     logAudit({
       actionType: 'HOURLY_OVERRIDE',
@@ -2950,8 +3260,12 @@ export default function App() {
       return next;
     });
 
-    runCloudTask(
-      (async () => {
+    const rfuUpdateSavedAtMs = Date.now();
+    setOutboxPendingCount(
+      recordOutboxUpsertRfu(workspaceId, updated, boardMeta.rfuMonths)
+    );
+    void runCloudTask(
+      async () => {
         if (oldMonth !== newMonth) {
           await deleteRfuRecordCloud(
             workspaceId,
@@ -2967,8 +3281,15 @@ export default function App() {
           currentUser,
           { existingByMonth: rfuByMonth, shardById: rfuShardById }
         );
-      })()
-    );
+      },
+      `Update RFU ${updated.unitCode}`
+    ).then((ok) => {
+      if (ok) {
+        setOutboxPendingCount(
+          ackOutboxUpsertRfu(workspaceId, updated.id, rfuUpdateSavedAtMs + 100)
+        );
+      }
+    });
     triggerSheetAutoSync();
     logAudit({
       actionType: 'RFU_HISTORY',
@@ -3040,15 +3361,27 @@ export default function App() {
       }
       return next;
     });
-    runCloudTask(
-      upsertRfuRecordsCloud(
-        workspaceId,
-        [newEntry],
-        boardMeta.rfuMonths,
-        currentUser,
-        { existingByMonth: rfuByMonth, shardById: rfuShardById }
-      )
+    const addRfuSavedAtMs = Date.now();
+    setOutboxPendingCount(
+      recordOutboxUpsertRfu(workspaceId, newEntry, boardMeta.rfuMonths)
     );
+    void runCloudTask(
+      () =>
+        upsertRfuRecordsCloud(
+          workspaceId,
+          [newEntry],
+          boardMeta.rfuMonths,
+          currentUser,
+          { existingByMonth: rfuByMonth, shardById: rfuShardById }
+        ),
+      `Tambah RFU ${code}`
+    ).then((ok) => {
+      if (ok) {
+        setOutboxPendingCount(
+          ackOutboxUpsertRfu(workspaceId, newEntry.id, addRfuSavedAtMs + 100)
+        );
+      }
+    });
     triggerSheetAutoSync();
     logAudit({
       actionType: 'RFU_HISTORY',
@@ -3069,7 +3402,18 @@ export default function App() {
       delete monthCopy[id];
       return { ...prev, [mKey]: monthCopy };
     });
-    runCloudTask(deleteRfuRecordCloud(workspaceId, target, currentUser, mKey));
+    const delRfuSavedAtMs = Date.now();
+    setOutboxPendingCount(recordOutboxDeleteRfu(workspaceId, target, mKey));
+    void runCloudTask(
+      () => deleteRfuRecordCloud(workspaceId, target, currentUser, mKey),
+      `Hapus RFU ${target.unitCode}`
+    ).then((ok) => {
+      if (ok) {
+        setOutboxPendingCount(
+          ackOutboxDeleteRfu(workspaceId, target.id, delRfuSavedAtMs + 100)
+        );
+      }
+    });
     triggerSheetAutoSync();
     logAudit({
       actionType: 'RFU_HISTORY',
@@ -3667,7 +4011,7 @@ export default function App() {
           className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3 sm:px-3.5 py-2.5 sm:py-2 border rounded-md text-xs ${
             !isBrowserOnline || failedCloudWriteLabels.length > 0
               ? 'bg-red-50/70 dark:bg-red-950/40 border-red-200 dark:border-red-900'
-              : cloudErrorMsg
+              : cloudErrorMsg || outboxPendingCount > 0
               ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900'
               : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
           }`}
@@ -3677,8 +4021,30 @@ export default function App() {
               <>
                 <WifiOff className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0" aria-hidden="true" />
                 <span className="font-semibold text-red-800 dark:text-red-300">
-                  Mode Offline · Periksa koneksi internet
+                  {outboxPendingCount > 0
+                    ? `Mode Offline · ${outboxPendingCount} perubahan terakhir aman tersimpan di perangkat (tahan mati lampu)`
+                    : 'Mode Offline · Perubahan otomatis disimpan di perangkat'}
                 </span>
+              </>
+            ) : outboxPendingCount > 0 ? (
+              <>
+                <RefreshCw
+                  className={`w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 ${
+                    checkingCloudSync || activeWriteCount > 0 ? 'animate-spin' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="font-semibold text-amber-900 dark:text-amber-300">
+                  {outboxPendingCount} perubahan lokal siap/sedang dikirim ke Cloud
+                </span>
+                <button
+                  type="button"
+                  disabled={checkingCloudSync}
+                  onClick={() => void handleForceCloudSync()}
+                  className="ml-1 px-2 py-0.5 text-[11px] font-semibold text-amber-950 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/60 hover:bg-amber-200 dark:hover:bg-amber-900 border border-amber-300 dark:border-amber-700 rounded cursor-pointer disabled:opacity-60"
+                >
+                  {checkingCloudSync ? 'Mengirim...' : 'Kirim Sekarang'}
+                </button>
               </>
             ) : failedCloudWriteLabels.length > 0 ? (
               <>
@@ -3887,7 +4253,7 @@ export default function App() {
             <div className="flex items-start sm:items-center gap-2 min-w-0">
               <WifiOff className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
               <p className="min-w-0 leading-relaxed">
-                <strong>Koneksi internet sedang terputus.</strong> Anda tetap bisa menginput dan memperbarui data — semua perubahan disimpan aman di perangkat dan otomatis terkirim ke tim saat internet kembali.
+                <strong>Koneksi internet sedang terputus.</strong> Anda tetap bisa menginput dan memperbarui data — semua ketikan &amp; perubahan langsung dikunci ke penyimpanan permanen perangkat (tidak hilang meski listrik padam) dan otomatis terkirim ke Cloud saat internet kembali.
               </p>
             </div>
             <button
