@@ -107,6 +107,7 @@ export interface SnapshotSyncMeta {
   updatedByName?: string;
   hasPendingWrites?: boolean;
   fromCache?: boolean;
+  rawIdsByUnit?: Record<string, string[]>;
 }
 
 const MAX_RFU_PER_SHARD = 320;
@@ -989,10 +990,66 @@ export async function removeAllowedEmail(
   }
 }
 
+function dispatchSnapshotError(
+  error: unknown,
+  path: string,
+  onError?: (err: Error) => void
+): void {
+  try {
+    handleFirestoreError(error, OperationType.GET, path);
+  } catch (wrapped) {
+    if (onError) {
+      onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+    }
+  }
+}
+
+export function collectActiveBdIdsByUnit(
+  rawRecords: Record<string, BreakdownRecord> | undefined | null
+): Record<string, string[]> {
+  const map: Record<string, string[]> = {};
+  for (const [entryKey, raw] of Object.entries(rawRecords ?? {})) {
+    if (!raw || typeof raw !== 'object') continue;
+    const cleaned = cleanBreakdownRecord(raw);
+    const unitKey = cleaned.unitCode.trim().toUpperCase() || cleaned.id;
+    const list = map[unitKey] ?? [];
+    if (entryKey && !list.includes(entryKey)) list.push(entryKey);
+    if (cleaned.id && !list.includes(cleaned.id)) list.push(cleaned.id);
+    map[unitKey] = list;
+  }
+  return map;
+}
+
+export function parseActiveBdSnapshotMap(
+  rawRecords: Record<string, BreakdownRecord> | undefined | null
+): BreakdownRecord[] {
+  const byUnit = new Map<string, BreakdownRecord>();
+  for (const raw of Object.values(rawRecords ?? {})) {
+    if (!raw || typeof raw !== 'object') continue;
+    const cleaned = cleanBreakdownRecord(raw);
+    const unitKey = cleaned.unitCode.trim().toUpperCase() || cleaned.id;
+    const prev = byUnit.get(unitKey);
+    if (!prev) {
+      byUnit.set(unitKey, cleaned);
+      continue;
+    }
+    const prevStamp = prev.updatedAt || '';
+    const nextStamp = cleaned.updatedAt || '';
+    if (nextStamp > prevStamp || (nextStamp === prevStamp && cleaned.id > prev.id)) {
+      byUnit.set(unitKey, cleaned);
+    }
+  }
+  return Array.from(byUnit.values()).sort((a, b) => {
+    if (a.updatedAt !== b.updatedAt) return a.updatedAt < b.updatedAt ? 1 : -1;
+    return a.id < b.id ? 1 : -1;
+  });
+}
+
 export function subscribeCurrentMembership(
   workspaceId: string,
   uid: string,
-  onData: (membership: WorkspaceMemberInfo | null) => void
+  onData: (membership: WorkspaceMemberInfo | null) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const path = `workspaces/${workspaceId}/members/${uid}`;
   return onSnapshot(
@@ -1013,14 +1070,15 @@ export function subscribeCurrentMembership(
       });
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      dispatchSnapshotError(error, path, onError);
     }
   );
 }
 
 export function subscribeBoardFleet(
   workspaceId: string,
-  onData: (units: FleetUnit[], meta: SnapshotSyncMeta) => void
+  onData: (units: FleetUnit[], meta: SnapshotSyncMeta) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const path = `workspaces/${workspaceId}/board/fleet`;
   return onSnapshot(
@@ -1040,14 +1098,15 @@ export function subscribeBoardFleet(
       });
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      dispatchSnapshotError(error, path, onError);
     }
   );
 }
 
 export function subscribeBoardActiveBd(
   workspaceId: string,
-  onData: (records: BreakdownRecord[], meta: SnapshotSyncMeta) => void
+  onData: (records: BreakdownRecord[], meta: SnapshotSyncMeta) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const path = `workspaces/${workspaceId}/board/activeBd`;
   return onSnapshot(
@@ -1057,17 +1116,16 @@ export function subscribeBoardActiveBd(
       if (!snap.exists()) return;
       const data = snap.data();
       const rawRecords = (data.records ?? {}) as Record<string, BreakdownRecord>;
-      const list = Object.values(rawRecords)
-        .map(cleanBreakdownRecord)
-        .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+      const list = parseActiveBdSnapshotMap(rawRecords);
       onData(list, {
         updatedByName: typeof data.updatedByName === 'string' ? data.updatedByName : undefined,
         hasPendingWrites: snap.metadata.hasPendingWrites,
         fromCache: snap.metadata.fromCache,
+        rawIdsByUnit: collectActiveBdIdsByUnit(rawRecords),
       });
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      dispatchSnapshotError(error, path, onError);
     }
   );
 }
@@ -1090,7 +1148,8 @@ export function subscribeBoardScmTracking(
   onData: (
     recordsMap: Record<string, ScmPartTrackingRecord>,
     meta: SnapshotSyncMeta
-  ) => void
+  ) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const path = `workspaces/${workspaceId}/board/scmTracking`;
   return onSnapshot(
@@ -1119,7 +1178,7 @@ export function subscribeBoardScmTracking(
       });
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      dispatchSnapshotError(error, path, onError);
     }
   );
 }
@@ -1176,7 +1235,8 @@ export async function deleteScmTrackingRecordCloud(
 
 export function subscribeBoardMeta(
   workspaceId: string,
-  onData: (meta: BoardMetaState, syncMeta?: SnapshotSyncMeta) => void
+  onData: (meta: BoardMetaState, syncMeta?: SnapshotSyncMeta) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const path = `workspaces/${workspaceId}/board/meta`;
   return onSnapshot(
@@ -1205,7 +1265,7 @@ export function subscribeBoardMeta(
       );
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      dispatchSnapshotError(error, path, onError);
     }
   );
 }
@@ -1224,7 +1284,8 @@ export function cleanAuditLogEntry(entry: AuditLogEntry): AuditLogEntry {
 
 export function subscribeBoardAuditLog(
   workspaceId: string,
-  onData: (entries: AuditLogEntry[]) => void
+  onData: (entries: AuditLogEntry[]) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const path = `workspaces/${workspaceId}/board/auditLog`;
   return onSnapshot(
@@ -1244,7 +1305,7 @@ export function subscribeBoardAuditLog(
       onData(cleaned);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      dispatchSnapshotError(error, path, onError);
     }
   );
 }
@@ -1314,7 +1375,8 @@ export async function updateTargetPaCloud(
 
 export function subscribeBoardSheetConfig(
   workspaceId: string,
-  onData: (config: WorkspaceSheetConfig | null) => void
+  onData: (config: WorkspaceSheetConfig | null) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const path = `workspaces/${workspaceId}/board/sheetConfig`;
   return onSnapshot(
@@ -1340,7 +1402,7 @@ export function subscribeBoardSheetConfig(
       });
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      dispatchSnapshotError(error, path, onError);
     }
   );
 }
@@ -1446,7 +1508,8 @@ export function subscribeRfuMonth(
   onData: (
     records: Record<string, RfuHistoryRecord>,
     meta: SnapshotSyncMeta
-  ) => void
+  ) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const path = `workspaces/${workspaceId}/rfuMonths/${monthKey}`;
   return onSnapshot(
@@ -1474,7 +1537,7 @@ export function subscribeRfuMonth(
       });
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      dispatchSnapshotError(error, path, onError);
     }
   );
 }
@@ -1485,7 +1548,8 @@ export function subscribeHourlyMonth(
   onData: (
     overrides: Record<string, HourlySlotOverride>,
     meta: SnapshotSyncMeta
-  ) => void
+  ) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const path = `workspaces/${workspaceId}/hourlyMonths/${monthKey}`;
   return onSnapshot(
@@ -1513,7 +1577,7 @@ export function subscribeHourlyMonth(
       });
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      dispatchSnapshotError(error, path, onError);
     }
   );
 }
@@ -1623,16 +1687,28 @@ export async function deleteBdRecordCloud(
   recordId: string,
   user: User
 ): Promise<void> {
+  return deleteBdRecordsCloud(workspaceId, [recordId], user);
+}
+
+export async function deleteBdRecordsCloud(
+  workspaceId: string,
+  recordIds: string[],
+  user: User
+): Promise<void> {
+  const uniqueIds = Array.from(new Set(recordIds.map((id) => sanitizeId(id)).filter(Boolean)));
+  if (uniqueIds.length === 0) return;
   const actor = toActor(user);
-  const safeId = sanitizeId(recordId);
   const path = `workspaces/${workspaceId}/board/activeBd`;
+  const patch: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+    updatedByUid: actor.uid,
+    updatedByName: actor.displayName,
+  };
+  for (const safeId of uniqueIds) {
+    patch[`records.${safeId}`] = deleteField();
+  }
   try {
-    await updateDoc(doc(db, 'workspaces', workspaceId, 'board', 'activeBd'), {
-      [`records.${safeId}`]: deleteField(),
-      updatedAt: serverTimestamp(),
-      updatedByUid: actor.uid,
-      updatedByName: actor.displayName,
-    });
+    await updateDoc(doc(db, 'workspaces', workspaceId, 'board', 'activeBd'), patch);
   } catch (err) {
     if (isNotFoundFirestoreError(err)) return;
     handleFirestoreError(err, OperationType.UPDATE, path);
@@ -2079,6 +2155,18 @@ export async function clearHourlyOverrideCloud(
   }
 }
 
+export interface ForceRefreshWorkspaceResult {
+  activeBd?: BreakdownRecord[];
+  activeBdIdsByUnit?: Record<string, string[]>;
+  scmTracking?: Record<string, ScmPartTrackingRecord>;
+  fleet?: FleetUnit[];
+  meta?: BoardMetaState;
+  sheetConfig?: WorkspaceSheetConfig | null;
+  rfuByMonth: Record<string, Record<string, RfuHistoryRecord>>;
+  hourlyByMonth: Record<string, Record<string, HourlySlotOverride>>;
+  lastEditorName?: string;
+}
+
 export async function forceRefreshWorkspaceFromServer(
   workspaceId: string,
   options?: {
@@ -2088,20 +2176,13 @@ export async function forceRefreshWorkspaceFromServer(
     rfuMonths?: string[];
     hourlyMonths?: string[];
   }
-): Promise<void> {
+): Promise<ForceRefreshWorkspaceResult> {
   await enableNetwork(db);
 
-  const tasks: Promise<unknown>[] = [
-    getDocFromServer(doc(db, 'workspaces', workspaceId, 'board', 'activeBd')),
-    getDocFromServer(doc(db, 'workspaces', workspaceId, 'board', 'scmTracking')),
-  ];
-
-  if (options?.includeFleet !== false) {
-    tasks.push(getDocFromServer(doc(db, 'workspaces', workspaceId, 'board', 'fleet')));
-  }
-  if (options?.includeSheetConfig) {
-    tasks.push(getDocFromServer(doc(db, 'workspaces', workspaceId, 'board', 'sheetConfig')));
-  }
+  const result: ForceRefreshWorkspaceResult = {
+    rfuByMonth: {},
+    hourlyByMonth: {},
+  };
 
   let serverRfuMonths = options?.rfuMonths ?? [];
   let serverHourlyMonths = options?.hourlyMonths ?? [];
@@ -2112,33 +2193,132 @@ export async function forceRefreshWorkspaceFromServer(
     ).catch(() => null);
     if (metaSnap?.exists()) {
       const data = metaSnap.data();
-      if (Array.isArray(data.rfuMonths)) {
-        serverRfuMonths = Array.from(
-          new Set([
-            ...serverRfuMonths,
-            ...data.rfuMonths.filter((m): m is string => typeof m === 'string'),
-          ])
-        );
-      }
-      if (Array.isArray(data.hourlyMonths)) {
-        serverHourlyMonths = Array.from(
-          new Set([
-            ...serverHourlyMonths,
-            ...data.hourlyMonths.filter((m): m is string => typeof m === 'string'),
-          ])
-        );
-      }
+      const rawTarget = Number(data.targetPaPct);
+      const targetPaPct =
+        Number.isFinite(rawTarget) && rawTarget >= 50 && rawTarget <= 100 ? rawTarget : 90;
+      const rfuMonths = Array.isArray(data.rfuMonths)
+        ? data.rfuMonths.filter((m): m is string => typeof m === 'string')
+        : [];
+      const hourlyMonths = Array.isArray(data.hourlyMonths)
+        ? data.hourlyMonths.filter((m): m is string => typeof m === 'string')
+        : [];
+      result.meta = { rfuMonths, hourlyMonths, targetPaPct };
+      serverRfuMonths = Array.from(new Set([...serverRfuMonths, ...rfuMonths]));
+      serverHourlyMonths = Array.from(new Set([...serverHourlyMonths, ...hourlyMonths]));
     }
   }
 
-  for (const monthKey of serverRfuMonths) {
-    tasks.push(getDocFromServer(doc(db, 'workspaces', workspaceId, 'rfuMonths', monthKey)));
-  }
-  for (const monthKey of serverHourlyMonths) {
-    tasks.push(getDocFromServer(doc(db, 'workspaces', workspaceId, 'hourlyMonths', monthKey)));
+  const [bdRes, scmRes, fleetRes, sheetRes, rfuResList, hourlyResList] = await Promise.all([
+    getDocFromServer(doc(db, 'workspaces', workspaceId, 'board', 'activeBd')).catch(() => null),
+    getDocFromServer(doc(db, 'workspaces', workspaceId, 'board', 'scmTracking')).catch(() => null),
+    options?.includeFleet !== false
+      ? getDocFromServer(doc(db, 'workspaces', workspaceId, 'board', 'fleet')).catch(() => null)
+      : Promise.resolve(null),
+    options?.includeSheetConfig
+      ? getDocFromServer(doc(db, 'workspaces', workspaceId, 'board', 'sheetConfig')).catch(() => null)
+      : Promise.resolve(null),
+    Promise.all(
+      serverRfuMonths.map(async (monthKey) => {
+        const snap = await getDocFromServer(
+          doc(db, 'workspaces', workspaceId, 'rfuMonths', monthKey)
+        ).catch(() => null);
+        return { monthKey, snap };
+      })
+    ),
+    Promise.all(
+      serverHourlyMonths.map(async (monthKey) => {
+        const snap = await getDocFromServer(
+          doc(db, 'workspaces', workspaceId, 'hourlyMonths', monthKey)
+        ).catch(() => null);
+        return { monthKey, snap };
+      })
+    ),
+  ]);
+
+  if (bdRes?.exists()) {
+    const data = bdRes.data();
+    const rawRecords = (data.records ?? {}) as Record<string, BreakdownRecord>;
+    result.activeBd = parseActiveBdSnapshotMap(rawRecords);
+    result.activeBdIdsByUnit = collectActiveBdIdsByUnit(rawRecords);
+    if (typeof data.updatedByName === 'string') {
+      result.lastEditorName = data.updatedByName;
+    }
   }
 
-  await Promise.allSettled(tasks);
+  if (scmRes) {
+    if (!scmRes.exists()) {
+      result.scmTracking = {};
+    } else {
+      const data = scmRes.data();
+      const rawRecords = (data.records ?? {}) as Record<string, ScmPartTrackingRecord>;
+      const cleanedMap: Record<string, ScmPartTrackingRecord> = {};
+      for (const [k, v] of Object.entries(rawRecords)) {
+        if (v && typeof v === 'object') {
+          cleanedMap[k] = cleanScmTrackingRecord(v);
+        }
+      }
+      result.scmTracking = cleanedMap;
+    }
+  }
+
+  if (fleetRes?.exists()) {
+    const data = fleetRes.data();
+    const rawUnits = (data.units ?? {}) as Record<string, FleetUnit>;
+    result.fleet = Object.values(rawUnits)
+      .map(cleanFleetUnit)
+      .sort((a, b) => a.orderIndex - b.orderIndex);
+  }
+
+  if (sheetRes) {
+    if (!sheetRes.exists()) {
+      result.sheetConfig = null;
+    } else {
+      const data = sheetRes.data();
+      result.sheetConfig = {
+        spreadsheetId: String(data.spreadsheetId ?? ''),
+        spreadsheetUrl: String(data.spreadsheetUrl ?? ''),
+        spreadsheetTitle: String(data.spreadsheetTitle ?? 'Master Data Monitoring Breakdown'),
+        createdByUid: String(data.createdByUid ?? ''),
+        createdByName: String(data.createdByName ?? ''),
+        lastSyncedAt: String(data.lastSyncedAt ?? ''),
+        lastSyncedByUid: String(data.lastSyncedByUid ?? ''),
+        lastSyncedByName: String(data.lastSyncedByName ?? ''),
+        lastRowSummary: String(data.lastRowSummary ?? ''),
+        appsScriptUrl: typeof data.appsScriptUrl === 'string' ? data.appsScriptUrl : '',
+        appsScriptSecret: typeof data.appsScriptSecret === 'string' ? data.appsScriptSecret : '',
+      };
+    }
+  }
+
+  for (const { monthKey, snap } of rfuResList) {
+    if (!snap) continue;
+    if (!snap.exists()) {
+      result.rfuByMonth[monthKey] = {};
+      continue;
+    }
+    const raw = (snap.data().records ?? {}) as Record<string, RfuHistoryRecord>;
+    const cleaned: Record<string, RfuHistoryRecord> = {};
+    for (const [k, v] of Object.entries(raw)) {
+      cleaned[k] = cleanRfuRecord(v);
+    }
+    result.rfuByMonth[monthKey] = cleaned;
+  }
+
+  for (const { monthKey, snap } of hourlyResList) {
+    if (!snap) continue;
+    if (!snap.exists()) {
+      result.hourlyByMonth[monthKey] = {};
+      continue;
+    }
+    const raw = (snap.data().overrides ?? {}) as Record<string, HourlySlotOverride>;
+    const cleaned: Record<string, HourlySlotOverride> = {};
+    for (const [k, v] of Object.entries(raw)) {
+      cleaned[k] = cleanHourlyOverride(v);
+    }
+    result.hourlyByMonth[monthKey] = cleaned;
+  }
+
+  return result;
 }
 
 export async function migrateLocalSnapshotToCloud(

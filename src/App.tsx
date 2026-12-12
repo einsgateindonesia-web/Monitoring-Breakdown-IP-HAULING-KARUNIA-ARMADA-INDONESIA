@@ -77,6 +77,7 @@ import {
   clearHourlyOverrideCloud,
   createNewInviteCode,
   deleteBdRecordCloud,
+  deleteBdRecordsCloud,
   deleteFleetUnitCloud,
   deleteRfuRecordCloud,
   deleteScmTrackingRecordCloud,
@@ -336,8 +337,14 @@ export default function App() {
   const [checkingCloudSync, setCheckingCloudSync] = useState<boolean>(false);
   const [resettingLocalCache, setResettingLocalCache] = useState<boolean>(false);
   const [rebalancingRfuShards, setRebalancingRfuShards] = useState<boolean>(false);
+  const [boardStreamGen, setBoardStreamGen] = useState<number>(0);
   const [offlineBannerDismissed, setOfflineBannerDismissed] = useState<boolean>(false);
   const wasOfflineOrPendingRef = useRef<boolean>(false);
+  const inFlightWritesRef = useRef<number>(0);
+  const streamRetryCountRef = useRef<number>(0);
+  const streamRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevRfuStreamGenRef = useRef<number>(0);
+  const prevHourlyStreamGenRef = useRef<number>(0);
   const fleetPendingRef = useRef<boolean>(false);
   const activeBdPendingRef = useRef<boolean>(false);
   const scmPendingRef = useRef<boolean>(false);
@@ -347,6 +354,7 @@ export default function App() {
   const activeBdCacheRef = useRef<boolean>(false);
   const scmCacheRef = useRef<boolean>(false);
   const metaCacheRef = useRef<boolean>(false);
+  const rawBdIdsByUnitRef = useRef<Record<string, string[]>>({});
   const [copiedWa, setCopiedWa] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [localMigrationDismissed, setLocalMigrationDismissed] = useState<boolean>(() =>
@@ -450,39 +458,76 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toastMsg]);
 
+  const isOwnerOrAdmin = Boolean(
+    currentUser &&
+      (isBootstrappedAdminUser(currentUser) ||
+        workspaceInfo?.ownerUid === currentUser.uid ||
+        membership?.role === 'admin')
+  );
+
+  const isScmOnly = Boolean(membership?.role === 'scm' && !isOwnerOrAdmin);
+  const isReadOnlyViewer = Boolean(membership?.role === 'viewer' && !isOwnerOrAdmin);
+
+  const recomputePendingSync = useCallback(() => {
+    const pending =
+      inFlightWritesRef.current > 0 ||
+      fleetPendingRef.current ||
+      activeBdPendingRef.current ||
+      scmPendingRef.current ||
+      metaPendingRef.current ||
+      rfuPendingMonthsRef.current.size > 0;
+    setHasPendingCloudWrites(pending);
+    if (pending) {
+      wasOfflineOrPendingRef.current = true;
+    }
+    const cacheOnly =
+      activeBdCacheRef.current ||
+      scmCacheRef.current ||
+      metaCacheRef.current ||
+      (!isScmOnly && fleetCacheRef.current);
+    setIsCloudCacheOnly(cacheOnly);
+  }, [isScmOnly]);
+
   const runCloudTask = useCallback(
     (task: Promise<unknown>) => {
-      task.catch((err) => {
-        if (isTransientNetworkError(err)) {
-          setHasPendingCloudWrites(true);
-          wasOfflineOrPendingRef.current = true;
-          return;
-        }
-        const parsed = parseFirestoreOrAuthError(err);
-        const lower = parsed.message.toLowerCase();
-        if (lower.includes('quota')) {
-          const msg =
-            'Kuota harian database Firestore habis (Quota exceeded). Data tetap aman di perangkat dan kuota reset besok.';
+      inFlightWritesRef.current += 1;
+      setHasPendingCloudWrites(true);
+      task
+        .catch((err) => {
+          if (isTransientNetworkError(err)) {
+            wasOfflineOrPendingRef.current = true;
+            setCloudSyncStallMsg(
+              'Koneksi ke server Cloud tertahan. Periksa sinyal lalu klik Sinkron Cloud.'
+            );
+            return;
+          }
+          const parsed = parseFirestoreOrAuthError(err);
+          const lower = parsed.message.toLowerCase();
+          if (lower.includes('quota')) {
+            const msg =
+              'Kuota harian database Firestore habis (Quota exceeded). Data tetap aman di perangkat dan kuota reset besok.';
+            setCloudSyncStallMsg(msg);
+            showToast(msg);
+            return;
+          }
+          if (parsed.code === 'permission-denied') {
+            const msg = `Akses tulis ke Cloud ditolak (${parsed.path || 'izin tim'}). Pastikan peran akun Anda masih aktif.`;
+            setCloudSyncStallMsg(msg);
+            showToast(msg);
+            return;
+          }
+          const msg = parsed.message
+            ? `Sinkronisasi Cloud tertahan: ${parsed.message}`
+            : 'Gagal mengirim perubahan ke Cloud. Klik Cek / Sinkron Ulang.';
           setCloudSyncStallMsg(msg);
-          setHasPendingCloudWrites(true);
           showToast(msg);
-          return;
-        }
-        if (parsed.code === 'permission-denied') {
-          const msg = `Akses tulis ke Cloud ditolak (${parsed.path || 'izin tim'}). Pastikan peran akun Anda masih aktif.`;
-          setCloudSyncStallMsg(msg);
-          showToast(msg);
-          return;
-        }
-        const msg = parsed.message
-          ? `Sinkronisasi Cloud tertahan: ${parsed.message}`
-          : 'Gagal mengirim perubahan ke Cloud. Klik Cek / Sinkron Ulang.';
-        setCloudSyncStallMsg(msg);
-        setHasPendingCloudWrites(true);
-        showToast(msg);
-      });
+        })
+        .finally(() => {
+          inFlightWritesRef.current = Math.max(0, inFlightWritesRef.current - 1);
+          recomputePendingSync();
+        });
     },
-    [showToast]
+    [showToast, recomputePendingSync]
   );
 
   const logAudit = useCallback(
@@ -550,7 +595,7 @@ export default function App() {
       if (document.visibilityState === 'visible' && navigator.onLine !== false) {
         const awayMs = hiddenAtMs > 0 ? Date.now() - hiddenAtMs : 0;
         hiddenAtMs = 0;
-        if (awayMs >= 20_000) {
+        if (awayMs >= 5_000) {
           wakeStream(false);
         }
       }
@@ -741,16 +786,6 @@ export default function App() {
     return () => unsub();
   }, [workspaceId, showToast]);
 
-  const isOwnerOrAdmin = Boolean(
-    currentUser &&
-      (isBootstrappedAdminUser(currentUser) ||
-        workspaceInfo?.ownerUid === currentUser.uid ||
-        membership?.role === 'admin')
-  );
-
-  const isScmOnly = Boolean(membership?.role === 'scm' && !isOwnerOrAdmin);
-  const isReadOnlyViewer = Boolean(membership?.role === 'viewer' && !isOwnerOrAdmin);
-
   useEffect(() => {
     if (isScmOnly && activeTab !== 'scm_role') {
       setActiveTab('scm_role');
@@ -764,6 +799,55 @@ export default function App() {
     },
     [isScmOnly]
   );
+
+  const handleSnapshotError = useCallback(
+    (source: string, err: Error) => {
+      const parsed = parseFirestoreOrAuthError(err);
+      const lower = parsed.message.toLowerCase();
+      if (lower.includes('quota')) {
+        setCloudSyncStallMsg(
+          'Kuota harian database Firestore habis (Quota exceeded). Kuota akan reset besok.'
+        );
+        return;
+      }
+      if (parsed.code === 'permission-denied') {
+        setCloudSyncStallMsg(
+          `Akses pembacaan Cloud ditolak pada ${source}. Periksa keanggotaan tim Anda.`
+        );
+        return;
+      }
+      setIsCloudCacheOnly(true);
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return;
+      }
+      if (streamRetryCountRef.current >= 5 || streamRetryTimerRef.current) {
+        setCloudSyncStallMsg(
+          'Aliran live Cloud terputus sementara. Klik Sinkron Cloud / Tarik Ulang.'
+        );
+        return;
+      }
+      const delayMs = Math.min(20_000, 3_000 * Math.pow(2, streamRetryCountRef.current));
+      streamRetryCountRef.current += 1;
+      streamRetryTimerRef.current = setTimeout(() => {
+        streamRetryTimerRef.current = null;
+        void reconnectFirestoreNetwork()
+          .catch(() => {})
+          .finally(() => {
+            setBoardStreamGen((g) => g + 1);
+          });
+      }, delayMs);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (streamRetryTimerRef.current) {
+        clearTimeout(streamRetryTimerRef.current);
+        streamRetryTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Keep current user's membership/role live across devices
   useEffect(() => {
@@ -791,71 +875,87 @@ export default function App() {
           }
           return nextMember;
         });
-      }
+      },
+      (err) => handleSnapshotError('keanggotaan tim', err)
     );
     return () => unsubMember();
-  }, [authReady, currentUser, membership?.uid, workspaceId]);
+  }, [authReady, currentUser, membership?.uid, workspaceId, boardStreamGen, handleSnapshotError]);
 
-  const updateSyncIndicators = useCallback(() => {
-    const pending =
-      fleetPendingRef.current ||
-      activeBdPendingRef.current ||
-      scmPendingRef.current ||
-      metaPendingRef.current ||
-      rfuPendingMonthsRef.current.size > 0;
-    setHasPendingCloudWrites(pending);
-    if (pending) {
-      wasOfflineOrPendingRef.current = true;
-    }
-    const cacheOnly =
-      activeBdCacheRef.current ||
-      scmCacheRef.current ||
-      metaCacheRef.current ||
-      (!isScmOnly && fleetCacheRef.current);
-    setIsCloudCacheOnly(cacheOnly);
-  }, [isScmOnly]);
+  const updateSyncIndicators = recomputePendingSync;
 
   // Real-time Board Subscriptions (only when authenticated & member)
   useEffect(() => {
     if (!authReady || !currentUser || !membership) return;
 
-    const unsubBd = subscribeBoardActiveBd(workspaceId, (records, meta) => {
-      setBdRecords(records);
-      if (meta.updatedByName) setLastEditorName(meta.updatedByName);
-      activeBdPendingRef.current = Boolean(meta.hasPendingWrites);
-      activeBdCacheRef.current = Boolean(meta.fromCache);
-      updateSyncIndicators();
-    });
+    const markHealthySnapshot = (fromCache?: boolean) => {
+      if (!fromCache) {
+        streamRetryCountRef.current = 0;
+        if (inFlightWritesRef.current === 0) {
+          setCloudSyncStallMsg(null);
+        }
+      }
+    };
 
-    const unsubScm = subscribeBoardScmTracking(workspaceId, (recordsMap, meta) => {
-      setScmTrackingMap(recordsMap);
-      if (meta.updatedByName) setLastEditorName(meta.updatedByName);
-      scmPendingRef.current = Boolean(meta.hasPendingWrites);
-      scmCacheRef.current = Boolean(meta.fromCache);
-      updateSyncIndicators();
-    });
+    const unsubBd = subscribeBoardActiveBd(
+      workspaceId,
+      (records, meta) => {
+        if (meta.rawIdsByUnit) {
+          rawBdIdsByUnitRef.current = meta.rawIdsByUnit;
+        }
+        setBdRecords(records);
+        if (meta.updatedByName) setLastEditorName(meta.updatedByName);
+        activeBdPendingRef.current = Boolean(meta.hasPendingWrites);
+        activeBdCacheRef.current = Boolean(meta.fromCache);
+        markHealthySnapshot(meta.fromCache);
+        updateSyncIndicators();
+      },
+      (err) => handleSnapshotError('Unit BD aktif', err)
+    );
+
+    const unsubScm = subscribeBoardScmTracking(
+      workspaceId,
+      (recordsMap, meta) => {
+        setScmTrackingMap(recordsMap);
+        if (meta.updatedByName) setLastEditorName(meta.updatedByName);
+        scmPendingRef.current = Boolean(meta.hasPendingWrites);
+        scmCacheRef.current = Boolean(meta.fromCache);
+        markHealthySnapshot(meta.fromCache);
+        updateSyncIndicators();
+      },
+      (err) => handleSnapshotError('tracking SCM', err)
+    );
 
     const noop = () => {};
     const unsubFleet = isScmOnly
       ? noop
-      : subscribeBoardFleet(workspaceId, (units, meta) => {
-          if (units.length > 0) {
-            setMasterUnits(units);
-          }
-          if (meta.updatedByName) setLastEditorName(meta.updatedByName);
-          fleetPendingRef.current = Boolean(meta.hasPendingWrites);
-          fleetCacheRef.current = Boolean(meta.fromCache);
-          updateSyncIndicators();
-        });
+      : subscribeBoardFleet(
+          workspaceId,
+          (units, meta) => {
+            if (units.length > 0) {
+              setMasterUnits(units);
+            }
+            if (meta.updatedByName) setLastEditorName(meta.updatedByName);
+            fleetPendingRef.current = Boolean(meta.hasPendingWrites);
+            fleetCacheRef.current = Boolean(meta.fromCache);
+            markHealthySnapshot(meta.fromCache);
+            updateSyncIndicators();
+          },
+          (err) => handleSnapshotError('populasi armada', err)
+        );
 
     const unsubMeta = isScmOnly
       ? noop
-      : subscribeBoardMeta(workspaceId, (meta, syncMeta) => {
-          setBoardMeta(meta);
-          metaPendingRef.current = Boolean(syncMeta?.hasPendingWrites);
-          metaCacheRef.current = Boolean(syncMeta?.fromCache);
-          updateSyncIndicators();
-        });
+      : subscribeBoardMeta(
+          workspaceId,
+          (meta, syncMeta) => {
+            setBoardMeta(meta);
+            metaPendingRef.current = Boolean(syncMeta?.hasPendingWrites);
+            metaCacheRef.current = Boolean(syncMeta?.fromCache);
+            markHealthySnapshot(syncMeta?.fromCache);
+            updateSyncIndicators();
+          },
+          (err) => handleSnapshotError('metadata board', err)
+        );
 
     const unsubAudit =
       isScmOnly || isReadOnlyViewer
@@ -875,6 +975,7 @@ export default function App() {
       if (
         typeof navigator !== 'undefined' &&
         navigator.onLine &&
+        inFlightWritesRef.current === 0 &&
         !fleetPendingRef.current &&
         !activeBdPendingRef.current &&
         !scmPendingRef.current &&
@@ -906,8 +1007,10 @@ export default function App() {
     isScmOnly,
     isReadOnlyViewer,
     workspaceId,
+    boardStreamGen,
     showToast,
     updateSyncIndicators,
+    handleSnapshotError,
   ]);
 
   // Flush & diagnose stuck Firestore pending writes (e.g., slow LongPolling, offline cache queue, or Quota exceeded)
@@ -985,7 +1088,7 @@ export default function App() {
       );
       const flushed = await Promise.race([waitPromise, timeoutPromise]);
 
-      await forceRefreshWorkspaceFromServer(workspaceId, {
+      const fresh = await forceRefreshWorkspaceFromServer(workspaceId, {
         includeFleet: !isScmOnly,
         includeMeta: !isScmOnly,
         includeSheetConfig: !isScmOnly && !isReadOnlyViewer,
@@ -997,7 +1100,38 @@ export default function App() {
           : Array.from(new Set([...boardMeta.hourlyMonths, getMonthKeyFromDate(shiftDate)])),
       });
 
-      if (flushed) {
+      if (fresh.activeBdIdsByUnit) {
+        rawBdIdsByUnitRef.current = fresh.activeBdIdsByUnit;
+      }
+      if (fresh.activeBd !== undefined) {
+        setBdRecords(fresh.activeBd);
+      }
+      if (fresh.scmTracking !== undefined) {
+        setScmTrackingMap(fresh.scmTracking);
+      }
+      if (fresh.fleet !== undefined && fresh.fleet.length > 0) {
+        setMasterUnits(fresh.fleet);
+      }
+      if (fresh.meta !== undefined) {
+        setBoardMeta(fresh.meta);
+      }
+      if (fresh.sheetConfig !== undefined) {
+        setSheetConfig(fresh.sheetConfig);
+      }
+      if (fresh.lastEditorName) {
+        setLastEditorName(fresh.lastEditorName);
+      }
+      if (Object.keys(fresh.rfuByMonth).length > 0) {
+        setRfuByMonth((prev) => ({ ...prev, ...fresh.rfuByMonth }));
+      }
+      if (Object.keys(fresh.hourlyByMonth).length > 0) {
+        setHourlyByMonth((prev) => ({ ...prev, ...fresh.hourlyByMonth }));
+      }
+
+      streamRetryCountRef.current = 0;
+      setBoardStreamGen((g) => g + 1);
+
+      if (flushed && inFlightWritesRef.current === 0) {
         fleetPendingRef.current = false;
         activeBdPendingRef.current = false;
         scmPendingRef.current = false;
@@ -1007,7 +1141,9 @@ export default function App() {
         setIsCloudCacheOnly(false);
         setCloudSyncStallMsg(null);
         wasOfflineOrPendingRef.current = false;
-        showToast('Data Cloud terbaru berhasil disinkronkan!');
+        showToast(
+          `Sinkron berhasil (${fresh.activeBd?.length ?? bdRecords.length} Unit BD aktif sesuai server).`
+        );
       } else {
         setCloudSyncStallMsg(
           'Data server diperbarui; sebagian antrean masih dikirim di latar belakang. Coba muat ulang jika masih tertahan.'
@@ -1024,6 +1160,7 @@ export default function App() {
     boardMeta.rfuMonths,
     boardMeta.hourlyMonths,
     shiftDate,
+    bdRecords.length,
     showToast,
   ]);
 
@@ -1083,6 +1220,12 @@ export default function App() {
       return;
     }
 
+    if (prevRfuStreamGenRef.current !== boardStreamGen) {
+      prevRfuStreamGenRef.current = boardStreamGen;
+      for (const unsub of rfuSubsRef.current.values()) unsub();
+      rfuSubsRef.current.clear();
+    }
+
     const activeMonths = new Set(boardMeta.rfuMonths);
     activeMonths.add(getMonthKeyFromDate());
 
@@ -1098,15 +1241,20 @@ export default function App() {
     // Subscribe new months
     for (const monthKey of activeMonths) {
       if (!rfuSubsRef.current.has(monthKey)) {
-        const unsub = subscribeRfuMonth(workspaceId, monthKey, (records, meta) => {
-          setRfuByMonth((prev) => ({ ...prev, [monthKey]: records }));
-          if (meta.hasPendingWrites) {
-            rfuPendingMonthsRef.current.add(monthKey);
-          } else {
-            rfuPendingMonthsRef.current.delete(monthKey);
-          }
-          updateSyncIndicators();
-        });
+        const unsub = subscribeRfuMonth(
+          workspaceId,
+          monthKey,
+          (records, meta) => {
+            setRfuByMonth((prev) => ({ ...prev, [monthKey]: records }));
+            if (meta.hasPendingWrites) {
+              rfuPendingMonthsRef.current.add(monthKey);
+            } else {
+              rfuPendingMonthsRef.current.delete(monthKey);
+            }
+            updateSyncIndicators();
+          },
+          (err) => handleSnapshotError(`riwayat RFU (${monthKey})`, err)
+        );
         rfuSubsRef.current.set(monthKey, unsub);
       }
     }
@@ -1117,7 +1265,9 @@ export default function App() {
     isScmOnly,
     workspaceId,
     boardMeta.rfuMonths,
+    boardStreamGen,
     updateSyncIndicators,
+    handleSnapshotError,
   ]);
 
   useEffect(() => {
@@ -1125,6 +1275,12 @@ export default function App() {
       for (const unsub of hourlySubsRef.current.values()) unsub();
       hourlySubsRef.current.clear();
       return;
+    }
+
+    if (prevHourlyStreamGenRef.current !== boardStreamGen) {
+      prevHourlyStreamGenRef.current = boardStreamGen;
+      for (const unsub of hourlySubsRef.current.values()) unsub();
+      hourlySubsRef.current.clear();
     }
 
     const activeMonths = new Set(boardMeta.hourlyMonths);
@@ -1139,13 +1295,28 @@ export default function App() {
 
     for (const monthKey of activeMonths) {
       if (!hourlySubsRef.current.has(monthKey)) {
-        const unsub = subscribeHourlyMonth(workspaceId, monthKey, (overrides) => {
-          setHourlyByMonth((prev) => ({ ...prev, [monthKey]: overrides }));
-        });
+        const unsub = subscribeHourlyMonth(
+          workspaceId,
+          monthKey,
+          (overrides) => {
+            setHourlyByMonth((prev) => ({ ...prev, [monthKey]: overrides }));
+          },
+          (err) => handleSnapshotError(`PA per jam (${monthKey})`, err)
+        );
         hourlySubsRef.current.set(monthKey, unsub);
       }
     }
-  }, [authReady, currentUser, membership, isScmOnly, workspaceId, boardMeta.hourlyMonths, shiftDate]);
+  }, [
+    authReady,
+    currentUser,
+    membership,
+    isScmOnly,
+    workspaceId,
+    boardMeta.hourlyMonths,
+    shiftDate,
+    boardStreamGen,
+    handleSnapshotError,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -2327,12 +2498,31 @@ export default function App() {
       waitingPartMinutes: split.waitingPartMinutes,
     };
 
-    setBdRecords((prev) => prev.filter((r) => r.id !== id));
+    const targetCodeUpper = target.unitCode.trim().toUpperCase();
+    const matchingBdIds = Array.from(
+      new Set([
+        ...bdRecords
+          .filter((r) => r.id === id || r.unitCode.trim().toUpperCase() === targetCodeUpper)
+          .map((r) => r.id),
+        ...(rawBdIdsByUnitRef.current[targetCodeUpper] ?? []),
+      ])
+    );
+
+    setBdRecords((prev) =>
+      prev.filter(
+        (r) => r.id !== id && r.unitCode.trim().toUpperCase() !== targetCodeUpper
+      )
+    );
     setScmTrackingMap((prev) => {
-      if (!(id in prev)) return prev;
+      let changed = false;
       const next = { ...prev };
-      delete next[id];
-      return next;
+      for (const bdId of matchingBdIds) {
+        if (bdId in next) {
+          delete next[bdId];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
     });
     const { byShard: rfuPatchByShard } = planRfuShardAssignments(
       [historyEntry],
@@ -2349,8 +2539,10 @@ export default function App() {
 
     runCloudTask(
       Promise.all([
-        deleteBdRecordCloud(workspaceId, id, currentUser),
-        deleteScmTrackingRecordCloud(workspaceId, id, currentUser),
+        deleteBdRecordsCloud(workspaceId, matchingBdIds, currentUser),
+        ...matchingBdIds.map((bdId) =>
+          deleteScmTrackingRecordCloud(workspaceId, bdId, currentUser)
+        ),
         upsertRfuRecordsCloud(
           workspaceId,
           [historyEntry],
@@ -2374,17 +2566,38 @@ export default function App() {
     const target = bdRecords.find((r) => r.id === id);
     if (!target) return;
 
-    setBdRecords((prev) => prev.filter((r) => r.id !== id));
+    const targetCodeUpper = target.unitCode.trim().toUpperCase();
+    const matchingBdIds = Array.from(
+      new Set([
+        ...bdRecords
+          .filter((r) => r.id === id || r.unitCode.trim().toUpperCase() === targetCodeUpper)
+          .map((r) => r.id),
+        ...(rawBdIdsByUnitRef.current[targetCodeUpper] ?? []),
+      ])
+    );
+
+    setBdRecords((prev) =>
+      prev.filter(
+        (r) => r.id !== id && r.unitCode.trim().toUpperCase() !== targetCodeUpper
+      )
+    );
     setScmTrackingMap((prev) => {
-      if (!(id in prev)) return prev;
+      let changed = false;
       const next = { ...prev };
-      delete next[id];
-      return next;
+      for (const bdId of matchingBdIds) {
+        if (bdId in next) {
+          delete next[bdId];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
     });
     runCloudTask(
       Promise.all([
-        deleteBdRecordCloud(workspaceId, id, currentUser),
-        deleteScmTrackingRecordCloud(workspaceId, id, currentUser),
+        deleteBdRecordsCloud(workspaceId, matchingBdIds, currentUser),
+        ...matchingBdIds.map((bdId) =>
+          deleteScmTrackingRecordCloud(workspaceId, bdId, currentUser)
+        ),
       ])
     );
     triggerSheetAutoSync();

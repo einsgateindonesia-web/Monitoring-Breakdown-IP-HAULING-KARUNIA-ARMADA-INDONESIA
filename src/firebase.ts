@@ -9,8 +9,7 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
+  memoryLocalCache,
   terminate,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
@@ -21,14 +20,57 @@ const firestoreDatabaseId =
   (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
   'ai-studio-fleetbdopsmonito-8b5955b7-cbb3-4d59-bf9a-9650e1e2f2e5';
 
+const LEGACY_CACHE_CLEANED_KEY = 'fleetbd_memcache_migrated_v2';
+
+async function deleteLegacyFirestoreIndexedDbs(): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  try {
+    const dbFactory = indexedDB as IDBFactory & {
+      databases?: () => Promise<Array<{ name?: string }>>;
+    };
+    if (typeof dbFactory.databases === 'function') {
+      const list = await dbFactory.databases();
+      await Promise.all(
+        list
+          .map((d) => d.name)
+          .filter((name): name is string => Boolean(name && name.toLowerCase().includes('firestore')))
+          .map(
+            (name) =>
+              new Promise<void>((resolve) => {
+                try {
+                  const req = indexedDB.deleteDatabase(name);
+                  req.onsuccess = () => resolve();
+                  req.onerror = () => resolve();
+                  req.onblocked = () => resolve();
+                } catch {
+                  resolve();
+                }
+              })
+          )
+      );
+    }
+  } catch {
+    // Ignore storage enumeration restriction
+  }
+}
+
+if (typeof window !== 'undefined') {
+  try {
+    if (!localStorage.getItem(LEGACY_CACHE_CLEANED_KEY)) {
+      localStorage.setItem(LEGACY_CACHE_CLEANED_KEY, '1');
+      void deleteLegacyFirestoreIndexedDbs();
+    }
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
 let dbInstance: Firestore;
 try {
   dbInstance = initializeFirestore(
     app,
     {
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager(),
-      }),
+      localCache: memoryLocalCache(),
       experimentalAutoDetectLongPolling: true,
     },
     firestoreDatabaseId
@@ -336,8 +378,9 @@ export async function resetFirestoreLocalCache(): Promise<void> {
   try {
     await clearIndexedDbPersistence(db);
   } catch {
-    // Fallback if another tab still holds IndexedDB lock
+    // Ignore if memory cache active
   }
+  await deleteLegacyFirestoreIndexedDbs();
   if (typeof window !== 'undefined') {
     window.location.reload();
   }
