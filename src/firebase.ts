@@ -95,14 +95,27 @@ for (const scope of SCOPES) {
 }
 sheetsGoogleProvider.setCustomParameters({ prompt: 'select_account consent' });
 
-// In-memory only cache for Google Workspace OAuth access token (never localStorage/sessionStorage)
-let cachedWorkspaceAccessToken: string | null = null;
+// Session storage backed cache for Google Workspace OAuth access token so page refreshes retain authorization
+let cachedWorkspaceAccessToken: string | null =
+  typeof sessionStorage !== 'undefined'
+    ? sessionStorage.getItem('ip_hauling_sheets_token')
+    : null;
 
 export function setCachedWorkspaceAccessToken(token: string | null): void {
   cachedWorkspaceAccessToken = token && token.trim() ? token.trim() : null;
+  if (typeof sessionStorage !== 'undefined') {
+    if (cachedWorkspaceAccessToken) {
+      sessionStorage.setItem('ip_hauling_sheets_token', cachedWorkspaceAccessToken);
+    } else {
+      sessionStorage.removeItem('ip_hauling_sheets_token');
+    }
+  }
 }
 
 export function getCachedWorkspaceAccessToken(): string | null {
+  if (!cachedWorkspaceAccessToken && typeof sessionStorage !== 'undefined') {
+    cachedWorkspaceAccessToken = sessionStorage.getItem('ip_hauling_sheets_token');
+  }
   return cachedWorkspaceAccessToken;
 }
 
