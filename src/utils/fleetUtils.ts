@@ -465,9 +465,20 @@ export function parseBulkExcelPartRows(rawText: string): PartProcurementLine[] {
 }
 
 export function getEstimasiReadyBdRecords(bdRecords: BreakdownRecord[]): BreakdownRecord[] {
-  return bdRecords.filter(
-    (rec) => rec.status !== 'B1' && !isActivelyWaitingPart(rec.status, rec.partStatus)
-  );
+  const statusRank = (status: BreakdownRecord['status']): number => {
+    if (status === 'B1') return 0;
+    const idx = BD_STATUS_CATALOG.findIndex((item) => item.code === status);
+    return idx >= 0 ? idx + 1 : BD_STATUS_CATALOG.length + 1;
+  };
+  const fallbackNowMs = Date.now();
+  return [...bdRecords].sort((a, b) => {
+    const rankDiff = statusRank(a.status) - statusRank(b.status);
+    if (rankDiff !== 0) return rankDiff;
+    const aMs = parseDateTimeToMs(a.tanggalBd, a.jamBd) ?? fallbackNowMs;
+    const bMs = parseDateTimeToMs(b.tanggalBd, b.jamBd) ?? fallbackNowMs;
+    if (aMs !== bMs) return aMs - bMs;
+    return a.unitCode.localeCompare(b.unitCode);
+  });
 }
 
 function formatDateLocalYYYYMMDD(dt: Date): string {
@@ -709,10 +720,8 @@ export function buildWhatsappReport(
       `────────────────────`,
       `*ESTIMASI READY UNIT (${estimasiReadyRecords.length} UNIT)*`
     );
-    if (sortedBdRecords.length === 0) {
+    if (sortedBdRecords.length === 0 || estimasiReadyRecords.length === 0) {
       lines.push(`Tidak ada unit BD (seluruh unit Ready).`);
-    } else if (estimasiReadyRecords.length === 0) {
-      lines.push(`Tidak ada unit BD di luar status B1 / Waiting Part.`);
     } else {
       estimasiReadyRecords.forEach((rec, idx) => {
         const etr = rec.etr?.trim() ? rec.etr.trim() : '-';
