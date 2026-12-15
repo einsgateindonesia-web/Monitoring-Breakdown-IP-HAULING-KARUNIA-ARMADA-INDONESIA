@@ -323,11 +323,17 @@ export function computeUnitPaReport(params: {
 
     const overlapMinutes = Math.max(1, Math.round((overlapEndMs - overlapStartMs) / 60000));
     const totalEventMinutes = Math.max(1, Math.round((ev.endMs - ev.startMs) / 60000));
-    const proportionalWait =
+    const effectiveWaitMinutes =
       ev.waitingPartMinutes > 0
+        ? ev.waitingPartMinutes
+        : ev.status === 'B1'
+        ? totalEventMinutes
+        : 0;
+    const proportionalWait =
+      effectiveWaitMinutes > 0
         ? Math.min(
             overlapMinutes,
-            Math.round((ev.waitingPartMinutes * overlapMinutes) / totalEventMinutes)
+            Math.round((effectiveWaitMinutes * overlapMinutes) / totalEventMinutes)
           )
         : 0;
 
@@ -1293,11 +1299,17 @@ export function computeDailyPaMatrix(params: {
 
         const overlapMinutes = Math.max(1, Math.round((overlapEndMs - overlapStartMs) / 60000));
         const totalEventMinutes = Math.max(1, Math.round((ev.endMs - ev.startMs) / 60000));
-        const proportionalWait =
+        const effectiveWaitMinutes =
           ev.waitingPartMinutes > 0
+            ? ev.waitingPartMinutes
+            : ev.status === 'B1'
+            ? totalEventMinutes
+            : 0;
+        const proportionalWait =
+          effectiveWaitMinutes > 0
             ? Math.min(
                 overlapMinutes,
-                Math.round((ev.waitingPartMinutes * overlapMinutes) / totalEventMinutes)
+                Math.round((effectiveWaitMinutes * overlapMinutes) / totalEventMinutes)
               )
             : 0;
 

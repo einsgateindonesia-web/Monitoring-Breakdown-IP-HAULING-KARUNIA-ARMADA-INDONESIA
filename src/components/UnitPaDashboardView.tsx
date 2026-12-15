@@ -334,6 +334,15 @@ export function UnitPaDashboardView({
 
   const avgPaColor = getPaTextTone(report.avgPaPct, targetPaPct);
 
+  const waitingPartSharePct =
+    report.hasStarted && report.totalBdUnitMinutes > 0
+      ? Math.min(100, (report.totalWaitingPartMinutes / report.totalBdUnitMinutes) * 100)
+      : 0;
+  const waitingPartUnitCount = useMemo(
+    () => report.rows.filter((r) => r.waitingPartMinutes > 0).length,
+    [report.rows]
+  );
+
   const handleDownloadPng = async () => {
     if (!printSheetRef.current || exportingPng || exportingPdf) return;
     setExportingPng(true);
@@ -677,22 +686,29 @@ export function UnitPaDashboardView({
             </p>
           </div>
 
-          {/* KPI 2: Total Jam Ready vs Jam BD */}
+          {/* KPI 2: Dampak Waiting Part (Jam Tunggu Sparepart) */}
           <div className="bg-white dark:bg-slate-900 px-4 py-3.5">
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Total Jam Ready / Jam BD
+              Dampak Waiting Part (B1)
             </p>
             <div className="mt-1 flex items-baseline gap-2">
-              <span className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                {report.hasStarted ? formatHoursDecimalId(report.totalBdUnitMinutes) : '0.0 jam'}
+              <span
+                className={`text-2xl font-bold font-mono tabular-nums ${
+                  report.hasStarted && report.totalWaitingPartMinutes > 0
+                    ? 'text-amber-700 dark:text-amber-400'
+                    : 'text-slate-900 dark:text-slate-100'
+                }`}
+              >
+                {report.hasStarted ? formatHoursDecimalId(report.totalWaitingPartMinutes) : '0.0 jam'}
               </span>
-              <span className="text-xs font-medium text-red-700 dark:text-red-400">
-                total jam BD
+              <span className="text-xs font-semibold font-mono tabular-nums text-amber-700 dark:text-amber-400">
+                {waitingPartSharePct.toFixed(1)}% dari BD
               </span>
             </div>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums font-mono">
-              Ready {formatHoursDecimalId(report.totalReadyUnitMinutes)} · Total{' '}
-              {formatHoursDecimalId(report.totalPeriodUnitMinutes)}
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              {report.hasStarted && report.totalBdUnitMinutes > 0
+                ? `Dari total ${formatHoursDecimalId(report.totalBdUnitMinutes)} BD · ${waitingPartUnitCount} unit`
+                : 'Belum ada jam BD pada periode ini'}
             </p>
           </div>
 

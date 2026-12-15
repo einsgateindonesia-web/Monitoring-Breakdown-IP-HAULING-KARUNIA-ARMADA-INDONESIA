@@ -116,6 +116,12 @@ export const UnitPaPrintSheet = forwardRef<HTMLDivElement, UnitPaPrintSheetProps
       return 'bg-red-50 border-red-300 text-red-950';
     };
 
+    const waitingPartSharePct =
+      report.hasStarted && report.totalBdUnitMinutes > 0
+        ? Math.min(100, (report.totalWaitingPartMinutes / report.totalBdUnitMinutes) * 100)
+        : 0;
+    const waitingPartUnitCount = report.rows.filter((r) => r.waitingPartMinutes > 0).length;
+
     let secNum = 0;
     const secKpi = ++secNum;
     const secDist = ++secNum;
@@ -211,16 +217,24 @@ export const UnitPaPrintSheet = forwardRef<HTMLDivElement, UnitPaPrintSheetProps
 
             <div className="border border-slate-300 rounded p-2 bg-slate-50/60">
               <div className="text-[10px] font-semibold uppercase text-slate-500">
-                Total Jam Ready / Jam BD
+                Dampak Waiting Part (B1)
               </div>
-              <div className="font-mono font-bold text-sm text-red-700 tabular-nums mt-0.5">
+              <div
+                className={`font-mono font-bold text-sm tabular-nums mt-0.5 ${
+                  report.hasStarted && report.totalWaitingPartMinutes > 0
+                    ? 'text-amber-700'
+                    : 'text-slate-900'
+                }`}
+              >
                 {report.hasStarted
-                  ? `${formatHoursDecimalId(report.totalBdUnitMinutes)} BD`
-                  : '0.0 jam BD'}
+                  ? `${formatHoursDecimalId(report.totalWaitingPartMinutes)}`
+                  : '0.0 jam'}{' '}
+                ({waitingPartSharePct.toFixed(1)}% BD)
               </div>
-              <div className="text-[10px] font-mono text-slate-600 mt-0.5 tabular-nums">
-                Ready {formatHoursDecimalId(report.totalReadyUnitMinutes)} · Tot{' '}
-                {formatHoursDecimalId(report.totalPeriodUnitMinutes)}
+              <div className="text-[10px] text-slate-600 mt-0.5 tabular-nums">
+                {report.hasStarted && report.totalBdUnitMinutes > 0
+                  ? `Dari ${formatHoursDecimalId(report.totalBdUnitMinutes)} total BD · ${waitingPartUnitCount} unit`
+                  : 'Belum ada jam BD pada periode ini'}
               </div>
             </div>
 
