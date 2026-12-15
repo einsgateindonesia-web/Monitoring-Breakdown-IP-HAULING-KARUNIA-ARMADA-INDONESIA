@@ -634,10 +634,13 @@ export function buildWhatsappReport(
 
   const lines: string[] = [
     `*LAPORAN STATUS & UNIT BD*`,
+    ``,
     `Tanggal : ${dateStr} | Pukul : ${timeStr}`,
     `Shift   : ${formatReadableDateId(effectiveShiftDate)} (06:00 - 06:00)`,
     ``,
+    ``,
     `*RINGKASAN AREA DASHBOARD BD*`,
+    ``,
     `Total Armada : ${totalFleetCount} Unit`,
     `Unit Running : ${runningUnits.length} Unit (${paPct}%)`,
     `Unit BD      : ${bdRecords.length} Unit (Aging ≥6j: ${agingOver6h} | Track Part/MR: ${waitingPartCount})`,
@@ -646,19 +649,28 @@ export function buildWhatsappReport(
   ];
 
   if (groupedByStatus.length > 0) {
-    lines.push(``, `*DISTRIBUSI STATUS UNIT BD YANG ADA*`);
+    lines.push(``, ``, `*DISTRIBUSI STATUS UNIT BD YANG ADA*`, ``);
     groupedByStatus.forEach(({ meta, items }) => {
       lines.push(`• ${meta.code} - ${meta.label} : ${items.length} Unit`);
     });
   }
 
-  lines.push(``, `────────────────────`, `*DETAIL UNIT BD PER STATUS (${bdRecords.length} UNIT)*`);
+  lines.push(
+    ``,
+    ``,
+    `────────────────────`,
+    `*DETAIL UNIT BD PER STATUS (${bdRecords.length} UNIT)*`,
+    ``
+  );
 
   if (bdRecords.length === 0) {
     lines.push(`Tidak ada unit BD saat ini (100% Running).`);
   } else {
-    groupedByStatus.forEach(({ meta, items }) => {
-      lines.push(``, `*[${meta.code}] ${meta.label} (${items.length} Unit)*`);
+    groupedByStatus.forEach(({ meta, items }, groupIdx) => {
+      if (groupIdx > 0) {
+        lines.push(``, ``);
+      }
+      lines.push(`*[${meta.code}] ${meta.label} (${items.length} Unit)*`, ``);
       items.forEach((rec, idx) => {
         const lok = rec.lokasi?.trim() ? rec.lokasi.trim() : '-';
         const ket = rec.keterangan.trim() ? rec.keterangan.trim() : '-';
@@ -706,7 +718,7 @@ export function buildWhatsappReport(
         }
         lines.push(`   • Ket: ${ket}`);
         if (idx < items.length - 1) {
-          lines.push('');
+          lines.push(``, ``);
         }
       });
     });
@@ -717,31 +729,57 @@ export function buildWhatsappReport(
   if (includePicEtr) {
     lines.push(
       ``,
+      ``,
       `────────────────────`,
-      `*ESTIMASI READY UNIT (${estimasiReadyRecords.length} UNIT)*`
+      `*ESTIMASI READY UNIT (${estimasiReadyRecords.length} UNIT)*`,
+      ``
     );
     if (sortedBdRecords.length === 0 || estimasiReadyRecords.length === 0) {
       lines.push(`Tidak ada unit BD (seluruh unit Ready).`);
     } else {
-      estimasiReadyRecords.forEach((rec, idx) => {
-        const etr = rec.etr?.trim() ? rec.etr.trim() : '-';
-        const etrKet = rec.etrNote?.trim() ? ` | Ket: ${rec.etrNote.trim()}` : '';
-        const bdKet = rec.keterangan?.trim() ? rec.keterangan.trim() : '-';
-        const lok = rec.lokasi?.trim() ? rec.lokasi.trim() : '-';
-        lines.push(
-          `${idx + 1}. *${rec.unitCode}* [${rec.status}] | Estimasi : ${etr}${etrKet}`
-        );
-        lines.push(`   • Breakdown: ${bdKet}`);
-        lines.push(`   • Lokasi: ${lok}`);
-        if (idx < estimasiReadyRecords.length - 1) {
-          lines.push('');
+      const estimasiOrder = [
+        ...BD_STATUS_CATALOG.filter((m) => m.code === 'B1'),
+        ...BD_STATUS_CATALOG.filter((m) => m.code !== 'B1'),
+      ];
+      const estimasiGroups = estimasiOrder
+        .map((meta) => ({
+          meta,
+          items: estimasiReadyRecords.filter((rec) => rec.status === meta.code),
+        }))
+        .filter((g) => g.items.length > 0);
+
+      let estimasiNum = 0;
+      estimasiGroups.forEach(({ meta, items }, groupIdx) => {
+        if (groupIdx > 0) {
+          lines.push(``, `• • • • •`, ``);
         }
+        lines.push(`*[${meta.code}] ${meta.label} (${items.length} Unit)*`, ``);
+        items.forEach((rec, idx) => {
+          estimasiNum += 1;
+          const etr = rec.etr?.trim() ? rec.etr.trim() : '-';
+          const etrKet = rec.etrNote?.trim() ? ` | Ket : ${rec.etrNote.trim()}` : '';
+          const bdKet = rec.keterangan?.trim() ? rec.keterangan.trim() : '-';
+          const lok = rec.lokasi?.trim() ? rec.lokasi.trim() : '-';
+          lines.push(`${estimasiNum}. *${rec.unitCode}*`);
+          lines.push(`   • Estimasi  : ${etr}${etrKet}`);
+          lines.push(`   • Breakdown : ${bdKet}`);
+          lines.push(`   • Lokasi    : ${lok}`);
+          if (idx < items.length - 1) {
+            lines.push(``, ``);
+          }
+        });
       });
     }
   }
 
   if (includeReadyUnits) {
-    lines.push(``, `────────────────────`, `*DAFTAR UNIT READY / RUNNING (${runningUnits.length} UNIT)*`);
+    lines.push(
+      ``,
+      ``,
+      `────────────────────`,
+      `*DAFTAR UNIT READY / RUNNING (${runningUnits.length} UNIT)*`,
+      ``
+    );
     if (runningUnits.length === 0) {
       lines.push('Tidak ada unit Ready saat ini.');
     } else {
@@ -760,8 +798,10 @@ export function buildWhatsappReport(
     );
     lines.push(
       ``,
+      ``,
       `────────────────────`,
-      `*LAST RFU (${rfuWindow.records.length} UNIT)*`
+      `*LAST RFU (${rfuWindow.records.length} UNIT)*`,
+      ``
     );
     if (rfuWindow.records.length === 0) {
       lines.push(`Tidak ada unit Last RFU.`);
@@ -769,7 +809,11 @@ export function buildWhatsappReport(
       rfuWindow.records.forEach((rec, idx) => {
         const jamRfu = rec.jamRfu?.trim() ? rec.jamRfu.trim() : '-';
         const ket = rec.keterangan?.trim() ? rec.keterangan.trim() : '-';
-        lines.push(`${idx + 1}. *${rec.unitCode}* | RFU: ${jamRfu} | Ket: ${ket}`);
+        lines.push(`${idx + 1}. *${rec.unitCode}* — RFU: ${jamRfu}`);
+        lines.push(`   • Ket: ${ket}`);
+        if (idx < rfuWindow.records.length - 1) {
+          lines.push(``);
+        }
       });
     }
   }
