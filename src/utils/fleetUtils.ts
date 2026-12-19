@@ -1137,10 +1137,8 @@ export function buildWhatsappReport(
       lines.push(`• Tidak ada unit RFU pada rentang jam ini.`);
     } else {
       win.records.forEach((rec, idx) => {
-        const split = computeRfuTimeSplit(rec);
         lines.push(`${idx + 1}. *${rec.unitCode}*`);
-        lines.push(`   • Jam RFU   : ${rec.jamRfu || '-'} (Durasi BD: ${formatDurationId(split.totalMinutes)})`);
-        lines.push(`   • Breakdown : ${rec.keterangan?.trim() || '-'}`);
+        lines.push(`   • Problem : ${rec.keterangan?.trim() || '-'}`);
         if (idx < win.records.length - 1) {
           lines.push(``);
         }
