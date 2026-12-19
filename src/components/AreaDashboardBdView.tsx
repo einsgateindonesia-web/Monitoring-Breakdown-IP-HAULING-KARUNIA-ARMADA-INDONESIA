@@ -401,7 +401,7 @@ export function AreaDashboardBdView({
                   onChange={(e) => setIncludePicEtrInWa(e.target.checked)}
                   className="rounded border-slate-300 dark:border-slate-600 text-blue-700 focus:ring-blue-600 cursor-pointer"
                 />
-                <span>Tampilkan Estimasi Ready Unit ({estimasiReadyCount} unit)</span>
+                <span>Tampilkan PIC &amp; ETR di Detail BD ({estimasiReadyCount} unit)</span>
               </label>
               <label className="inline-flex items-center gap-2 text-[11px] font-medium text-slate-700 dark:text-slate-300 cursor-pointer select-none">
                 <input
