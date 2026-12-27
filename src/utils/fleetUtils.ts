@@ -979,13 +979,13 @@ export function buildWhatsappReport(
   lines.push(`*RINGKASAN AREA DASHBOARD BD*`);
   lines.push(``);
   lines.push(`Total Armada : ${totalFleet} Unit`);
-  lines.push(`Unit Running : ${runningCount} Unit (${runningPct}%)`);
+  lines.push(`Unit Ready   : ${runningCount} Unit (${runningPct}%)`);
   lines.push(`Unit BD      : ${totalBd} Unit (Aging ≥6j: ${agingCount} | Track Part/MR: ${trackPartCount})`);
   if (pmscTotal > 0) {
-    lines.push(`• PMSC : ${pmscRunning}/${pmscTotal} Running (${pmscBd} BD)`);
+    lines.push(`• PMSC : ${pmscRunning}/${pmscTotal} Ready (${pmscBd} BD)`);
   }
   if (pmvvTotal > 0) {
-    lines.push(`• PMVV : ${pmvvRunning}/${pmvvTotal} Running (${pmvvBd} BD)`);
+    lines.push(`• PMVV : ${pmvvRunning}/${pmvvTotal} Ready (${pmvvBd} BD)`);
   }
   lines.push(``);
   lines.push(``);
@@ -1082,7 +1082,7 @@ export function buildWhatsappReport(
   // Daftar Unit Ready / Running (toggled by includeReadyUnits, vertical continuous numbering 1..total)
   if (includeReadyUnits && runningUnits.length > 0) {
     lines.push(`────────────────────`);
-    lines.push(`*DAFTAR UNIT READY / RUNNING (${runningUnits.length} UNIT)*`);
+    lines.push(`*DAFTAR UNIT READY (${runningUnits.length} UNIT)*`);
     lines.push(``);
 
     const sortByCode = (a: FleetUnit, b: FleetUnit) => a.code.localeCompare(b.code);

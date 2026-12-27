@@ -410,7 +410,7 @@ export function AreaDashboardBdView({
                   onChange={(e) => setIncludeReadyInWa(e.target.checked)}
                   className="rounded border-slate-300 dark:border-slate-600 text-emerald-700 focus:ring-emerald-600 cursor-pointer"
                 />
-                <span>Tampilkan Daftar Unit Ready / Running ({runningUnits.length} unit)</span>
+                <span>Tampilkan Daftar Unit Ready ({runningUnits.length} unit)</span>
               </label>
               <div className="space-y-1.5">
                 <label className="inline-flex items-center gap-2 text-[11px] font-medium text-slate-700 dark:text-slate-300 cursor-pointer select-none">
